@@ -13,6 +13,8 @@ import { createPresupuestosRouter } from './routes/presupuestos.js';
 import { createObrasRouter } from './routes/obras.js';
 import { createInvitacionesRouter } from './routes/invitaciones.js';
 import { createHerramientasRouter } from './routes/herramientas.js';
+import { createAsistenteRouter } from './routes/asistente.js';
+import { createMcpRouter } from './routes/mcp.js';
 import bridgeRouter from './routes/bridge.js';
 import financeRouter from './routes/finance.js';
 
@@ -43,6 +45,9 @@ export function createApp() {
   app.use('/api/v1/facturas/ingesta', rateLimit({
     windowMs:60000,max:120,standardHeaders:true,legacyHeaders:false,
   }), createIngestionRouter());
+  // MCP server (off unless MCP_ENABLED=true): before the shared JSON parser, so
+  // a malformed body gets a JSON-RPC parse error from its own parser.
+  app.use('/api/mcp', createMcpRouter());
   app.use(express.json({ limit: '64kb' }));
   app.use(cookieParser());
   // credentials: true lets the session cookie travel on cross-origin calls
@@ -59,6 +64,7 @@ export function createApp() {
   app.use('/api/obras', createObrasRouter());
   app.use('/api/invitaciones', createInvitacionesRouter());
   app.use('/api/herramientas', createHerramientasRouter());
+  app.use('/api/asistente', createAsistenteRouter());
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,

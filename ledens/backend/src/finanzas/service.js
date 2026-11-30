@@ -9,6 +9,10 @@ import {extractInvoice} from '../ingestion/ocr.js';
 import {pageTexts} from '../ingestion/validation.js';
 export class FinError extends FinanceError {constructor(status,message,extra){super(status,message);this.extra=extra;}}
 export const isUuid=uuid;
+// Accent- and case-insensitive text search without the unaccent extension: the
+// same folding in JS (search terms) and in SQL (stored text). ñ folds to n on both sides.
+export const foldText=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+export const FOLD_SQL=e=>`translate(lower(${e}),'áàäâãéèëêíìïîóòöôõúùüûñç','aaaaaeeeeiiiiooooouuuunc')`;
 export const TYPES={material:{label:'Material'},trabajador:{label:'Trabajador'},cliente:{label:'Cliente'},concepto:{label:'Concepto de factura'}};
 export const STATES=['pendiente','asignado','parcial','revision'];
 // «Pendiente de conciliación» → movimientos: every validable row of
@@ -299,6 +303,27 @@ export class FinanzasService {
    for(const r of rows)if(r.type==='trabajador'){const p=per.get(r.id);r.periodo_trabajo=p?.period??null;r.periodo_inicio=p?.starts_on??null;}
   }
   return {rows,total:t.n,totalImporte:t.importe,page,pageSize};
+ }
+ // The Ledens assistant's search (src/asistente/herramientas.js): the same
+ // records and scope as listRecords, but by several terms at once (any of them,
+ // e.g. «aire acondicionado», «climatización», «split») and ignoring accents
+ // and case, over proveedor/tercero, concepto, document number, product code
+ // and project. Each row names every project it is imputed to. Read-only.
+ async searchRecords({terms=[],type,project,from,to,limit=30}={}){
+  const words=[...new Set((Array.isArray(terms)?terms:[terms]).map(foldText).map(w=>w.trim()).filter(w=>w.length>=2))].slice(0,8);
+  if(!words.length)throw new FinError(400,'Indica qué buscar');
+  const {params,where}=this.filters({type,project,from,to});
+  const bind=v=>{params.push(v);return '$'+params.length;};
+  const hay=FOLD_SQL("concat_ws(' ',l.tercero,l.concepto,l.numerodocumento,l.product_code,pr.nombres)");
+  const match=`(${words.map(w=>`${hay} LIKE ${bind('%'+w.replace(/[\\%_]/g,c=>'\\'+c)+'%')}`).join(' OR ')})`;
+  const cond=where?`${where} AND ${match}`:`WHERE ${match}`;
+  const n=Math.max(1,Math.min(100,Number(limit)||30));
+  const sql=`${BASE} SELECT l.*,pr.proyectos FROM listed l LEFT JOIN LATERAL(SELECT string_agg(p.name,' ') nombres,
+    jsonb_agg(jsonb_build_object('id',p.id,'codigo',p.project_id,'nombre',p.name,'importe',pa.allocated_amount::text) ORDER BY abs(pa.allocated_amount) DESC) proyectos
+    FROM ledens.project_financial_allocations pa JOIN ledens.projects p ON p.id=pa.project_id WHERE pa.record_id=l.record_id) pr ON true ${cond}`;
+  const rows=(await this.query(`${sql} ORDER BY l.fecha DESC NULLS LAST,l.id LIMIT ${n}`,params)).rows;
+  const t=(await this.query(`WITH x AS (${sql}) SELECT count(*)::int n,coalesce(sum(importe),0)::text importe FROM x`,params)).rows[0];
+  return {terms:words,rows,total:t.n,totalImporte:t.importe};
  }
  async hasWorkPeriods(c=this.pool){
   if(this._workPeriods===undefined)this._workPeriods=Boolean((await c.query("SELECT to_regclass('ledens.worker_payment_periods') name")).rows[0].name);
