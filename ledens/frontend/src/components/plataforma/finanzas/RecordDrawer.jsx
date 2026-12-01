@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { eur, num, fecha, fechaHora, TIPO, ESTADO, parseImporte } from './format.js';
+import { eur, num, fecha, fechaHora, TIPO, ESTADO, SEGREGAR_BADGE, segregarInfo, parseImporte } from './format.js';
 import ProjectPicker from './ProjectPicker.jsx';
 import { Badge, ErrorBox } from './ui.jsx';
 
@@ -11,7 +11,7 @@ import { Badge, ErrorBox } from './ui.jsx';
 export default function RecordDrawer({ type, id, onClose, onSaved, toast }) {
   const [rec, setRec] = useState(null);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState('view'); // view | assign | split
+  const [mode, setMode] = useState('view'); // view | assign | split | remove
   const [project, setProject] = useState(null);
   const [reason, setReason] = useState('');
   const [parts, setParts] = useState([]);
@@ -28,6 +28,9 @@ export default function RecordDrawer({ type, id, onClose, onSaved, toast }) {
   }, [onClose, saving]);
 
   const hasAssignment = rec && (rec.project_id || rec.distribucion.length > 0);
+  // Pendiente de segregar: no project until its invoice's concepts replace it
+  // (then each concept is assigned); one it already has can only be taken away.
+  const blocked = Boolean(rec?.pendiente_segregar);
   const startAssign = () => { setProject(rec.project_id ? { id: rec.project_id, label: rec.project_label } : null); setReason(''); setFormError(''); setMode('assign'); };
   const startSplit = () => {
     setParts(rec.distribucion.length
@@ -88,6 +91,7 @@ export default function RecordDrawer({ type, id, onClose, onSaved, toast }) {
         <div className="fin-drawer-head">
           <Badge bg={t.bg} fg={t.fg} icon={t.icon}>{t.label}</Badge>
           {rec ? <Badge {...ESTADO[rec.estado]}>{ESTADO[rec.estado].label}</Badge> : null}
+          {blocked ? <Badge {...SEGREGAR_BADGE}>{SEGREGAR_BADGE.label}</Badge> : null}
           <span className="fin-grow"></span>
           <button type="button" className="fin-iconbtn" aria-label="Cerrar" onClick={onClose} disabled={saving}><i className="ri-close-line"></i></button>
         </div>
@@ -118,16 +122,38 @@ export default function RecordDrawer({ type, id, onClose, onSaved, toast }) {
                       {rec.estado === 'parcial' ? <li className="is-rest"><span>Sin asignar</span><strong>{eur(total - Number(rec.allocated))}</strong><span></span></li> : null}
                     </ul>
                   ) : rec.project_id ? <p className="fin-strong">{rec.project_label}</p> : <p className="fin-muted">Sin proyecto asignado.</p>}
-                  {rec.suggestion && !hasAssignment ? (
+                  {blocked ? <p className="fin-warn"><i className="ri-scissors-cut-line"></i>{segregarInfo(rec).texto}</p> : null}
+                  {rec.suggestion && !hasAssignment && !blocked ? (
                     <button type="button" className="fin-suggest" onClick={() => { setProject({ id: rec.suggestion.projectId, label: rec.suggestion.label }); setReason(''); setFormError(''); setMode('assign'); }}>
                       <i className="ri-lightbulb-line"></i>Sugerido: {rec.suggestion.label} <span className="fin-muted">({rec.suggestion.reason}; sin confirmar)</span>
                     </button>
                   ) : null}
-                  <div className="fin-row-actions">
-                    <button type="button" className="fin-btn is-primary" onClick={startAssign}><i className="ri-folder-transfer-line"></i>{hasAssignment ? 'Cambiar proyecto' : 'Asignar proyecto'}</button>
-                    <button type="button" className="fin-btn" onClick={startSplit}><i className="ri-git-branch-line"></i>Distribuir entre proyectos</button>
-                  </div>
+                  {blocked ? (
+                    hasAssignment ? (
+                      <div className="fin-row-actions">
+                        <button type="button" className="fin-btn" onClick={() => { setReason(''); setFormError(''); setMode('remove'); }}><i className="ri-arrow-go-back-line"></i>Quitar proyecto</button>
+                      </div>
+                    ) : null
+                  ) : (
+                    <div className="fin-row-actions">
+                      <button type="button" className="fin-btn is-primary" onClick={startAssign}><i className="ri-folder-transfer-line"></i>{hasAssignment ? 'Cambiar proyecto' : 'Asignar proyecto'}</button>
+                      <button type="button" className="fin-btn" onClick={startSplit}><i className="ri-git-branch-line"></i>Distribuir entre proyectos</button>
+                    </div>
+                  )}
                 </>
+              ) : null}
+
+              {mode === 'remove' ? (
+                <div className="fin-form">
+                  <p>Se quedará sin proyecto hasta que esté segregado; después se asigna cada concepto a su obra.</p>
+                  <label className="fin-field"><span>Motivo (obligatorio, mínimo 5 caracteres; queda en la auditoría)</span>
+                    <textarea rows={2} maxLength={500} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+                  {formError ? <div className="fin-error-inline">{formError}</div> : null}
+                  <div className="fin-row-actions">
+                    <button type="button" className="fin-btn is-danger" disabled={saving} onClick={removeAssign}>{saving ? 'Guardando…' : 'Quitar proyecto'}</button>
+                    <button type="button" className="fin-btn is-ghost" disabled={saving} onClick={() => setMode('view')}>Cancelar</button>
+                  </div>
+                </div>
               ) : null}
 
               {mode === 'assign' ? (

@@ -62,6 +62,8 @@ export function createFinanzasRouter({ service, projects, workers, payables, run
     type: q.tipo || undefined, pending: q.pendientes === '1', estado: q.estado || undefined, project: q.proyecto || undefined,
     q: String(q.q || '').slice(0, 100), from: q.desde || undefined, to: q.hasta || undefined, min: q.min, max: q.max,
     tercero: typeof q.trabajador === 'string' ? q.trabajador : undefined, rol: typeof q.rol === 'string' ? q.rol : undefined,
+    // 'si' | 'no': only the records still to be segregated, or only the rest.
+    segregar: typeof q.segregar === 'string' ? q.segregar : undefined,
   });
   router.get('/registros', handle(async (req, res) => {
     const q = req.query;

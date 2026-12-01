@@ -10,6 +10,7 @@ const FINANCE_ERRORS = {
   stale_record: 'El registro ha cambiado mientras tanto; se ha actualizado. Pulsa Guardar de nuevo.',
   source_requires_correction: 'El origen de este registro necesita corrección antes de asignarlo (revisa su documento o movimiento).',
   allocation_exceeds_source: 'Lo asignado supera el importe del registro.',
+  segregation_required: 'Está pendiente de segregar: no se puede asignar a una obra hasta que su factura se procese y sus conceptos lo sustituyan. Entonces se asigna cada concepto.',
   document_amount_exceeded: 'El documento ya tiene asignado todo su importe: esta línea lo superaría. Revisa si está duplicada o si el documento no cuadra con sus conceptos.',
   bank_amount_exceeded: 'El movimiento bancario ya tiene asignado todo su importe: este registro lo superaría. Revisa si está duplicado.',
   recognition_requires_document: 'Este movimiento bancario no tiene documento (factura o ticket) conciliado; concílialo antes de asignarlo.',

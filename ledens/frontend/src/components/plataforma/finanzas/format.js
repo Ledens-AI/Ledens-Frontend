@@ -36,6 +36,26 @@ export const ESTADO = {
   revision: { label: 'Revisión', bg: '#FBE0EA', fg: '#B84371' },
 };
 
+// A material «pendiente de segregar» (backend `segregar`): it stands for an
+// invoice whose products are not registered yet, so it cannot be assigned to an
+// obra until they are. `corto` fits under a row; `texto` explains it in full.
+export const SEGREGAR_BADGE = { label: 'Pendiente de segregar', bg: '#FBE7D9', fg: '#8A3E12', icon: 'ri-scissors-cut-line' };
+export const SEGREGAR = {
+  provisional: {
+    corto: 'Añade su factura a la carpeta de facturas para procesarla',
+    texto: 'Es un pago de materiales sin factura procesada. Añade su factura a la carpeta de facturas («Landing facturas») para que se procese y se concilie con el pago: sus conceptos sustituirán a este pago y entonces podrás asignar cada uno a su obra.',
+  },
+  sin_conceptos: {
+    corto: 'Su factura no tiene productos: adjúntalos con «Segregar»',
+    texto: 'El pago está conciliado con un documento sin productos (un anticipo o una factura leída sin líneas). Añade la factura con sus productos con «Segregar»: sus conceptos sustituirán a este pago y entonces podrás asignar cada uno a su obra.',
+  },
+  desglose: {
+    corto: 'Falta el detalle de la factura: adjúntalo con «Segregar»',
+    texto: 'La factura se procesó sin el detalle de sus productos (documento pendiente de desglose). Adjunta el documento con el detalle con «Segregar»: sus conceptos sustituirán a este registro y entonces podrás asignar cada uno a su obra.',
+  },
+};
+export const segregarInfo = (r) => SEGREGAR[r?.segregar] || SEGREGAR.provisional;
+
 // "1.234,56" or "1234.56" → "1234.56"; null if it is not an amount.
 export function parseImporte(s) {
   const t = String(s ?? '').trim().replace(/\s|€/g, '');

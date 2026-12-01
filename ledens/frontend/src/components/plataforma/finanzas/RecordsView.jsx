@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, financeErrorText } from './api.js';
-import { eur, num, fecha, TIPO, ESTADO } from './format.js';
+import { eur, num, fecha, TIPO, ESTADO, SEGREGAR_BADGE, segregarInfo } from './format.js';
 import ProjectPicker from './ProjectPicker.jsx';
 import RecordDrawer from './RecordDrawer.jsx';
 import { Kpi, Badge, Dialog, Empty, ErrorBox, Pager } from './ui.jsx';
@@ -9,12 +9,12 @@ import PagosTrabajadoresChart from './PagosTrabajadoresChart.jsx';
 import PeriodoTrabajo, { periodText, suggestedPeriod } from './PeriodoTrabajo.jsx';
 
 const key = (r) => r.type + ':' + r.id;
-const EMPTY_FILTERS = { q: '', tipo: '', estado: '', proyecto: null, desde: '', hasta: '', min: '', max: '', trabajador: null, rol: '' };
+const EMPTY_FILTERS = { q: '', tipo: '', estado: '', proyecto: null, desde: '', hasta: '', min: '', max: '', trabajador: null, rol: '', segregar: '' };
 const PERIODOS = [['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']];
 
 /* One screen for "Materiales pendiente de asignación" (mode="pendientes": only
- * what the Materiales tab lists, without a project — never worker payments or
- * client receipts) and for each table's own screen
+ * what the Materiales tab lists, without a project or still to be segregated —
+ * never worker payments or client receipts) and for each table's own screen
  * (mode = material | trabajador | cliente, every record of that table).
  * Filtering, sorting and paging all happen on the server. */
 export default function RecordsView({ mode, summary, initialProject, onChanged, toast }) {
@@ -28,6 +28,11 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
   // «Devolver a pendientes» (Materiales): a material assigned to the wrong obra
   // loses its project and is listed again in «Materiales pendiente de asignación».
   const canReturn = mode === 'material';
+  // A material «pendiente de segregar» (a payment whose invoice is not processed
+  // yet, or an invoice without the detail of its products) is listed in
+  // Pendientes even with a project, but cannot get one until it is segregated:
+  // then its concepts are assigned. One assigned earlier can only lose it.
+  const showSegregar = pending || mode === 'material';
   const [filters, setFilters] = useState({ ...EMPTY_FILTERS, proyecto: initialProject || null });
   const [draftQ, setDraftQ] = useState('');
   const [sort, setSort] = useState({ by: 'fecha', dir: 'desc' });
@@ -58,12 +63,13 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
       pendientes: pending ? 1 : undefined, tipo: pending ? 'material' : mode, estado: filters.estado,
       proyecto: filters.proyecto?.id, q: filters.q, desde: filters.desde, hasta: filters.hasta,
       min: filters.min, max: filters.max, trabajador: filters.trabajador ?? undefined, rol: filters.rol, orden: sort.by, dir: sort.dir, pagina: page, tam: 25,
+      segregar: showSegregar ? filters.segregar : undefined,
     }).then(
       (d) => { if (!cancelled) { setData(d); setError(''); setLoading(false); } },
       (e) => { if (!cancelled) { setError(e.message); setLoading(false); } },
     );
     return () => { cancelled = true; };
-  }, [mode, pending, filters, sort, page, reload]);
+  }, [mode, pending, showSegregar, filters, sort, page, reload]);
 
   useEffect(() => {
     if (!workers) return undefined;
@@ -196,7 +202,11 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
   const toggleAll = () => setSelected((s) => { const n = new Map(s); rows.forEach((r) => (allOnPage ? n.delete(key(r)) : n.set(key(r), r))); return n; });
   const toggle = (r) => setSelected((s) => { const n = new Map(s); n.has(key(r)) ? n.delete(key(r)) : n.set(key(r), r); return n; });
   const sel = [...selected.values()];
-  const withProject = sel.filter((r) => r.project_id || r.parts > 0).length;
+  // Only what is segregated can be assigned: the rest of the selection is left out.
+  const assignable = sel.filter((r) => !r.pendiente_segregar);
+  const notSegregated = sel.length - assignable.length;
+  const withProject = assignable.filter((r) => r.project_id || r.parts > 0).length;
+  const returnable = sel.filter((r) => r.project_id || r.parts > 0).length;
 
   const runBulk = async (body, list = sel) => {
     setDialog((d) => ({ ...d, saving: true, error: '' }));
@@ -271,14 +281,19 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
     </th>
   );
 
-  const hasFilters = filters.q || filters.tipo || filters.estado || filters.proyecto || filters.desde || filters.hasta || filters.min || filters.max || filters.trabajador || filters.rol;
+  const hasFilters = filters.q || filters.tipo || filters.estado || filters.proyecto || filters.desde || filters.hasta || filters.min || filters.max || filters.trabajador || filters.rol || filters.segregar;
   const terceroLabel = TIPO[pending ? 'material' : mode].tercero;
 
   return (
     <div className="fin-stack">
       {pending ? (
         <div className="fin-kpis">
-          <Kpi label="Materiales pendientes" value={summary?.materiales ? num(summary.materiales.pendientes) : '…'} icon="ri-inbox-line" />
+          <Kpi label="Materiales pendientes" value={summary?.materiales ? num(summary.materiales.pendientes) : '…'} icon="ri-inbox-line"
+            hint={summary?.materiales?.asignables !== undefined ? `${num(summary.materiales.asignables)} ${summary.materiales.asignables === 1 ? 'listo' : 'listos'} para asignar` : undefined} />
+          <Kpi label="Pendientes de segregar" value={summary?.materiales?.segregar !== undefined ? num(summary.materiales.segregar) : '…'} icon="ri-scissors-cut-line"
+            tone={summary?.materiales?.segregar ? 'warn' : undefined} active={filters.segregar === 'si'}
+            hint={summary?.materiales?.importe_segregar !== undefined ? `${eur(summary.materiales.importe_segregar)} · no se asignan hasta segregar su factura` : undefined}
+            onClick={() => setF({ segregar: filters.segregar === 'si' ? '' : 'si' })} />
           <Kpi label="Importe pendiente de asignar" value={summary?.materiales ? eur(summary.materiales.importe_pendiente) : '…'} icon="ri-money-euro-circle-line" hint="Suma en valor absoluto de los materiales sin proyecto" />
         </div>
       ) : null}
@@ -303,6 +318,16 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
             </div>
           </>
         )}
+        {showSegregar ? (
+          <label className="fin-field">
+            <span>Segregación</span>
+            <select value={filters.segregar} onChange={(e) => setF({ segregar: e.target.value })}>
+              <option value="">Todos</option>
+              <option value="si">Pendientes de segregar</option>
+              <option value="no">Segregados</option>
+            </select>
+          </label>
+        ) : null}
         {workers ? (
           <>
             <label className="fin-field">
@@ -379,11 +404,13 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
           <strong>{sel.length} {sel.length === 1 ? 'registro seleccionado' : 'registros seleccionados'}</strong>
           <span className="fin-muted">{eur(sel.reduce((a, r) => a + Number(r.importe), 0))}</span>
           <span className="fin-grow"></span>
-          <button type="button" className="fin-btn is-primary" onClick={() => setDialog({ kind: 'bulk-assign', project: null, reason: '' })}>
-            <i className="ri-folder-transfer-line"></i>{withProject ? 'Cambiar proyecto' : 'Asignar proyecto'}
+          <button type="button" className="fin-btn is-primary" disabled={!assignable.length}
+            title={!assignable.length ? 'Pendientes de segregar: se asignan sus conceptos cuando su factura esté procesada' : undefined}
+            onClick={() => setDialog({ kind: 'bulk-assign', project: null, reason: '' })}>
+            <i className="ri-folder-transfer-line"></i>{withProject ? 'Cambiar proyecto' : 'Asignar proyecto'}{notSegregated && assignable.length ? ` (${assignable.length})` : ''}
           </button>
-          {canReturn && withProject ? (
-            <button type="button" className="fin-btn" onClick={() => openReturn(sel)}><i className="ri-arrow-go-back-line"></i>Devolver a pendientes{withProject < sel.length ? ` (${withProject})` : ''}</button>
+          {canReturn && returnable ? (
+            <button type="button" className="fin-btn" onClick={() => openReturn(sel)}><i className="ri-arrow-go-back-line"></i>Devolver a pendientes{returnable < sel.length ? ` (${returnable})` : ''}</button>
           ) : null}
           <button type="button" className="fin-btn" onClick={() => setDialog({ kind: 'bulk-review', note: '' })}><i className="ri-flag-line"></i>Marcar para revisión</button>
           <button type="button" className="fin-btn is-ghost" onClick={() => setSelected(new Map())}>Quitar selección</button>
@@ -435,7 +462,13 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
                       {showQuantity ? <td className="fin-num fin-nowrap">{r.quantity != null ? `${num(r.quantity)} ${r.unidad || ''}` : '—'}</td> : null}
                       <td className="fin-num fin-nowrap"><strong>{eur(r.importe)}</strong></td>
                       <td className="fin-col-project">
-                        {split ? (
+                        {r.pendiente_segregar ? (
+                          <div className="fin-segregar-cell">
+                            {split ? <button type="button" className="fin-link" onClick={() => setOpen(r)}>{`Distribuido en ${r.parts} proyectos`}</button>
+                              : r.project_id ? <span className="fin-strong">{r.project_label}</span> : null}
+                            <span className="fin-segregar-note" title={segregarInfo(r).texto}><i className="ri-lock-line" aria-hidden="true"></i>{segregarInfo(r).corto}</span>
+                          </div>
+                        ) : split ? (
                           <button type="button" className="fin-link" onClick={() => setOpen(r)}>{`Distribuido en ${r.parts} proyectos`}</button>
                         ) : (
                           <ProjectPicker compact value={st ? st.project : r.project_id ? { id: r.project_id, label: r.project_label } : null}
@@ -451,17 +484,19 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
                           </div>
                         ) : null}
                         {st?.error ? <div className="fin-error-inline fin-small">{st.error}</div> : null}
-                        {r.suggestion && !r.project_id && !split && !st ? (
+                        {r.suggestion && !r.pendiente_segregar && !r.project_id && !split && !st ? (
                           <button type="button" className="fin-suggest" disabled={!!busy[k]} onClick={() => stage(r, { id: r.suggestion.projectId, label: r.suggestion.label })}
                             title={`Sugerencia (no confirmada): ${r.suggestion.reason}`}>
                             <i className="ri-lightbulb-line"></i>Sugerido: {r.suggestion.label}
                           </button>
                         ) : null}
                       </td>
-                      <td>{busy[k] ? <span className="fin-muted">Guardando…</span> : st ? <Badge bg="#FBF1DE" fg="#7A4E0E">Sin guardar</Badge> : <Badge {...ESTADO[r.estado]}>{ESTADO[r.estado].label}</Badge>}</td>
+                      <td>{busy[k] ? <span className="fin-muted">Guardando…</span> : st ? <Badge bg="#FBF1DE" fg="#7A4E0E">Sin guardar</Badge>
+                        : r.pendiente_segregar ? <span title={segregarInfo(r).texto}><Badge {...SEGREGAR_BADGE}>{SEGREGAR_BADGE.label}</Badge></span>
+                        : <Badge {...ESTADO[r.estado]}>{ESTADO[r.estado].label}</Badge>}</td>
                       {workers ? null : <td className="fin-nowrap">
                         {r.segregable || r.provisional ? <button type="button" className="fin-btn is-ghost is-small" title="Segregar en las líneas de la factura" onClick={() => setDialog({ kind: 'segregar', row: r })}><i className="ri-scissors-cut-line"></i>Segregar</button> : null}
-                        {canReturn && hasProject(r) ? <button type="button" className="fin-iconbtn" aria-label="Devolver a Materiales pendiente de asignación" title="Devolver a Materiales pendiente de asignación" disabled={!!busy[k] || st?.saving} onClick={() => openReturn([r])}><i className="ri-arrow-go-back-line"></i></button> : null}
+                        {(canReturn || (pending && r.pendiente_segregar)) && hasProject(r) ? <button type="button" className="fin-iconbtn" aria-label="Devolver a Materiales pendiente de asignación" title="Devolver a Materiales pendiente de asignación" disabled={!!busy[k] || st?.saving} onClick={() => openReturn([r])}><i className="ri-arrow-go-back-line"></i></button> : null}
                         <button type="button" className="fin-iconbtn" aria-label="Ver detalle y editar" title="Ver detalle y editar" onClick={() => setOpen(r)}><i className="ri-side-bar-line"></i></button></td>}
                     </tr>
                   );
@@ -470,7 +505,7 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
             </table>
             {!loading && !rows.length ? (
               pending && !hasFilters
-                ? <Empty icon="ri-checkbox-circle-line" title="No hay registros pendientes" text="Todos los materiales tienen proyecto." />
+                ? <Empty icon="ri-checkbox-circle-line" title="No hay registros pendientes" text="Todos los materiales están segregados y tienen proyecto." />
                 : <Empty icon="ri-search-line" title="Ningún registro coincide" text="Prueba con otros filtros." />
             ) : null}
             {loading && !rows.length ? <div className="fin-loading">Cargando registros…</div> : null}
@@ -503,11 +538,14 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
           actions={<>
             <button type="button" className="fin-btn is-ghost" disabled={dialog.saving} onClick={() => setDialog(null)}>Cancelar</button>
             <button type="button" className="fin-btn is-primary" disabled={dialog.saving || !dialog.project || (withProject > 0 && !dialog.reason.trim())}
-              onClick={() => runBulk({ action: 'assign', projectId: dialog.project.id, reason: dialog.reason.trim() || undefined })}>
-              {dialog.saving ? 'Guardando…' : `Asignar ${sel.length} ${sel.length === 1 ? 'registro' : 'registros'}`}
+              onClick={() => runBulk({ action: 'assign', projectId: dialog.project.id, reason: dialog.reason.trim() || undefined }, assignable)}>
+              {dialog.saving ? 'Guardando…' : `Asignar ${assignable.length} ${assignable.length === 1 ? 'registro' : 'registros'}`}
             </button>
           </>}>
-          <p>Se asignarán <strong>{sel.length} {sel.length === 1 ? 'registro' : 'registros'}</strong> ({eur(sel.reduce((a, r) => a + Number(r.importe), 0))}) al proyecto que elijas.</p>
+          <p>Se asignarán <strong>{assignable.length} {assignable.length === 1 ? 'registro' : 'registros'}</strong> ({eur(assignable.reduce((a, r) => a + Number(r.importe), 0))}) al proyecto que elijas.</p>
+          {notSegregated ? (
+            <div className="fin-warn"><i className="ri-scissors-cut-line"></i>{notSegregated === 1 ? '1 seleccionado está pendiente de segregar y no se asignará' : `${notSegregated} seleccionados están pendientes de segregar y no se asignarán`}: primero hay que procesar su factura; después se asigna cada concepto.</div>
+          ) : null}
           <div className="fin-field"><span>Proyecto</span>
             <ProjectPicker autoFocus value={dialog.project} onChange={(p) => setDialog({ ...dialog, project: p })} /></div>
           {withProject ? (

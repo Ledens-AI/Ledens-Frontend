@@ -103,6 +103,10 @@ export class FinanceService {
    const r=await this.record(c,item.record_id,user,true);
    if(!r.source_valid)fail(409,'source_requires_correction');
    if(r.version!==item.version)fail(409,'stale_record');
+   // A record still to be segregated (a provisional material payment or a document
+   // pending its lines) gets no project: its concepts are assigned once they exist.
+   // Taking a project away (no allocations) stays possible.
+   if(item.allocations.length&&await this.pendingSegregation(c,r))fail(409,'segregation_required');
    const seen=new Set();let sum=0n;const capacity=cents(r.gross_amount);
    for(const a of item.allocations){
      const amount=cents(a.amount);
@@ -120,6 +124,14 @@ export class FinanceService {
    const after=await this.record(c,r.id,user);
    // Removing the last share requires global unassigned permission, checked before the write.
    await this.audit(c,r,user,'replace_allocations',reason,after);return after;
+ }
+ // Whether a record stands for an invoice whose products are not registered yet:
+ // a provisional material payment (026) not replaced, or a «Documento pendiente de
+ // desglose» (the line 10000 envelope of storeInvoiceLines).
+ async pendingSegregation(c,r){
+   if(r.invoice_line_id&&(await c.query('SELECT 1 FROM ledens.invoice_lines WHERE id=$1 AND line_number=10000',[r.invoice_line_id])).rows.length)return true;
+   if(!r.material_id||!(await c.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok)return false;
+   return (await c.query('SELECT 1 FROM ledens.provisional_material_payments WHERE material_id=$1 AND replaced_at IS NULL',[r.material_id])).rows.length>0;
  }
  async bulk(user,body){
    if(!uuid(body.request_id)||!Array.isArray(body.records)||body.records.length<1||body.records.length>100||

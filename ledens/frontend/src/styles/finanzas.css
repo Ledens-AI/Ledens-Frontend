@@ -202,6 +202,10 @@
 /* Project chosen in a row, waiting for «Guardar» (RecordsView). */
 .fin-table tbody tr.is-staged { background: #FFFBF2; }
 .fin-stage-actions { display: flex; gap: 6px; margin-top: 6px; }
+/* A material «pendiente de segregar»: no project picker, what is missing instead. */
+.fin-segregar-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.fin-segregar-note { display: inline-flex; align-items: flex-start; gap: 5px; color: #8A3E12; font-size: 12px; line-height: 1.35; }
+.fin-segregar-note i { margin-top: 1px; }
 .fin-btn.is-small { min-height: 32px; padding: 5px 10px; font-size: 13px; }
 .fin-bulkbar.is-staged { background: #3E4D85; position: static; }
 

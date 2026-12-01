@@ -85,7 +85,8 @@ test('an already assigned advance is retained for review rather than silently re
  const d=(await db.query("INSERT INTO ledens.documents(total,tipo) VALUES(-772.56,'Pagar') RETURNING id")).rows[0].id;
  const l=(await db.query("INSERT INTO ledens.invoice_lines(document_id,line_number,description) VALUES($1,10000,'Anticipo') RETURNING id",[d])).rows[0].id;
  const f=(await db.query("INSERT INTO ledens.financial_records(invoice_line_id,document_id,gross_amount) VALUES($1,$2,772.56) RETURNING *",[l,d])).rows[0];
- await finance.bulk(admin,{request_id:randomUUID(),reason:'Asignación existente',records:[{record_id:f.id,version:f.version,allocations:[{project_id:project,amount:'772.56'}]}]});
+ // Assigned before documents pending their lines could no longer get a project.
+ await db.query('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) VALUES($1,$2,772.56)',[f.id,project]);
  await assert.rejects(finance.transaction(c=>registerPurchaseDocument(c,d,p,{actorId:admin.id})),/purchase_assigned_source_requires_review/);
  assert.equal((await db.query('SELECT count(*)::int n FROM ledens.project_financial_allocations WHERE record_id=$1',[f.id])).rows[0].n,1);assert.equal((await db.query('SELECT count(*)::int n FROM ledens.purchase_documents WHERE document_id=$1',[d])).rows[0].n,0);
 });
