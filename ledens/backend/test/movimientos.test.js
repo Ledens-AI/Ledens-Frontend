@@ -136,7 +136,11 @@ test('a provisional material payment is replaced by its invoice when the Bridge 
  const {materialId}=await classify(b1,'materiales');
  assert.equal((await row(b1)).origen,'provisional');
  const rec=(await asAdmin().listRecords({type:'material',pending:true,q:'Obramat sin factura'})).rows[0];
- await asAdmin().assign({type:'material',id:materialId,projectId:project,version:rec.version,requestId:crypto.randomUUID()});
+ // Pendiente de segregar: it cannot be assigned to an obra now; one assigned before
+ // this rule keeps its obra, and it is that obra its concepts carry.
+ assert.deepEqual([rec.pendiente_segregar,rec.segregar],[true,'provisional']);
+ await assert.rejects(asAdmin().assign({type:'material',id:materialId,projectId:project,version:rec.version,requestId:crypto.randomUUID()}),{status:409,message:/pendiente de segregar: añade su factura a la carpeta de facturas/});
+ await q('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) SELECT id,$2,gross_amount FROM ledens.financial_records WHERE id=$1',[rec.record_id,project]);
  const d1=await document(-120,'OB-1');await confirm(b1,d1,-120);
  assert.deepEqual((await live(b1)).map(r=>r.gross),['120.00'],'without lines the provisional record stays');
  await addLine(d1,1,'70');await addLine(d1,2,'50');
@@ -197,7 +201,8 @@ test('a provisional payment replaced by an invoice that later lost its concepts 
  // Assigned whole to an obra before its invoice arrives.
  const obra=(await q("INSERT INTO ledens.projects(name,project_id) VALUES('Obra Omb','P-OMB') RETURNING id")).rows[0].id;
  const rec=(await asAdmin().listRecords({type:'material',pending:true,q:'Omb Malaga'})).rows[0];
- await asAdmin().assign({type:'material',id:materialId,projectId:obra,version:rec.version,requestId:crypto.randomUUID()});
+ // (assigned before provisional payments could no longer get an obra)
+ await q('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) SELECT id,$2,gross_amount FROM ledens.financial_records WHERE id=$1',[rec.record_id,obra]);
  const d=(await q(`INSERT INTO ledens.documents(total,tipo,document_on,numerodocumento,tercero) VALUES(-7.44,'Pagar','2026-09-24','008-0010-411173','OBRAMAT') RETURNING id`)).rows[0].id;
  const l=(await q("INSERT INTO ledens.invoice_lines(document_id,line_number,description) VALUES($1,1,'Tornillos') RETURNING id",[d])).rows[0].id;
  const line=(await q(`INSERT INTO ledens.financial_records(invoice_line_id,document_id,occurred_on,description,gross_amount,currency) VALUES($1,$2,'2026-09-24','Tornillos',7.44,'EUR') RETURNING id`,[l,d])).rows[0].id;

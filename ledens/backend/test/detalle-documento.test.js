@@ -53,10 +53,13 @@ test('a payment reconciled with several documents without concepts is classified
   await q("INSERT INTO ledens.bank_document_allocations(bank_movement_id,document_id,allocated_amount,state,reconciled_on) VALUES($1,$2,-40,'Confirmado','2026-10-11')",[b,docs[n]]);}
  const r=(await asAdmin().movements({pageSize:100})).rows.find(x=>x.id===b);
  const {materialId,recordId}=await asAdmin().classifyMovement({id:b,clase:'materiales',version:r.version});
- // Missing concepts never block assigning it to an obra (only «Segregar conceptos» reports them).
+ // Pendiente de segregar: it cannot be assigned to an obra until its invoices have
+ // their concepts. One assigned before this rule keeps its obra for them.
  const obra=(await q("INSERT INTO ledens.projects(name,project_id) VALUES('Obra Dos','P-DOS') RETURNING id")).rows[0].id;
  const rec=(await asAdmin().listRecords({type:'material',pending:true,q:'Pago dos facturas'})).rows[0];
- await asAdmin().assign({type:'material',id:materialId,projectId:obra,version:rec.version,requestId:crypto.randomUUID()});
+ assert.deepEqual([rec.pendiente_segregar,rec.segregar],[true,'sin_conceptos']);
+ await assert.rejects(asAdmin().assign({type:'material',id:materialId,projectId:obra,version:rec.version,requestId:crypto.randomUUID()}),{status:409,message:/conciliado con un documento sin productos/});
+ await q('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) SELECT id,$2,gross_amount FROM ledens.financial_records WHERE id=$1',[rec.record_id,obra]);
  const addLine=async(d,gross)=>{const l=(await q("INSERT INTO ledens.invoice_lines(document_id,line_number,description) VALUES($1,1,'Material') RETURNING id",[d])).rows[0].id;
   await q(`INSERT INTO ledens.financial_records(invoice_line_id,document_id,occurred_on,description,gross_amount,currency) VALUES($1,$2,'2026-10-08','Material',$3,'EUR')`,[l,d,gross]);};
  await addLine(docs['F-A'],40);

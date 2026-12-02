@@ -218,7 +218,11 @@ test('gross Amount including VAT and mixed tax rates are normalized against veri
  const credit=extractLines(make(-121,-21,[-121],[21]));assert.equal(credit[0].gross_amount,'-121.00');assert.equal(credit[0].net_amount,'-100.00');
 });
 test('assigned envelope cannot be replaced without explicit allocation review',async()=>{
- const d=await doc('-121');await service.transaction(c=>storeInvoiceLines(c,d,[{line_number:1,net_amount:100,vat_amount:null}],{direction:'Pagar',currency:'EUR'}));const r=(await db.query('SELECT * FROM ledens.financial_records WHERE document_id=$1',[d])).rows[0];await replace(r,[share(p1,'121')]);
+ const d=await doc('-121');await service.transaction(c=>storeInvoiceLines(c,d,[{line_number:1,net_amount:100,vat_amount:null}],{direction:'Pagar',currency:'EUR'}));const r=(await db.query('SELECT * FROM ledens.financial_records WHERE document_id=$1',[d])).rows[0];
+ // A document pending its lines is not assigned to a project any more (pendiente de segregar)…
+ await assert.rejects(replace(r,[share(p1,'121')]),{message:'segregation_required'});
+ // …but one assigned before that rule is kept.
+ await db.query('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) VALUES($1,$2,121)',[r.id,p1]);
  await assert.rejects(service.transaction(c=>storeInvoiceLines(c,d,[{line_number:1,description:'Material',net_amount:100,vat_amount:21}],{direction:'Pagar',currency:'EUR'})),/assigned_envelope_requires_line_review/);
  assert.equal((await db.query('SELECT count(*)::int n FROM ledens.financial_records WHERE document_id=$1',[d])).rows[0].n,1);assert.equal((await db.query('SELECT project_id FROM ledens.project_financial_allocations WHERE record_id=$1',[r.id])).rows[0].project_id,p1);
 });

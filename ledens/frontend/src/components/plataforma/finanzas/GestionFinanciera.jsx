@@ -19,7 +19,7 @@ import '../../../styles/finanzas.css';
 
 const INTRO = {
   resumen: 'Estado de la imputación de materiales, pagos a trabajadores y cobros a proyectos.',
-  pendientes: 'Materiales sin proyecto: compras importadas y facturas clasificadas como materiales. Los pagos a trabajadores y los cobros de clientes no aparecen aquí. Elige el proyecto en cada fila o selecciona varios para asignarlos juntos.',
+  pendientes: 'Materiales sin proyecto (compras importadas y facturas clasificadas como materiales) y todas las facturas de materiales pendientes de segregar. Una factura pendiente de segregar no se puede asignar a proyecto: añade su factura a la carpeta de facturas para que se procese (o adjunta su detalle con «Segregar») y asigna después cada concepto. Los pagos a trabajadores y los cobros de clientes no aparecen aquí. Elige el proyecto en cada fila o selecciona varios para asignarlos juntos.',
   material: 'Cada concepto de factura se imputa por separado: una misma factura puede repartirse entre obras. Si un material se asignó a la obra equivocada, pulsa «Devolver a pendientes» (flecha de su fila, o selecciona varios) y volverá a «Materiales pendiente de asignación».',
   trabajador: 'Pagos a trabajadores con su rol y proyecto. Puedes cambiar el proyecto de un pago (o de varios seleccionados) indicando el motivo, que queda en la auditoría. Los pagos nuevos se preparan en «Pendiente de trabajador».',
   cliente: 'Cobros recibidos de clientes. Son cobros, no ingresos reconocidos: un anticipo no es facturación.',

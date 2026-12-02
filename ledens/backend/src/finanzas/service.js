@@ -68,7 +68,26 @@ const SCOPE=`($1 OR (NOT EXISTS(SELECT 1 FROM ledens.project_financial_allocatio
  (SELECT 1 FROM ledens.finance_project_permissions fp WHERE fp.user_id=$2 AND fp.project_id=ax.project_id)) AND
  (EXISTS(SELECT 1 FROM ledens.project_financial_allocations ax WHERE ax.record_id=f.id) OR
  EXISTS(SELECT 1 FROM ledens.finance_project_permissions fp WHERE fp.user_id=$2 AND fp.project_id IS NULL AND fp.can_review_unassigned))))`;
-const BASE=`WITH base AS (
+// A material record «pendiente de segregar» stands for an invoice whose products
+// are not registered yet, so it cannot be assigned to an obra until they are:
+//  - a provisional material payment (026) not replaced yet: its invoice still has
+//    to be added to the invoices folder (SharePoint «Landing facturas») to be
+//    processed and reconciled with the payment, and its concepts replace it;
+//  - a «Documento pendiente de desglose» (the envelope line storeInvoiceLines
+//    leaves when an invoice was read without its lines): the detailed invoice has
+//    to be processed (or attached with «Segregar»).
+// Once segregated, the concepts are listed and assigned one by one. `prov` says
+// whether the provisional payments table (026) exists in this database.
+// `segregar` says which case and what to do: 'provisional' (no invoice reconciled
+// with the payment yet), 'sin_conceptos' (reconciled with a document that has no
+// products: an anticipo, or a reading without lines) or 'desglose'.
+export const SEGREGAR_TEXT={
+ provisional:'Este pago de materiales está pendiente de segregar: añade su factura a la carpeta de facturas («Landing facturas») para que se procese y se concilie con el pago. Sus conceptos sustituirán a este pago y entonces podrás asignar cada uno a su obra.',
+ sin_conceptos:'Este pago de materiales está pendiente de segregar: está conciliado con un documento sin productos (un anticipo o una factura leída sin líneas). Añade la factura con sus productos con «Segregar» y asigna después cada concepto a su obra.',
+ desglose:'Esta factura está pendiente de segregar: se procesó sin el detalle de sus productos. Adjunta el documento con el detalle con «Segregar» y asigna después cada concepto a su obra.',
+};
+const segregationError=r=>new FinError(409,SEGREGAR_TEXT[r.segregar]||SEGREGAR_TEXT.provisional,{pendiente_segregar:true,segregar:r.segregar});
+const baseSql=prov=>`WITH base AS (
  SELECT f.id record_id,coalesce(f.material_id,f.worker_payment_id,f.customer_payment_id,f.invoice_line_id) id,
  CASE WHEN f.material_id IS NOT NULL THEN 'material' WHEN f.worker_payment_id IS NOT NULL THEN 'trabajador' WHEN f.customer_payment_id IS NOT NULL THEN 'cliente' ELSE 'concepto' END type,
  f.version,f.status accounting_status,f.category,f.occurred_on fecha,f.gross_amount importe,f.document_id,f.bank_movement_id,
@@ -84,7 +103,11 @@ const BASE=`WITH base AS (
  CASE WHEN a.n=1 AND a.allocated=f.gross_amount THEN a.project_label END project_label,
  CASE WHEN a.n=1 AND a.allocated=f.gross_amount THEN 0 ELSE coalesce(a.n,0) END parts,
  coalesce(rv.needs_review,false) needs_review,rv.review_note,abs(f.gross_amount)>coalesce(a.used,0) sin_proyecto,
- CASE ws.role WHEN 'oficial' THEN 'Oficial' WHEN 'ayudante' THEN 'Ayudante' ELSE po.name END rol
+ CASE ws.role WHEN 'oficial' THEN 'Oficial' WHEN 'ayudante' THEN 'Ayudante' ELSE po.name END rol,
+ CASE WHEN ${prov?"EXISTS(SELECT 1 FROM ledens.provisional_material_payments pm WHERE pm.material_id=f.material_id AND pm.replaced_at IS NULL)":'false'}
+  THEN CASE WHEN ${prov?"EXISTS(SELECT 1 FROM ledens.provisional_material_payments pm JOIN ledens.bank_document_allocations ba ON ba.bank_movement_id=pm.bank_movement_id AND ba.state='Confirmado' WHERE pm.material_id=f.material_id)":'false'}
+   THEN 'sin_conceptos' ELSE 'provisional' END
+  WHEN il.line_number=${ENVELOPE_LINE} THEN 'desglose' END segregar
  FROM ledens.financial_records f LEFT JOIN ledens.documents d ON d.id=f.document_id
  LEFT JOIN ledens.material_expenses m ON m.id=f.material_id LEFT JOIN ledens.worker_payments w ON w.id=f.worker_payment_id
  LEFT JOIN ledens.worker_payment_splits ws ON ws.worker_payment_id=f.worker_payment_id
@@ -100,7 +123,8 @@ const BASE=`WITH base AS (
   (array_agg(pa.project_id))[1] project_id,(array_agg(pr.name))[1] project_label,
   (array_agg(to_jsonb(pr)->>'customer_name_source' ORDER BY abs(pa.allocated_amount) DESC) FILTER (WHERE nullif(btrim(to_jsonb(pr)->>'customer_name_source'),'') IS NOT NULL))[1] cliente FROM ledens.project_financial_allocations pa
   JOIN ledens.projects pr ON pr.id=pa.project_id WHERE pa.record_id=f.id) a ON true WHERE ${SCOPE} AND f.source_valid AND f.status<>'excluded'
-), listed AS(SELECT b.*,CASE WHEN needs_review THEN 'revision' WHEN NOT sin_proyecto THEN 'asignado' WHEN allocation_count>0 THEN 'parcial' ELSE 'pendiente' END estado FROM base b)`;
+), listed AS(SELECT b.*,CASE WHEN needs_review THEN 'revision' WHEN NOT sin_proyecto THEN 'asignado' WHEN allocation_count>0 THEN 'parcial' ELSE 'pendiente' END estado,
+ segregar IS NOT NULL pendiente_segregar FROM base b)`;
 // «Movimientos conciliados»: the three business classes map onto canonical
 // categories; a reclassification changes financial_records.category only, never
 // moves a row between the imported source tables.
@@ -253,7 +277,10 @@ export class FinanzasService {
  filters(f){
   const params=this.params(),where=[];const bind=v=>{params.push(v);return '$'+params.length;};
   if(f.type){if(!TYPES[f.type])throw new FinError(400,'Tipo no válido');const t=bind(f.type);where.push(TYPE_FILTER[f.type]?.(t)??'l.type='+t);}
-  if(f.pending)where.push('l.sin_proyecto');
+  // «Materiales pendiente de asignación»: without a project, or still to be
+  // segregated (listed even with a project: it cannot change until segregated).
+  if(f.pending)where.push('(l.sin_proyecto OR l.pendiente_segregar)');
+  if(f.segregar!==undefined&&f.segregar!==''){if(!['si','no'].includes(f.segregar))throw new FinError(400,'Filtro de segregación no válido');where.push(f.segregar==='si'?'l.pendiente_segregar':'NOT l.pendiente_segregar');}
   if(f.estado){if(!STATES.includes(f.estado))throw new FinError(400,'Estado no válido');where.push('l.estado='+bind(f.estado));}
   if(f.project){if(!uuid(f.project))throw new FinError(400,'Proyecto no válido');where.push(`EXISTS(SELECT 1 FROM ledens.project_financial_allocations pa WHERE pa.record_id=l.record_id AND pa.project_id=${bind(f.project)})`);}
   if(f.q)where.push(`concat_ws(' ',l.tercero,l.concepto,l.numerodocumento) ILIKE ${bind('%'+f.q+'%')}`);
@@ -275,10 +302,10 @@ export class FinanzasService {
   const periods=await this.hasWorkPeriods();
   const day=periods?'coalesce(wpp.starts_on,l.fecha)':'l.fecha';
   const join=periods?"LEFT JOIN ledens.worker_payment_periods wpp ON wpp.worker_payment_id=l.id AND l.type='trabajador'":'';
-  const series=(await this.query(`${BASE} SELECT date_trunc('${unit}',${day}::timestamp)::date::text periodo,coalesce(l.tercero,'') trabajador,
+  const series=(await this.query(`${await this.base()} SELECT date_trunc('${unit}',${day}::timestamp)::date::text periodo,coalesce(l.tercero,'') trabajador,
    sum(l.importe)::text importe,count(*)::int pagos FROM listed l ${join} ${where} GROUP BY 1,2 ORDER BY 1,2`,params)).rows;
   const all=this.filters({type:'trabajador'});
-  const trabajadores=(await this.query(`${BASE} SELECT coalesce(l.tercero,'') nombre,array_remove(array_agg(DISTINCT l.rol),NULL) roles,
+  const trabajadores=(await this.query(`${await this.base()} SELECT coalesce(l.tercero,'') nombre,array_remove(array_agg(DISTINCT l.rol),NULL) roles,
    sum(l.importe)::text total FROM listed l ${all.where} GROUP BY 1 ORDER BY sum(abs(l.importe)) DESC,1`,all.params)).rows;
   return {periodo:f.periodo||'semana',series,trabajadores};
  }
@@ -286,17 +313,13 @@ export class FinanzasService {
   const {params,where}=this.filters(f);const sorts={fecha:'fecha',importe:'importe',tercero:'tercero',concepto:'concepto',tipo:'type',estado:'estado'};
   const page=Math.max(1,Math.min(4000,Number(f.page)||1)),pageSize=Math.max(1,Math.min(100,Number(f.pageSize)||25));
   if(!Number.isInteger(page)||!Number.isInteger(pageSize))throw new FinError(400,'Paginación no válida');
-  const rows=(await this.query(`${BASE} SELECT l.* FROM listed l ${where} ORDER BY l.${sorts[f.sort]||'fecha'} ${f.dir==='asc'?'ASC':'DESC'} NULLS LAST,l.id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`,params)).rows;
-  const t=(await this.query(`${BASE} SELECT count(*)::int n,coalesce(sum(importe),0)::text importe FROM listed l ${where}`,params)).rows[0];
+  const rows=(await this.query(`${await this.base()} SELECT l.* FROM listed l ${where} ORDER BY l.${sorts[f.sort]||'fecha'} ${f.dir==='asc'?'ASC':'DESC'} NULLS LAST,l.id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`,params)).rows;
+  const t=(await this.query(`${await this.base()} SELECT count(*)::int n,coalesce(sum(importe),0)::text importe FROM listed l ${where}`,params)).rows[0];
   // A provisional material payment waits for its invoice's concepts («Segregar conceptos»).
-  const mats=rows.filter(r=>r.type==='material').map(r=>r.id);
-  if(mats.length&&this.user.role==='admin'&&(await this.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok){
-   const open=new Set((await this.query('SELECT material_id FROM ledens.provisional_material_payments WHERE material_id=ANY($1::uuid[]) AND replaced_at IS NULL',[mats])).rows.map(r=>r.material_id));
-   for(const r of rows)if(r.type==='material')r.provisional=open.has(r.id);
-  }
+  if(this.user.role==='admin')for(const r of rows)if(r.type==='material')r.provisional=r.segregar==='provisional'||r.segregar==='sin_conceptos';
   // Any material can be segregated into its invoice's lines; the action says why not otherwise.
   // So can a «Documento pendiente de desglose» (the envelope of a document read without lines).
-  if(this.user.role==='admin')for(const r of rows)if(r.type==='material'||(r.type==='concepto'&&r.line_number===ENVELOPE_LINE))r.segregable=true;
+  if(this.user.role==='admin')for(const r of rows)if(r.type==='material'||(r.type==='concepto'&&r.segregar==='desglose'))r.segregable=true;
   const workers=rows.filter(r=>r.type==='trabajador').map(r=>r.id);
   if(workers.length&&await this.hasWorkPeriods()){
    const per=new Map((await this.query('SELECT worker_payment_id id,period,starts_on::text starts_on FROM ledens.worker_payment_periods WHERE worker_payment_id=ANY($1::uuid[])',[workers])).rows.map(r=>[r.id,r]));
@@ -318,12 +341,17 @@ export class FinanzasService {
   const match=`(${words.map(w=>`${hay} LIKE ${bind('%'+w.replace(/[\\%_]/g,c=>'\\'+c)+'%')}`).join(' OR ')})`;
   const cond=where?`${where} AND ${match}`:`WHERE ${match}`;
   const n=Math.max(1,Math.min(100,Number(limit)||30));
-  const sql=`${BASE} SELECT l.*,pr.proyectos FROM listed l LEFT JOIN LATERAL(SELECT string_agg(p.name,' ') nombres,
+  const sql=`${await this.base()} SELECT l.*,pr.proyectos FROM listed l LEFT JOIN LATERAL(SELECT string_agg(p.name,' ') nombres,
     jsonb_agg(jsonb_build_object('id',p.id,'codigo',p.project_id,'nombre',p.name,'importe',pa.allocated_amount::text) ORDER BY abs(pa.allocated_amount) DESC) proyectos
     FROM ledens.project_financial_allocations pa JOIN ledens.projects p ON p.id=pa.project_id WHERE pa.record_id=l.record_id) pr ON true ${cond}`;
   const rows=(await this.query(`${sql} ORDER BY l.fecha DESC NULLS LAST,l.id LIMIT ${n}`,params)).rows;
   const t=(await this.query(`WITH x AS (${sql}) SELECT count(*)::int n,coalesce(sum(importe),0)::text importe FROM x`,params)).rows[0];
   return {terms:words,rows,total:t.n,totalImporte:t.importe};
+ }
+ // The shared records query (baseSql), with or without the provisional payments of 026.
+ async base(){
+  if(this._base===undefined)this._base=baseSql(Boolean((await this.pool.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok));
+  return this._base;
  }
  async hasWorkPeriods(c=this.pool){
   if(this._workPeriods===undefined)this._workPeriods=Boolean((await c.query("SELECT to_regclass('ledens.worker_payment_periods') name")).rows[0].name);
@@ -361,25 +389,32 @@ export class FinanzasService {
    [workerPaymentId,v.period,v.startsOn,this.user.id]);
  }
  async pendingSummary(){
-  const rows=(await this.query(`${BASE} SELECT type,count(*)::int total,count(*) FILTER(WHERE sin_proyecto)::int pendientes,
+  const rows=(await this.query(`${await this.base()} SELECT type,count(*)::int total,count(*) FILTER(WHERE sin_proyecto)::int pendientes,
    coalesce(sum(abs(importe-allocated)) FILTER(WHERE sin_proyecto),0)::text importe_pendiente,
    count(*) FILTER(WHERE needs_review)::int revision FROM listed GROUP BY type`,this.params())).rows;
   const porTipo=Object.fromEntries(Object.keys(TYPES).map(t=>[t,{total:0,pendientes:0,revision:0,importe_pendiente:'0'}]));for(const r of rows)porTipo[r.type]=r;
   // «Materiales pendiente de asignación» lists what the Materiales tab shows
   // (imported materials and anything classified as materials), without a project.
   const params=this.params();params.push('material');
-  const materiales=(await this.query(`${BASE} SELECT count(*)::int pendientes,coalesce(sum(abs(l.importe-l.allocated)),0)::text importe_pendiente
-   FROM listed l WHERE l.sin_proyecto AND ${TYPE_FILTER.material('$3')}`,params)).rows[0];
+  // Those still to be segregated are listed too (with or without a project) but
+  // cannot be assigned yet: `segregar` / `importe_segregar` count them apart, and
+  // `asignables` is what can be assigned now.
+  const materiales=(await this.query(`${await this.base()} SELECT count(*)::int pendientes,
+   coalesce(sum(abs(l.importe-l.allocated)) FILTER(WHERE l.sin_proyecto),0)::text importe_pendiente,
+   count(*) FILTER(WHERE l.sin_proyecto AND NOT l.pendiente_segregar)::int asignables,
+   count(*) FILTER(WHERE l.pendiente_segregar)::int segregar,
+   coalesce(sum(abs(l.importe)) FILTER(WHERE l.pendiente_segregar),0)::text importe_segregar
+   FROM listed l WHERE (l.sin_proyecto OR l.pendiente_segregar) AND ${TYPE_FILTER.material('$3')}`,params)).rows[0];
   // «Pagos de clientes» without a project, counted with the tab's own filter
   // (client receipts and revenue concepts): the sidebar badge of that tab.
   const cparams=this.params();cparams.push('cliente');
-  const clientes=(await this.query(`${BASE} SELECT count(*)::int pendientes,coalesce(sum(abs(l.importe-l.allocated)),0)::text importe_pendiente
+  const clientes=(await this.query(`${await this.base()} SELECT count(*)::int pendientes,coalesce(sum(abs(l.importe-l.allocated)),0)::text importe_pendiente
    FROM listed l WHERE l.sin_proyecto AND ${TYPE_FILTER.cliente('$3')}`,cparams)).rows[0];
   return {porTipo,materiales,clientes,total:rows.reduce((s,r)=>s+r.total,0),pendientes:rows.reduce((s,r)=>s+r.pendientes,0),revision:rows.reduce((s,r)=>s+r.revision,0),importePendiente:decimal(rows.reduce((s,r)=>s+cents(r.importe_pendiente),0n))};
  }
- async source(type,id){if(!TYPES[type]||!uuid(id))throw new FinError(404,'Registro no encontrado');const r=(await this.query(`${BASE} SELECT * FROM listed WHERE type=$3 AND id=$4`,[...this.params(),type,id])).rows[0];if(!r)throw new FinError(404,'Registro no encontrado o sin permiso');return r;}
+ async source(type,id){if(!TYPES[type]||!uuid(id))throw new FinError(404,'Registro no encontrado');const r=(await this.query(`${await this.base()} SELECT * FROM listed WHERE type=$3 AND id=$4`,[...this.params(),type,id])).rows[0];if(!r)throw new FinError(404,'Registro no encontrado o sin permiso');return r;}
  async history(type,id){const r=await this.source(type,id);const events=await this.finance.history(this.user,r.record_id);const ids=[...new Set(events.map(e=>e.actor_id).filter(Boolean))];const names=ids.length?(await this.query('SELECT id,coalesce(name,email) label FROM users WHERE id=ANY($1::uuid[])',[ids])).rows:[];return events.map(e=>({id:e.id,at:e.created_at,actor_label:names.find(n=>n.id===e.actor_id)?.label||'Sistema',origin:e.actor_id?'manual':'automatica',action:labels[e.action]||e.action,reason:e.reason,old_allocations:e.before_value.allocations,new_allocations:e.after_value.allocations,old_label:e.before_value.allocations?.length===1?e.before_value.allocations[0].project_name:undefined,new_label:e.after_value.allocations?.length===1?e.after_value.allocations[0].project_name:undefined}));}
- async recentActivity(limit=15){return (await this.query(`${BASE} SELECT e.id,e.created_at at,coalesce(u.name,u.email,'Sistema') actor_label,
+ async recentActivity(limit=15){return (await this.query(`${await this.base()} SELECT e.id,e.created_at at,coalesce(u.name,u.email,'Sistema') actor_label,
   'manual'::text origin,e.action,e.reason,l.type source_type,l.id source_id FROM ledens.finance_events e JOIN listed l ON l.record_id=e.record_id
   LEFT JOIN users u ON u.id=e.actor_id ORDER BY e.id DESC LIMIT $3`,[...this.params(),Math.min(50,Math.max(1,Number(limit)||15))])).rows;}
  async getRecord(type,id){
@@ -394,13 +429,15 @@ export class FinanzasService {
   return {...r,typeLabel:TYPES[type].label,documento,movimiento,purchaseSettlement,distribucion:r.project_id?[]:full.allocations.map(a=>({project_id:a.project_id,label:a.project_name,amount:a.allocated_amount})),historial:await this.history(type,id),suggestion};
  }
  reason(r,reason,version){if(r.version===version&&(r.project_id||r.parts)&&(!reason||reason.trim().length<5))throw new FinError(400,'Escribe un motivo de al menos cinco caracteres');return reason?.trim()||'Asignación confirmada en gestión financiera';}
- // A document reconciled without concepts never blocks assigning a record to an
- // obra: the provisional material keeps the obra and passes it to the concepts
- // when they replace it (029, carried_project_id). It is reported only by
- // «Segregar conceptos» (segregateMaterial).
+ // A record still to be segregated (a provisional material payment, or a
+ // «Documento pendiente de desglose») cannot be assigned to an obra: its concepts
+ // are, once its invoice is processed. One assigned before this rule keeps its
+ // obra (029 / carryEnvelopes pass it to the concepts) and can only lose it.
  async assign({type,id,projectId,version,requestId,reason}){
   if(projectId===null)return this.unassign({type,id,version,requestId,reason});
-  const r=await this.source(type,id);if(!Number.isInteger(version)||!uuid(requestId))throw new FinError(400,'Recarga el registro antes de asignarlo');
+  const r=await this.source(type,id);
+  // Only its concepts are assigned, once segregated (FinanceService refuses it too).
+  if(r.pendiente_segregar)throw segregationError(r);if(!Number.isInteger(version)||!uuid(requestId))throw new FinError(400,'Recarga el registro antes de asignarlo');
   await this.finance.bulk(this.user,{request_id:requestId,reason:this.reason(r,reason,version),records:[{record_id:r.record_id,version,allocations:projectId===null?[]:[{project_id:projectId,amount:r.importe}]}]});return {changed:true};
  }
  // «Devolver a pendientes» (Materiales, and «Quitar proyecto» of the side
@@ -417,6 +454,7 @@ export class FinanzasService {
  }
  async distribute({type,id,parts,version,requestId,reason}){
   const r=await this.source(type,id);if(!Array.isArray(parts)||!parts.length||!Number.isInteger(version)||!uuid(requestId))throw new FinError(400,'Distribución no válida; recarga el registro');
+  if(r.pendiente_segregar)throw segregationError(r);
   await this.finance.bulk(this.user,{request_id:requestId,reason:this.reason(r,reason,version),records:[{record_id:r.record_id,version,allocations:parts.map(p=>({project_id:p.projectId,amount:p.amount}))}]});
   return {changed:true,exact:parts.reduce((s,p)=>s+cents(p.amount),0n)===cents(r.importe)};
  }
@@ -466,7 +504,7 @@ export class FinanzasService {
  }
  async profitability(projectId){
   const s=await this.finance.summary(this.user,projectId);const [project]=await this.listProjects({ids:[projectId]});const monthly=await this.finance.evolution(this.user,projectId,{limit:100});
-  const counts=(await this.query(`${BASE} SELECT l.type,count(*)::int n FROM listed l WHERE EXISTS(SELECT 1 FROM ledens.project_financial_allocations a WHERE a.record_id=l.record_id AND a.project_id=$3) GROUP BY l.type`,[...this.params(),projectId])).rows;
+  const counts=(await this.query(`${await this.base()} SELECT l.type,count(*)::int n FROM listed l WHERE EXISTS(SELECT 1 FROM ledens.project_financial_allocations a WHERE a.record_id=l.record_id AND a.project_id=$3) GROUP BY l.type`,[...this.params(),projectId])).rows;
   const derived=(await this.query("SELECT ($1::numeric-$2::numeric)::text margin,CASE WHEN $1::numeric<>0 THEN (($1::numeric-$2::numeric)/$1::numeric*100)::text END pct,CASE WHEN $1::numeric<>0 THEN ($2::numeric/$1::numeric*100)::text END consumed",[s.budget,s.direct_cost])).rows[0];
   const registros=Object.fromEntries(Object.keys(TYPES).map(t=>[t,counts.find(r=>r.type===t)?.n||0]));
   return {project,kpis:{presupuesto:s.budget,materiales:s.material_cost,trabajadores:s.labor_cost,costeTotal:s.direct_cost,cobros:s.collections,pagos:s.payments,flujoCaja:s.net_cash_flow,
@@ -496,7 +534,7 @@ export class FinanzasService {
   const common=where.length?where.join(' AND '):'true';
   let projectWhere=common;
   if(f.project){if(!uuid(f.project))throw new FinError(400,'Proyecto no válido');projectWhere+=' AND r.project_id='+bind(f.project);}
-  const sql=`${BASE}, alloc AS (SELECT l.record_id,l.id,l.type,l.category,l.accounting_status,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.line_number,l.document_id,
+  const sql=`${await this.base()}, alloc AS (SELECT l.record_id,l.id,l.type,l.category,l.accounting_status,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.line_number,l.document_id,
     l.importe,pa.allocated_amount asignado,pa.project_id,pr.name project_label,pr.project_id project_code,
     (l.category IN ('revenue','advance') OR l.type='cliente') ingreso
    FROM listed l JOIN ledens.project_financial_allocations pa ON pa.record_id=l.record_id JOIN ledens.projects pr ON pr.id=pa.project_id
@@ -549,7 +587,7 @@ export class FinanzasService {
    else if(month&&f.month){const m=bind(f.month+'-01');where.push(`r.fecha>=${m}::date AND r.fecha<(${m}::date+interval '1 month')`);}
    return {params,where:where.join(' AND ')};
   };
-  const sql=`${BASE}, r AS (SELECT l.record_id,l.id,l.type,l.category,l.accounting_status,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.line_number,l.document_id,
+  const sql=`${await this.base()}, r AS (SELECT l.record_id,l.id,l.type,l.category,l.accounting_status,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.line_number,l.document_id,
     l.importe,pa.allocated_amount gasto,pa.project_id,pr.name project_label,pr.project_id project_code,
     CASE WHEN l.category IN ('materials','overhead') THEN 'materiales' WHEN l.category='labor' THEN 'trabajadores' ELSE 'otros' END clase,
     (l.category IN ('revenue','advance') OR l.type='cliente') ingreso
@@ -646,7 +684,7 @@ export class FinanzasService {
   bridge_bank AS(SELECT a.bank_movement_id,count(*)::int enlaces,count(*) FILTER(WHERE a.state<>'Confirmado' OR a.state IS NULL)::int revision,coalesce(sum(a.allocated_amount) FILTER(WHERE a.state='Confirmado'),0) confirmado,string_agg(DISTINCT coalesce(d.numerodocumento,'Sin número'),', ') documentos FROM ledens.bank_document_allocations a JOIN ledens.documents d ON d.id=a.document_id GROUP BY a.bank_movement_id)`;
   const hideCovered=await hasPurchases(this.pool)?"NOT EXISTS(SELECT 1 FROM ledens.v_purchase_coverage pc WHERE pc.document_id=x.id AND pc.paid>=pc.goods_gross)":'true';
   let base;
-  if(view==='registros')base=BASE+', '+bridge+`, candidates AS(SELECT l.id,l.type,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.id::text referencia,l.importe,l.document_id,
+  if(view==='registros')base=(await this.base())+', '+bridge+`, candidates AS(SELECT l.id,l.type,l.fecha,l.tercero,l.concepto,l.numerodocumento,l.id::text referencia,l.importe,l.document_id,
     coalesce(a.enlaces,0) enlaces,coalesce(a.confirmado,0)::text conciliado,
     array_remove(ARRAY[CASE WHEN l.document_id IS NULL THEN 'sin_documento' END,CASE WHEN coalesce(a.enlaces,0)=0 THEN 'sin_bridge' END,
      CASE WHEN a.revision>0 THEN 'revision' END,CASE WHEN a.enlaces>0 AND coalesce(a.confirmado,0)<>d.total THEN 'parcial' END],NULL) motivos,
