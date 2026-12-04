@@ -20,7 +20,7 @@ export async function importApproved(pool, data) {
   const net = (p) => (data.pricesIncludeVat ? (Number(p) / (1 + vat / 100)).toFixed(6) : String(p));
   const progressOf = [];
   const content = parseContent({
-    vatRate: String(vat), notes: data.notes,
+    vatRate: String(vat), notes: data.notes, discount: data.discount,
     chapters: (data.chapters || []).map((c) => ({
       name: c.name,
       items: (c.items || []).map((i) => {

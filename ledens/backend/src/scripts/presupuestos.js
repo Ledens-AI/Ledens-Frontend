@@ -12,7 +12,8 @@ import { seedRecetas } from '../presupuestos/recetasIniciales.js';
 //
 // File (JSON): { clientEmail, jefeEmail?, title, address?, vatRate (21),
 //   pricesIncludeVat (bool), offeredOn, startDate, endDate? (AAAA-MM-DD),
-//   notes?, source?, chapters: [{ name, items: [{ code?, unit, name,
+//   notes?, discount? ({ type: 'porcentaje' | 'importe', value, concept? };
+//   an importe is without VAT), source?, chapters: [{ name, items: [{ code?, unit, name,
 //   description?, quantity, unitPrice, kind? (confirmada…), progress (0–1),
 //   progressNote? }] }] }
 // The client (and jefe) accounts must exist: `npm run users -- create …`.

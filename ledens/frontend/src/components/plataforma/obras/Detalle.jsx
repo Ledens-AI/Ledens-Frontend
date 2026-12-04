@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api, archivos, parseDecimal } from './api.js';
+import { api, archivos, parseDecimal, withDiscount } from './api.js';
 import { Badge, Dialog, Empty, ErrorBox, Kpi } from '../finanzas/ui.jsx';
 import Editor from './Editor.jsx';
 import PdfImport from './PdfImport.jsx';
@@ -7,6 +7,7 @@ import BaseMatch from './BaseMatch.jsx';
 import Archivos from './Archivos.jsx';
 import Clientes from './Clientes.jsx';
 import Necesidades from './Necesidades.jsx';
+import { DiscountDialog, TotalsRows } from './Descuento.jsx';
 import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import { useObrasI18n } from './i18n.js';
 const ObraHerramientas = React.lazy(() => import('../herramientas/ObraHerramientas.jsx'));
@@ -30,13 +31,13 @@ export function Progress({ value, color = '#5567AE', compact }) {
  * comes from the server (`can`); readOnly is «Ver como». What the client sees
  * follows the ES / EN switch (./i18n.js); team-only actions stay in Spanish. */
 export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, onBack, onChanged, onOpen, onOpenProject }) {
-  const { t, eur, num, fecha, fechaHora, VSTATUS, KIND, tr, lang } = useObrasI18n();
+  const { t, eur, num, fecha, fechaHora, VSTATUS, KIND, tr, lang, pct } = useObrasI18n();
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState(initialTab || 'presupuesto');
   const [versionId, setVersionId] = useState(null);
   const [editing, setEditing] = useState(null); // 'edit' | 'ampliacion' | 'ampliacion-pdf'
-  const [dialog, setDialog] = useState(null); // 'approve' | 'changes' | 'reject' | 'send'
+  const [dialog, setDialog] = useState(null); // 'approve' | 'changes' | 'reject' | 'send' | 'behalf' | 'discount'
   const [selected, setSelected] = useState([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,6 +81,9 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
   };
   const options = v.chapters.flatMap((c) => c.items).filter((i) => i.kind === 'decision' || i.kind === 'opcion');
   const optionalChosen = options.filter((i) => selected.includes(i.id)).reduce((a, i) => a + Number(i.amount), 0);
+  // What the client approves: the lines that count plus the options chosen, less the discount, plus VAT.
+  const approving = withDiscount(Number(v.subtotal) + optionalChosen, v.discount, v.vatRate);
+  const discountRate = v.discount?.type === 'porcentaje' ? pct(Number(v.discount.value)) : null;
   // Photos and documents belong to the obra: an approved root presupuesto.
   // «Clientes» is the team's (jefe asignado or admin) on the root presupuesto; «Ver como» keeps it to read.
   const tabs = [['presupuesto', t.tabBudget], ...(doc.obra ? [['obra', t.tabObra], ['archivos', t.tabFiles]] : []), ['conversacion', t.tabChat(doc.comments.length)],
@@ -115,7 +119,7 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
       {tab === 'presupuesto' ? (
         <>
           <TeamActions doc={doc} can={can} busy={busy} onEdit={editLatest} onSend={() => { setDialogError(''); setDialog('send'); }} onAmpliar={() => setEditing('ampliacion')}
-            onApproveOnBehalf={() => { setDialogError(''); setDialog('behalf'); }} />
+            onApproveOnBehalf={() => { setDialogError(''); setDialog('behalf'); }} onDiscount={() => { setDialogError(''); setDialog('discount'); }} />
           {can.decide && v.status === 'sent' ? (
             <div className="fin-card obr-decide">
               <div>
@@ -133,7 +137,8 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
           {can.schedule ? <Schedule doc={doc} busy={busy} onSave={(body) => act(() => api.schedule(doc.id, body), 'Fechas de obra guardadas')} error={dialog === null ? dialogError : ''} /> : null}
 
           <div className="fin-kpis">
-            <Kpi label={t.base} value={eur(v.base)} icon="ri-file-list-3-line" />
+            {v.discount ? <Kpi label={tr(v.discount, 'concept') || t.discount} value={`−${eur(v.discount.amount)}`} icon="ri-discount-percent-line" hint={t.discountHint(discountRate, eur(v.subtotal))} /> : null}
+            <Kpi label={t.base} value={eur(v.base)} icon="ri-file-list-3-line" hint={v.discount ? t.baseAfterDiscount(eur(v.subtotal)) : undefined} />
             <Kpi label={t.vat(v.vatRate)} value={eur(v.vat)} icon="ri-percent-line" />
             <Kpi label={t.total} value={eur(v.total)} icon="ri-money-euro-circle-line" />
             {Number(v.optionalBase) > 0 ? <Kpi label={v.status === 'approved' ? t.optNotChosen : t.optExVat} value={eur(v.optionalBase)} icon="ri-list-check-3" hint={t.optHint} /> : null}
@@ -188,6 +193,8 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
               </div>
             </div>
           )) : <Empty icon="ri-file-list-3-line" title={t.noItems} text={t.noItemsText} />}
+          {/* With a discount, the summary under the chapters: their sum, the discount and what is left. */}
+          {v.discount && v.chapters.length ? <div className="fin-card"><TotalsRows gross={v.subtotal} discount={v.discount} vatRate={v.vatRate} /></div> : null}
           {/* Team only (clients never get `project`): materials and tools from the recetas of the partidas. */}
           {'project' in doc && v.chapters.length ? <Necesidades key={v.id} id={doc.id} versionId={v.id} /> : null}
           <BudgetDocs id={doc.parent?.id || doc.id} />
@@ -242,6 +249,11 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
           onConfirm={() => act(async () => { const d = await api.removeLine(doc.id, removing.id, { reason: text.trim() || undefined }); setRemoving(null); return d; },
             v.status === 'draft' ? 'Partida eliminada del borrador' : v.status === 'approved' ? 'Partida eliminada: deja de contar en la obra' : `Preparada la versión ${v.number + 1} sin la partida: revísala y envíasela al cliente`)} />
       ) : null}
+      {dialog === 'discount' ? (
+        <DiscountDialog version={v} busy={busy} error={dialogError} onClose={() => setDialog(null)}
+          onConfirm={(body) => act(() => api.setDiscount(doc.id, body), v.status === 'draft' ? 'Descuento guardado en el borrador'
+            : v.status === 'approved' ? 'Descuento aplicado: el total de la obra se ha actualizado' : `Preparada la versión ${v.number + 1} con el descuento: revísala y envíasela al cliente`)} />
+      ) : null}
       {dialog === 'behalf' ? (
         <BehalfDialog doc={doc} version={v} options={options} busy={busy} error={dialogError} onClose={() => setDialog(null)}
           onConfirm={(body) => act(() => api.approveOnBehalf(doc.id, body), 'Presupuesto aprobado en nombre del cliente')} />
@@ -252,9 +264,11 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
           <button type="button" className="fin-btn is-primary" disabled={busy} onClick={() => act(() => api.approve(doc.id, { versionId: v.id, selected }), t.approvedToast)}>{t.approve}</button></>}>
           <p>{t.approveIntro(v.number, doc.ref)}</p>
           <dl className="fin-dl">
-            <dt>{t.base}</dt><dd>{eur(Number(v.base) + optionalChosen)}</dd>
-            <dt>{t.vat(v.vatRate)}</dt><dd>{eur(Math.round((Number(v.base) + optionalChosen) * Number(v.vatRate)) / 100)}</dd>
-            <dt>{t.total}</dt><dd className="fin-strong">{eur(Number(v.base) + optionalChosen + Math.round((Number(v.base) + optionalChosen) * Number(v.vatRate)) / 100)}</dd>
+            {v.discount ? <><dt>{t.subtotal}</dt><dd>{eur(approving.subtotal)}</dd>
+              <dt>{`${tr(v.discount, 'concept') || t.discount}${discountRate ? ` (${discountRate})` : ''}`}</dt><dd>{`−${eur(approving.discount)}`}</dd></> : null}
+            <dt>{t.base}</dt><dd>{eur(approving.base)}</dd>
+            <dt>{t.vat(v.vatRate)}</dt><dd>{eur(approving.vat)}</dd>
+            <dt>{t.total}</dt><dd className="fin-strong">{eur(approving.total)}</dd>
             {options.length ? <><dt>{t.chosenOptions}</dt><dd>{selected.length ? options.filter((o) => selected.includes(o.id)).map((o) => tr(o, 'name')).join(', ') : t.none}</dd></> : null}
           </dl>
           <p className="fin-muted">{t.approveNote}</p>
@@ -323,18 +337,19 @@ function BackLink({ onBack }) {
 }
 
 // Team only (edit, send, extend): Spanish.
-function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBehalf }) {
-  if (!can.edit && !can.send && !can.ampliar && !can.approveOnBehalf) return null;
+function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBehalf, onDiscount }) {
+  if (!can.edit && !can.send && !can.ampliar && !can.approveOnBehalf && !can.discount) return null;
   const last = doc.versions[0];
   return (
     <div className="fin-card obr-decide">
       <div>
         <h2>{last.status === 'draft' ? `Borrador de la versión ${last.number}` : last.status === 'changes_requested' ? 'El cliente ha pedido cambios' : last.status === 'sent' ? 'Enviado: esperando al cliente' : 'Presupuesto aprobado'}</h2>
-        <p className="fin-muted">{last.status === 'draft' ? 'El cliente no lo ve hasta que lo envíes.' : last.status === 'changes_requested' ? 'Lee sus comentarios en «Conversación», edita el presupuesto y envía la versión nueva.' : last.status === 'sent' ? 'Si lo editas, preparas una versión nueva que sustituirá a esta al enviarla.' : 'Si el cliente pide trabajos nuevos, prepárale una ampliación.'}</p>
+        <p className="fin-muted">{last.status === 'draft' ? 'El cliente no lo ve hasta que lo envíes.' : last.status === 'changes_requested' ? 'Lee sus comentarios en «Conversación», edita el presupuesto y envía la versión nueva.' : last.status === 'sent' ? 'Si lo editas, preparas una versión nueva que sustituirá a esta al enviarla.' : doc.parent ? 'Suma al total y al avance de su obra.' : 'Si el cliente pide trabajos nuevos, prepárale una ampliación.'}</p>
       </div>
       <div className="obr-actions">
         {can.ampliar ? <button type="button" className="fin-btn" onClick={onAmpliar} disabled={busy}><i className="ri-add-line"></i>Nueva ampliación</button> : null}
         {can.edit ? <button type="button" className="fin-btn" onClick={onEdit} disabled={busy}><i className="ri-edit-2-line"></i>{last.status === 'draft' ? 'Editar borrador' : 'Preparar nueva versión'}</button> : null}
+        {can.discount ? <button type="button" className="fin-btn" onClick={onDiscount} disabled={busy}><i className="ri-discount-percent-line"></i>{last.discount ? 'Cambiar descuento' : 'Aplicar descuento'}</button> : null}
         {can.send ? <button type="button" className="fin-btn is-primary" onClick={onSend} disabled={busy}><i className="ri-send-plane-line"></i>Enviar al cliente</button> : null}
         {can.approveOnBehalf ? <button type="button" className="fin-btn" onClick={onApproveOnBehalf} disabled={busy}><i className="ri-user-received-2-line"></i>Aprobar en nombre del cliente</button> : null}
       </div>
@@ -540,13 +555,13 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
           backend can tell it for this obra alone, cobrado (only to clients: the team has it on
           the project page, with pendiente de cobro, costes and resultado). */}
       <div className="fin-kpis">
-        <Kpi label={t.current} value={eur(o.total)} icon="ri-money-euro-circle-line" hint={t.currentHint(eur(o.base), eur(o.vat), doc.ampliaciones.some((a) => a.phase === 'aprobado'))} />
+        <Kpi label={t.current} value={eur(o.total)} icon="ri-money-euro-circle-line" hint={t.currentHint(eur(o.base), eur(o.vat), doc.ampliaciones.some((a) => a.phase === 'aprobado'), o.discount ? eur(o.discount) : null)} />
         <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-hammer-line"></i>{t.executionObra}</span><Progress value={o.executionPct} color="#5567AE" /><span className="fin-kpi-hint">{t.executed(eur(o.executedAmount))}</span></div>
         <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-pie-chart-line"></i>{t.consumed}</span><Progress value={o.consumedPct} color={o.consumedPct > 100 ? '#D14A4A' : '#55A89D'} /><span className="fin-kpi-hint">{t.ofExVat(eur(o.consumed), eur(o.base))}</span></div>
         {o.cobrado != null ? <Kpi label={t.paid} value={eur(o.cobrado)} icon="ri-hand-coin-line" hint={t.paidHint(Number(o.total) > 0 ? pct(Math.round(Number(o.cobrado) / Number(o.total) * 1000) / 10) : null)} /> : null}
         <Kpi label={t.dates} value={fecha(o.startDate)} icon="ri-calendar-line" hint={o.endDate ? t.plannedEnd(fecha(o.endDate)) : t.noEnd} />
       </div>
-      <p className="fin-muted fin-small">{t.obraExplain}</p>
+      <p className="fin-muted fin-small">{t.obraExplain}{o.discount ? ` ${t.obraDiscountNote}` : ''}</p>
       {actions}
       {editing ? <p className="fin-warn"><i className="ri-information-line"></i>Indica el avance de cada partida de 0 a 100 %. Solo se guardan las que cambies, y el cliente lo verá al momento.</p> : null}
       {o.chapters.map((c) => (

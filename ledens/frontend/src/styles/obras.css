@@ -37,6 +37,19 @@
 .obr-span2 { grid-column: span 2; }
 .obr-totals { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 6px 24px; font-size: 15px; }
 .obr-totals strong { text-align: right; }
+/* Descuento sobre el total (obras/Descuento.jsx): its fields, the amount taken off and the before/after of the dialog. */
+.obr-discount-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+.obr-discount-fields .fin-grow { flex: 1 1 220px; }
+.obr-discount-value { display: inline-flex; align-items: center; gap: 6px; }
+.obr-discount-amount { color: #2F6B63; }
+.obr-discount-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; margin: 12px 0; }
+.obr-discount-preview h3 { margin: 0 0 6px; font-size: 13px; color: #6B6B68; font-weight: 600; }
+.obr-discount-preview .obr-totals { justify-content: start; font-size: 14px; }
+@media (max-width: 600px) {
+  .obr-discount-fields > .fin-field { flex: 1 1 100%; }
+  .obr-discount-value { width: 100%; }
+  .obr-discount-value input { flex: 1; }
+}
 .obr-in { font: inherit; font-size: 14px; border: 1px solid #D9D9D9; border-radius: 8px; padding: 7px 9px; width: 100%; min-height: 36px; background: #fff; }
 .obr-in:focus { outline: 2px solid #5567AE; outline-offset: -1px; border-color: #5567AE; }
 .obr-in-desc { margin-top: 6px; resize: vertical; }

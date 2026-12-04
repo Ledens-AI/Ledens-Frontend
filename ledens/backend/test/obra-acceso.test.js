@@ -42,7 +42,7 @@ before(async () => {
     CREATE TABLE ledens.customers (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), display_name text NOT NULL);
     CREATE TABLE ledens.finance_project_permissions (user_id uuid NOT NULL, project_id uuid NOT NULL, PRIMARY KEY (user_id, project_id));`);
   for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '022_obra_archivos.sql', '023_invitaciones_cliente.sql',
-    '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '047_auth_handoffs.sql', '048_partidas_eliminadas.sql', '051_obra_enlaces.sql']) {
+    '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '047_auth_handoffs.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '051_obra_enlaces.sql']) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
   }
   [admin, jefe, otroJefe, titular, lector, nuevo] = (await db.query(`INSERT INTO users(email,name,role,email_verified,registered_at) VALUES

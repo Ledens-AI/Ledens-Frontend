@@ -25,6 +25,9 @@ function fields(doc) {
     }
   }
   add(doc?.version, 'notes');
+  // The concept of a discount («Descuento comercial»), of the version and of the obra.
+  add(doc?.version?.discount, 'concept');
+  for (const d of doc?.obra?.discounts || []) add(d, 'concept');
   return out;
 }
 

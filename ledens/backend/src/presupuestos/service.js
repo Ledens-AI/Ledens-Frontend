@@ -34,6 +34,19 @@ const money = (c) => (Math.round(c) / 100).toFixed(2);
 // VAT on the unrounded base: a VAT-inclusive spreadsheet total comes back exactly.
 const vatOf = (baseCents, rate) => Math.round(baseCents * Number(rate) / 100);
 const pct = (part, whole) => (whole > 0 ? Math.round(part / whole * 1000) / 10 : 0);
+// "1234.5" → "1.234,50 €", for texts the client reads in the conversation.
+const eurText = (v) => `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`;
+
+// Descuento sobre el total de una versión (migration 053): a percentage of its
+// base or a fixed amount without VAT, taken from the sum of the lines that
+// count (unrounded cents) and never more than it. VAT goes on what is left.
+export const DISCOUNT_TYPES = ['porcentaje', 'importe'];
+export function discountCents(baseCents, type, value) {
+  const b = Math.max(0, Number(baseCents) || 0);
+  if (!DISCOUNT_TYPES.includes(type) || !(Number(value) > 0)) return 0;
+  return Math.min(b, type === 'porcentaje' ? b * Number(value) / 100 : Math.round(Number(value) * 100));
+}
+const discountLabel = (d) => (d?.type ? `${d.type === 'porcentaje' ? `${String(Number(d.value)).replace('.', ',')} %` : eurText(d.value)}${d.concept ? ` (${d.concept})` : ''}` : 'sin descuento');
 
 // The optional / pending-decision lines chosen on approval.
 const selection = (selected = []) => {
@@ -96,7 +109,29 @@ export function parseContent(body) {
     };
   });
   if (lines > 1000) fail(400, 'Demasiadas partidas (máximo 1000)');
-  return { vatRate, notes, chapters: parsed, sourceFile: text(body.sourceFile, 'Archivo de origen', { max: 200 }) };
+  const discount = parseDiscount(body.discount);
+  // A fixed amount is checked against the lines that count until the client chooses options.
+  if (discount?.type === 'importe') {
+    const base = parsed.reduce((a, c) => a + c.items.reduce((b, i) => b + (['confirmada', 'condicionada'].includes(i.kind) ? cents(i.quantity) * Number(i.unitPrice) : 0), 0), 0);
+    checkDiscountAmount(discount, base);
+  }
+  return { vatRate, notes, discount, chapters: parsed, sourceFile: text(body.sourceFile, 'Archivo de origen', { max: 200 }) };
+}
+
+// { type: 'porcentaje' | 'importe', value, concept? } or null (no discount).
+export function parseDiscount(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'object' || Array.isArray(v)) fail(400, 'Descuento no válido');
+  if (v.type === undefined || v.type === null || v.type === '') return null;
+  if (!DISCOUNT_TYPES.includes(v.type)) fail(400, 'Tipo de descuento no válido: porcentaje o importe');
+  const value = decimal(v.value, v.type === 'porcentaje' ? 'Porcentaje de descuento' : 'Importe del descuento', 2);
+  if (v.type === 'porcentaje' && Number(value) >= 100) fail(400, 'El porcentaje de descuento debe ser menor que 100');
+  return { type: v.type, value, concept: text(v.concept, 'Concepto del descuento', { max: 200 }) };
+}
+function checkDiscountAmount(discount, baseCents) {
+  if (discount?.type === 'importe' && Math.round(Number(discount.value) * 100) > Math.round(baseCents)) {
+    fail(400, `El descuento (${eurText(discount.value)}) supera la base imponible del presupuesto (${eurText(Math.round(baseCents) / 100)})`);
+  }
 }
 
 // Notes about how a line relates to the base de partidas (catalog.js), team only.
@@ -183,9 +218,21 @@ export class PresupuestosService {
     return { draft: 'borrador', sent: 'pendiente', changes_requested: 'cambios', rejected: 'rechazado' }[status] || status;
   }
 
-  totals(base, optional, rate) {
-    const b = cents(base), iva = vatOf(b, rate);
-    return { base: money(b), vat: money(iva), total: money(Math.round(b) + iva), optionalBase: money(cents(optional)), vatRate: String(Number(rate)) };
+  // A version's figures. `subtotal` is the sum of the lines that count; `base`
+  // (base imponible) is what is left after the discount, and VAT goes on it.
+  // `d` is the version row (discount_type, discount_value, discount_concept).
+  totals(base, optional, rate, d = {}) {
+    const gross = cents(base);
+    const b = gross - discountCents(gross, d.discount_type, d.discount_value), iva = vatOf(b, rate);
+    return {
+      subtotal: money(gross), discount: this.discountOf(d, Math.round(gross) - Math.round(b)),
+      base: money(b), vat: money(iva), total: money(Math.round(b) + iva), optionalBase: money(cents(optional)), vatRate: String(Number(rate)),
+    };
+  }
+  // The discount as the screens show it; `amount` in euros without VAT.
+  discountOf(d, amountCents) {
+    if (!d?.discount_type) return null;
+    return { type: d.discount_type, value: String(Number(d.discount_value)), concept: d.discount_concept || null, amount: money(amountCents) };
   }
 
   async list() {
@@ -196,7 +243,7 @@ export class PresupuestosService {
       SELECT vis.id, vis.ref, vis.title, vis.address, vis.parent_id, par.ref parent_ref, par.title parent_title,
              vis.start_date::text, vis.end_date::text, vis.client_id, c.name client_name, c.email client_email,
              vis.jefe_id, j.name jefe_name, coalesce(par.project_id, vis.project_id) project_id, cur.id version_id, cur.number version_number, cur.status, cur.vat_rate,
-             cur.sent_at, cur.decided_at, cur.created_at version_created_at, t.base, t.optional
+             cur.discount_type, cur.discount_value::text discount_value, cur.discount_concept, cur.sent_at, cur.decided_at, cur.created_at version_created_at, t.base, t.optional
         FROM vis JOIN cur ON cur.presupuesto_id=vis.id
         JOIN users c ON c.id=vis.client_id LEFT JOIN users j ON j.id=vis.jefe_id
         LEFT JOIN presupuestos par ON par.id=vis.parent_id
@@ -214,7 +261,7 @@ export class PresupuestosService {
       jefe: r.jefe_id ? { id: r.jefe_id, name: r.jefe_name } : null,
       version: { id: r.version_id, number: r.version_number, status: r.status, sentAt: r.sent_at, decidedAt: r.decided_at },
       phase: this.phase(r, r.status), startDate: r.start_date, endDate: r.end_date,
-      ...this.totals(r.base, r.optional, r.vat_rate),
+      ...this.totals(r.base, r.optional, r.vat_rate, r),
       obra: obras.get(r.id) || null,
       ...(this.isClient ? {} : { project: projects.get(r.project_id) || null }),
       // A client invited to the obra (obra_clientes) sees it; only the titular decides.
@@ -266,6 +313,7 @@ export class PresupuestosService {
     if (!ids.length) return [];
     return (await db.query(`
       SELECT coalesce(p.parent_id,p.id) obra_id, p.id presupuesto_id, p.ref, p.title, p.parent_id, v.id version_id, v.vat_rate,
+             v.discount_type, v.discount_value::text discount_value, v.discount_concept,
              ch.id capitulo_id, ch.position chapter_position, ch.name chapter_name,
              l.id, l.position, l.code, l.base_code, l.name, l.description, l.unit, l.quantity::text, l.unit_price::text, l.kind, l.selected,
              ${LINE} amount, coalesce(${LAST_EXECUTED},0)::text executed,
@@ -286,14 +334,37 @@ export class PresupuestosService {
     return { amount: cents(l.amount), executedAmount: Math.min(ex, qty) * price * 100, consumed: ex * price * 100 };
   }
 
-  async obraTotals(ids) {
+  // Each approved version of the obras of `lines` (root + ampliaciones): the
+  // sum of its lines (gross), its discount, its base after it and the factor
+  // that turns a line's amounts into discounted ones. Lines and chapters keep
+  // their own prices; the obra's base, executed and consumed amounts are
+  // discounted, so a discount never changes a percentage of one version.
+  versionFigures(lines) {
     const out = new Map();
-    for (const l of await this.obraLines(ids)) {
-      const o = out.get(l.obra_id) || { base: 0, vat: 0, executed: 0, consumed: 0 };
-      const f = this.lineFigures(l);
-      o.base += f.amount; o.executed += f.executedAmount; o.consumed += f.consumed;
+    for (const l of lines) {
+      const v = out.get(l.version_id) || { obraId: l.obra_id, presupuesto: { id: l.presupuesto_id, ref: l.ref, title: l.title, ampliacion: !!l.parent_id }, rate: l.vat_rate, row: l, gross: 0 };
+      v.gross += cents(l.amount);
+      out.set(l.version_id, v);
+    }
+    for (const v of out.values()) {
+      v.base = v.gross - discountCents(v.gross, v.row.discount_type, v.row.discount_value);
+      v.factor = v.gross > 0 ? v.base / v.gross : 1;
+      v.discount = this.discountOf(v.row, Math.round(v.gross) - Math.round(v.base));
+    }
+    return out;
+  }
+
+  async obraTotals(ids) {
+    const lines = await this.obraLines(ids);
+    const versions = this.versionFigures(lines);
+    const out = new Map();
+    for (const l of lines) {
+      const o = out.get(l.obra_id) || { base: 0, executed: 0, consumed: 0 };
+      const f = this.lineFigures(l), k = versions.get(l.version_id).factor;
+      o.executed += f.executedAmount * k; o.consumed += f.consumed * k;
       out.set(l.obra_id, o);
     }
+    for (const v of versions.values()) out.get(v.obraId).base += v.base;
     for (const [id, o] of out) out.set(id, { base: money(o.base), executedAmount: money(o.executed), consumed: money(o.consumed), executionPct: pct(o.executed, o.base), consumedPct: pct(o.consumed, o.base) });
     return out;
   }
@@ -303,7 +374,7 @@ export class PresupuestosService {
     const team = this.isTeam(p);
     const versions = (await this.pool.query(`
       SELECT v.id, v.number, v.status, v.vat_rate, v.notes, v.sent_at, v.decided_at, v.created_at,
-             s.name sent_by, d.name decided_by,
+             v.discount_type, v.discount_value::text discount_value, v.discount_concept, s.name sent_by, d.name decided_by,
              (SELECT sum(${LINE}) FILTER (WHERE ${COUNTED}) FROM presupuesto_partidas l WHERE l.version_id=v.id) base,
              (SELECT sum(${LINE}) FILTER (WHERE ${OPTIONAL}) FROM presupuesto_partidas l WHERE l.version_id=v.id) optional
         FROM presupuesto_versiones v LEFT JOIN users s ON s.id=v.sent_by LEFT JOIN users d ON d.id=v.decided_by
@@ -353,8 +424,8 @@ export class PresupuestosService {
       id: p.id, ref: p.ref, title: p.title, address: p.address, parent, client: person(p.client_id), jefe: person(p.jefe_id),
       startDate: p.start_date ? toDate(p.start_date) : null, endDate: p.end_date ? toDate(p.end_date) : null,
       phase: this.phase(p, (team ? latestAll : latestSent)?.status),
-      versions: versions.map((v) => ({ id: v.id, number: v.number, status: v.status, sentAt: v.sent_at, sentBy: v.sent_by, decidedAt: v.decided_at, decidedBy: v.decided_by, ...this.totals(v.base, v.optional, v.vat_rate) })),
-      version: { id: shown.id, number: shown.number, status: shown.status, notes: shown.notes, sentAt: shown.sent_at, decidedAt: shown.decided_at, ...this.totals(shown.base,shown.optional, shown.vat_rate), chapters },
+      versions: versions.map((v) => ({ id: v.id, number: v.number, status: v.status, sentAt: v.sent_at, sentBy: v.sent_by, decidedAt: v.decided_at, decidedBy: v.decided_by, ...this.totals(v.base, v.optional, v.vat_rate, v) })),
+      version: { id: shown.id, number: shown.number, status: shown.status, notes: shown.notes, sentAt: shown.sent_at, decidedAt: shown.decided_at, ...this.totals(shown.base, shown.optional, shown.vat_rate, shown), chapters },
       comments: comments.map((k) => ({ id: Number(k.id), kind: k.kind, body: k.body, at: k.created_at, versionNumber: k.version_number, author: k.author, team: k.author_role !== 'client' })),
       ampliaciones, obra, ...(team ? { project } : {}),
       can: {
@@ -371,6 +442,10 @@ export class PresupuestosService {
         rename: team,
         // Remove a line of the version on screen when it is the latest one (removeLine).
         removeLine: team && !!latestAll && shown.id === latestAll.id && ['draft', 'sent', 'changes_requested', 'approved'].includes(shown.status),
+        // Discount on the latest version (setDiscount): the team while it is being
+        // negotiated; once approved, only an admin.
+        discount: !!latestAll && shown.id === latestAll.id
+          && (['draft', 'sent', 'changes_requested'].includes(latestAll.status) ? team : latestAll.status === 'approved' && this.user.role === 'admin'),
         // The project lives on the obra; an ampliación follows it.
         linkProject: team && !p.parent_id,
         // Clients are invited to the obra (root presupuesto): /api/invitaciones.
@@ -381,26 +456,31 @@ export class PresupuestosService {
     };
   }
 
+  // The obra (root presupuesto + approved ampliaciones). Chapters and lines at
+  // their prices; the obra's figures after each version's discount (`subtotal`
+  // before it, `discounts` per presupuesto that has one).
   async obra(p) {
     const lines = await this.obraLines([p.id]);
+    const versions = this.versionFigures(lines);
     const groups = [];
-    const tot = { base: 0, vat: 0, executed: 0, consumed: 0 };
-    const byVersion = new Map();
+    const tot = { subtotal: 0, base: 0, vat: 0, executed: 0, consumed: 0 };
     for (const l of lines) {
       let g = groups[groups.length - 1];
       if (!g || g.id !== l.capitulo_id) groups.push(g = { id: l.capitulo_id, name: l.chapter_name, presupuesto: { id: l.presupuesto_id, ref: l.ref, title: l.title, ampliacion: !!l.parent_id }, base: 0, executed: 0, consumed: 0, items: [] });
-      const f = this.lineFigures(l);
+      const f = this.lineFigures(l), k = versions.get(l.version_id).factor;
       g.base += f.amount; g.executed += f.executedAmount; g.consumed += f.consumed;
-      tot.base += f.amount; tot.executed += f.executedAmount; tot.consumed += f.consumed;
-      byVersion.set(l.version_id, { rate: l.vat_rate, base: (byVersion.get(l.version_id)?.base || 0) + f.amount });
+      tot.executed += f.executedAmount * k; tot.consumed += f.consumed * k;
       g.items.push({ id: l.id, code: l.code, name: l.name, description: l.description, unit: l.unit, quantity: l.quantity, unitPrice: l.unit_price, kind: l.kind,
         amount: money(f.amount), executed: l.executed, executedAmount: money(f.executedAmount), consumed: money(f.consumed),
         executionPct: pct(Math.min(Number(l.executed), Number(l.quantity)), Number(l.quantity)), excess: Number(l.executed) > Number(l.quantity),
         lastDeclared: l.last ? { at: l.last.at, by: l.last.by, note: l.last.note } : null });
     }
-    for (const v of byVersion.values()) tot.vat += vatOf(v.base, v.rate);
+    for (const v of versions.values()) { tot.subtotal += v.gross; tot.base += v.base; tot.vat += vatOf(v.base, v.rate); }
+    const discounts = [...versions.values()].filter((v) => v.discount).map((v) => ({ presupuesto: v.presupuesto, ...v.discount }));
     return {
       startDate: p.start_date ? toDate(p.start_date) : null, endDate: p.end_date ? toDate(p.end_date) : null,
+      subtotal: money(tot.subtotal),
+      discount: discounts.length ? money(Math.round(tot.subtotal) - Math.round(tot.base)) : null, discounts,
       base: money(tot.base), vat: money(tot.vat), total: money(Math.round(tot.base) + tot.vat),
       executedAmount: money(tot.executed), consumed: money(tot.consumed),
       executionPct: pct(tot.executed, tot.base), consumedPct: pct(tot.consumed, tot.base),
@@ -452,7 +532,9 @@ export class PresupuestosService {
   // A draft saved again replaces its pending proposals with the ones it now carries;
   // a line no partida covers gets a new partida of the base at once (propose).
   async writeContent(db, versionId, content) {
-    await db.query('UPDATE presupuesto_versiones SET vat_rate=$2, notes=$3 WHERE id=$1', [versionId, content.vatRate, content.notes]);
+    const d = content.discount;
+    await db.query('UPDATE presupuesto_versiones SET vat_rate=$2, notes=$3, discount_type=$4, discount_value=$5, discount_concept=$6 WHERE id=$1',
+      [versionId, content.vatRate, content.notes, d?.type || null, d?.value || null, d?.concept || null]);
     await db.query("DELETE FROM partida_propuestas WHERE status='pending' AND partida_id IN (SELECT id FROM presupuesto_partidas WHERE version_id=$1)", [versionId]);
     await db.query('DELETE FROM presupuesto_capitulos WHERE version_id=$1', [versionId]);
     const p = (await db.query('SELECT p.id, p.ref, p.title FROM presupuesto_versiones v JOIN presupuestos p ON p.id=v.presupuesto_id WHERE v.id=$1', [versionId])).rows[0];
@@ -565,15 +647,7 @@ export class PresupuestosService {
         mode = 'borrada';
       } else if (['sent', 'changes_requested'].includes(l.status)) {
         if (!reason) fail(400, 'Indica el motivo: el cliente ya tiene esta versión');
-        const v = (await db.query('INSERT INTO presupuesto_versiones (presupuesto_id, number, created_by, vat_rate, notes) SELECT presupuesto_id, number + 1, $2, vat_rate, notes FROM presupuesto_versiones WHERE id=$1 RETURNING id',
-          [last.id, this.user.id])).rows[0];
-        const chs = (await db.query('SELECT id, position, name FROM presupuesto_capitulos WHERE version_id=$1 ORDER BY position', [last.id])).rows;
-        for (const ch of chs) {
-          const nc = (await db.query('INSERT INTO presupuesto_capitulos (version_id, position, name) VALUES ($1,$2,$3) RETURNING id', [v.id, ch.position, ch.name])).rows[0];
-          await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations)
-                          SELECT $2, $3, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations
-                            FROM presupuesto_partidas WHERE capitulo_id=$1 AND id<>$4 AND removed_at IS NULL ORDER BY position`, [ch.id, v.id, nc.id, l.id]);
-        }
+        await this.nextVersion(db, last, { without: l.id });
         mode = 'nueva_version';
       } else if (l.status === 'approved') {
         if (!reason || reason.length < 5) fail(400, 'Explica por qué se elimina la partida (al menos 5 caracteres)');
@@ -588,6 +662,77 @@ export class PresupuestosService {
           + `${mode === 'nueva_version' ? ` · preparada la versión ${l.number + 1} sin ella` : ''}${reason ? ` · ${reason}` : ''}` }, db);
     });
     return { ...(await this.get(id)), removal: mode };
+  }
+
+  // A new draft version made from `last` (sent or with changes requested: the
+  // client keeps it in hand until the new one is sent): same VAT, notes,
+  // discount, chapters and lines, except the line `without`; `discount`
+  // (null = none) replaces the copied one when given.
+  async nextVersion(db, last, { without = null, discount } = {}) {
+    const v = (await db.query(`INSERT INTO presupuesto_versiones (presupuesto_id, number, created_by, vat_rate, notes, discount_type, discount_value, discount_concept)
+      SELECT presupuesto_id, number + 1, $2, vat_rate, notes, discount_type, discount_value, discount_concept FROM presupuesto_versiones WHERE id=$1 RETURNING id`,
+    [last.id, this.user.id])).rows[0];
+    if (discount !== undefined) {
+      await db.query('UPDATE presupuesto_versiones SET discount_type=$2, discount_value=$3, discount_concept=$4 WHERE id=$1', [v.id, discount?.type || null, discount?.value || null, discount?.concept || null]);
+    }
+    const chs = (await db.query('SELECT id, position, name FROM presupuesto_capitulos WHERE version_id=$1 ORDER BY position', [last.id])).rows;
+    for (const ch of chs) {
+      const nc = (await db.query('INSERT INTO presupuesto_capitulos (version_id, position, name) VALUES ($1,$2,$3) RETURNING id', [v.id, ch.position, ch.name])).rows[0];
+      await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations)
+                      SELECT $2, $3, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations
+                        FROM presupuesto_partidas WHERE capitulo_id=$1 AND ($4::uuid IS NULL OR id<>$4) AND removed_at IS NULL ORDER BY position`, [ch.id, v.id, nc.id, without]);
+    }
+    return v.id;
+  }
+
+  // «Descuento» from the presupuesto's page, on its latest version
+  // ({ discount: { type: 'porcentaje' | 'importe', value, concept? } | null }):
+  //  - draft: changed in place;
+  //  - sent / changes_requested: the client has that version in hand, so a new
+  //    draft version with the discount is prepared (as the editor does); the
+  //    team sends it and the client approves it again;
+  //  - approved (obra en curso): only an admin, with a reason (team only); the
+  //    obra's total changes at once and the client is told in the conversation.
+  // A fixed amount cannot exceed the base. Audited «Descuento del presupuesto».
+  async setDiscount(id, body = {}) {
+    const discount = parseDiscount(body.discount);
+    const reason = text(body.reason, 'el motivo', { max: 1000 });
+    let mode = 'sin_cambios';
+    await this.tx(async (db) => {
+      const p = await this.load(db, id, { lock: true });
+      if (!this.isTeam(p)) fail(403, 'No tienes permiso para cambiar este presupuesto');
+      const last = await this.latest(db, p.id);
+      if (!last) fail(400, 'Este presupuesto no tiene ninguna versión');
+      if (body.versionId && body.versionId !== last.id) fail(409, 'Hay una versión más reciente de este presupuesto. Recárgalo.');
+      if (!['draft', 'sent', 'changes_requested', 'approved'].includes(last.status)) fail(409, 'Este presupuesto está rechazado: no se puede cambiar su descuento');
+      if (last.status === 'approved' && this.user.role !== 'admin') fail(403, 'Solo un administrador cambia el descuento de un presupuesto aprobado');
+      const prev = last.discount_type ? { type: last.discount_type, value: String(Number(last.discount_value)), concept: last.discount_concept } : null;
+      const key = (d) => (d ? `${d.type}|${Number(d.value)}|${d.concept || ''}` : '');
+      if (key(prev) === key(discount)) return;
+      if (last.status === 'approved' && (!reason || reason.length < 5)) fail(400, 'Explica por qué cambia el descuento (al menos 5 caracteres)');
+      const { base, optional } = (await db.query(`SELECT sum(${LINE}) FILTER (WHERE ${COUNTED}) base, sum(${LINE}) FILTER (WHERE ${OPTIONAL}) optional
+                                                    FROM presupuesto_partidas l WHERE l.version_id=$1`, [last.id])).rows[0];
+      checkDiscountAmount(discount, cents(base));
+      const row = (d) => ({ discount_type: d?.type, discount_value: d?.value, discount_concept: d?.concept });
+      const before = this.totals(base, optional, last.vat_rate, row(prev)), after = this.totals(base, optional, last.vat_rate, row(discount));
+      if (last.status === 'draft' || last.status === 'approved') {
+        await db.query('UPDATE presupuesto_versiones SET discount_type=$2, discount_value=$3, discount_concept=$4 WHERE id=$1',
+          [last.id, discount?.type || null, discount?.value || null, discount?.concept || null]);
+        mode = last.status === 'draft' ? 'borrador' : 'aprobado';
+      } else {
+        await this.nextVersion(db, last, { discount });
+        mode = 'nueva_version';
+      }
+      if (mode === 'aprobado') {
+        const what = discount ? `Se ha aplicado al presupuesto un descuento de ${discountLabel(discount)}` : `Se ha quitado el descuento del presupuesto (${discountLabel(prev)})`;
+        await db.query('INSERT INTO presupuesto_comentarios (presupuesto_id, version_id, author_id, kind, body) VALUES ($1,$2,$3,$4,$5)',
+          [p.id, last.id, this.user.id, 'comentario', `${what}. El total con IVA pasa de ${eurText(before.total)} a ${eurText(after.total)}.`]);
+      }
+      await audit({ actor: this.actor(), action: 'Descuento del presupuesto', target: { id: p.client_id, label: p.ref },
+        detail: `${p.ref} v${last.number} · ${discountLabel(prev)} → ${discountLabel(discount)} · total con IVA ${before.total} → ${after.total} €`
+          + `${mode === 'nueva_version' ? ` · preparada la versión ${last.number + 1} con el cambio` : ''}${reason ? ` · ${reason}` : ''}` }, db);
+    });
+    return { ...(await this.get(id)), discountChange: mode };
   }
 
   async send(id) {

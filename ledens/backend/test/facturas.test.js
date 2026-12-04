@@ -41,7 +41,7 @@ before(async () => {
       project_id uuid NOT NULL REFERENCES ledens.projects(id), allocated_amount numeric NOT NULL);
     CREATE TABLE ledens.finance_project_permissions (user_id uuid NOT NULL, project_id uuid NOT NULL, PRIMARY KEY (user_id, project_id));`);
   for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql',
-    '033_presupuestos_proyecto.sql', '048_partidas_eliminadas.sql', '049_facturas.sql', '050_cif_cliente_proyecto.sql']) await db.exec(await migration(m));
+    '033_presupuestos_proyecto.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '049_facturas.sql', '050_cif_cliente_proyecto.sql']) await db.exec(await migration(m));
   [admin, jefe, cliente] = (await db.query(`INSERT INTO users(email,name,role) VALUES
     ('admin@fa.test','Admin','admin'),('jefe@fa.test','Jefe','jefe'),('ana@fa.test','Ana María Pérez Rosa','client') RETURNING id,email,name,role`)).rows;
   const [monteAzul, ana] = (await db.query(`INSERT INTO ledens.customers(display_name, nif) VALUES ('Comunidad de propietarios Monte Azul', NULL), ('Ana María Pérez Rosa', NULL) RETURNING id`)).rows.map((r) => r.id);
