@@ -5,6 +5,7 @@ import { ErrorBox } from '../finanzas/ui.jsx';
 import BaseMatch from './BaseMatch.jsx';
 import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import AgenteForm from './AgenteForm.jsx';
+import { DiscountFields, TotalsRows, discountFromForm, formOf } from './Descuento.jsx';
 
 const blankItem = () => ({ code: '', name: '', description: '', unit: 'ud', quantity: '', unitPrice: '', kind: 'confirmada' });
 const fromVersion = (v) => (v?.chapters || []).map((c) => ({
@@ -15,7 +16,7 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
 }));
 
 /* Budget editor: chapters with coded lines (unit, quantity, net unit price,
- * kind), one VAT rate, conditions/exclusions. mode: 'new' (admin picks client
+ * kind), one VAT rate, an optional discount on the total, conditions/exclusions. mode: 'new' (admin picks client
  * and jefe), 'ampliacion' (of `parent`) or 'edit' (the presupuesto `doc`). The
  * server validates everything again. */
 export default function Editor({ mode, doc, parent, initial, sourceFile, project: initialProject, onFromPdf, onSaved, onCancel }) {
@@ -26,6 +27,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const rateOf = doc || (mode === 'ampliacion' && !initial ? parent : null);
   const [vatRate, setVatRate] = useState(rateOf ? String(Number(rateOf.version.vatRate)).replace('.', ',') : initial ? String(initial.vatRate).replace('.', ',') : '21');
   const [notes, setNotes] = useState(doc?.version.notes || initial?.notes || '');
+  // Discount on the total (percentage or fixed amount without VAT), kept with the version.
+  const [discount, setDiscount] = useState(() => formOf(doc?.version.discount));
   const [chapters, setChapters] = useState(() => (doc ? fromVersion(doc.version) : initial ? fromVersion(initial) : [{ name: '', items: [blankItem()] }]));
   const [opts, setOpts] = useState(null);
   const [clientId, setClientId] = useState('');
@@ -57,14 +60,17 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const lineAmount = (it) => { const q = parseDecimal(it.quantity, 3), p = parseDecimal(it.unitPrice, 6); return q && p ? Number(q) * Number(p) : 0; };
   const counted = (it) => it.kind === 'confirmada' || it.kind === 'condicionada';
   // Summed unrounded, rounded once (as the server does).
-  const base = Math.round(chapters.reduce((a, c) => a + c.items.reduce((b, it) => b + (counted(it) ? lineAmount(it) : 0), 0), 0) * 100) / 100;
+  const gross = chapters.reduce((a, c) => a + c.items.reduce((b, it) => b + (counted(it) ? lineAmount(it) : 0), 0), 0);
   const rate = Number(parseDecimal(vatRate, 2) ?? 0);
 
   const save = async (send) => {
     setError('');
     const r = parseDecimal(vatRate, 2);
     if (r === null || Number(r) >= 100) return setError('Tipo de IVA no válido');
-    const body = { title, address, vatRate: r, notes, chapters: [] };
+    const d = discountFromForm(discount);
+    if (d.error) return setError(d.error);
+    if (d.discount?.type === 'importe' && Math.round(Number(d.discount.value) * 100) > Math.round(gross * 100)) return setError('El descuento supera la base imponible del presupuesto');
+    const body = { title, address, vatRate: r, notes, discount: d.discount, chapters: [] };
     for (const [ci, c] of chapters.entries()) {
       const items = [];
       for (const [ii, it] of c.items.entries()) {
@@ -203,12 +209,9 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
 
       <div className="fin-card fin-form">
         <label className="fin-field"><span>Condiciones y exclusiones</span><textarea rows={4} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="No incluye permisos ni tasas…" /></label>
-        <div className="obr-totals">
-          <span>Base imponible</span><strong>{eur(base)}</strong>
-          <span>{`IVA ${vatRate || 0} %`}</span><strong>{eur(Math.round(base * rate) / 100)}</strong>
-          <span>Total con IVA</span><strong>{eur(base + Math.round(base * rate) / 100)}</strong>
-        </div>
-        <p className="fin-muted fin-small">Las partidas pendientes de decisión y las opciones solo suman si el cliente las elige al aprobar.</p>
+        <DiscountFields form={discount} onChange={setDiscount} />
+        <TotalsRows gross={gross} discount={discountFromForm(discount).discount || null} vatRate={rate} />
+        <p className="fin-muted fin-small">{`Las partidas pendientes de decisión y las opciones solo suman si el cliente las elige al aprobar.${discount.type ? ' El descuento se aplica a la suma de las partidas que cuentan (también a las opciones que elija el cliente) y el IVA se calcula después.' : ''}`}</p>
       </div>
       <div className="obr-actions">
         <button type="button" className="fin-btn" onClick={onCancel} disabled={saving}>Cancelar</button>

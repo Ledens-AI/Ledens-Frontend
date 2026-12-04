@@ -142,7 +142,8 @@ async function partidasObra(ctx, input) {
   }
   return {
     obra: { id: d.id, ref: d.ref, titulo: d.title, fase: d.phase, inicio: d.startDate, fin: d.endDate, proyecto: projectLabel(d.project) },
-    ...(d.obra ? { avanceTotal: { porcentajeEjecucion: d.obra.executionPct, porcentajeConsumido: d.obra.consumedPct, importeEjecutado: d.obra.executedAmount, totalConIva: d.obra.total } } : { nota: 'Presupuesto todavía no aprobado: son las partidas de su última versión, sin avance.' }),
+    ...(d.obra ? { avanceTotal: { porcentajeEjecucion: d.obra.executionPct, porcentajeConsumido: d.obra.consumedPct, importeEjecutado: d.obra.executedAmount, totalConIva: d.obra.total,
+      ...(d.obra.discount ? { subtotalSinIva: d.obra.subtotal, descuentoSinIva: d.obra.discount, baseSinIva: d.obra.base, nota: 'Los importes de las partidas son antes del descuento; el total, la base y lo ejecutado ya lo descuentan.' } : {}) } } : { nota: 'Presupuesto todavía no aprobado: son las partidas de su última versión, sin avance.' }),
     partidas: lines.slice(0, 80),
     total: lines.length,
     ...(lines.length > 80 ? { aviso: `Solo se muestran 80 de ${lines.length} partidas: filtra con texto.` } : {}),

@@ -36,7 +36,7 @@ before(async () => {
     '016_cash_movements.sql', '027_transferencias_internas.sql', '028_treasury_movements.sql', '030_efectivo_importado.sql',
     '020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql',
     '035_gantt_planificacion.sql', '039_gantt_inicio_obra.sql', '040_gantt_duracion_decimal.sql', '042_gantt_cuadrillas.sql', '043_gantt_cuadrilla_miembros.sql',
-    '045_gantt_festivos.sql', '044_herramientas.sql', '048_partidas_eliminadas.sql', '052_asistente_conversaciones.sql']) await db.exec(await migration(m));
+    '045_gantt_festivos.sql', '044_herramientas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '052_asistente_conversaciones.sql']) await db.exec(await migration(m));
 
   [admin, jefe, cliente] = (await db.query(`INSERT INTO users(email,name,role) VALUES
     ('admin@as.test','Admin','admin'),('jefe@as.test','Jefe Marbella','jefe'),('cliente@as.test','Cliente Ruiz','client') RETURNING id,email,name,role`)).rows;
