@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { parseDecimal, withDiscount } from './api.js';
+import { parseDecimal, withDiscount, sumLines, storedFigures, countedLines } from './api.js';
 import { Dialog } from '../finanzas/ui.jsx';
 import { useObrasI18n } from './i18n.js';
 
@@ -51,10 +51,12 @@ export function DiscountFields({ form, onChange, disabled }) {
 }
 
 // Suma de partidas, descuento, base imponible, IVA and total of a version.
-// `gross`: the sum of the lines that count (euros); `discount` as the API gives it.
-export function TotalsRows({ gross, discount, vatRate }) {
+// Either `figures` the server gave (storedFigures) or, to simulate a change,
+// `gross` — the exact sum of the lines that count (sumLines) — with `discount`
+// as the API gives it.
+export function TotalsRows({ gross, figures, discount, vatRate }) {
   const { t, eur, pct, tr } = useObrasI18n();
-  const f = withDiscount(gross, discount, vatRate);
+  const f = figures || withDiscount(gross, discount, vatRate);
   return (
     <div className="obr-totals">
       {discount ? (<>
@@ -77,6 +79,7 @@ export function DiscountDialog({ version, busy, error, onClose, onConfirm }) {
   const [localError, setLocalError] = useState('');
   const approved = version.status === 'approved', draft = version.status === 'draft';
   const next = previewOf(form);
+  const gross = sumLines(countedLines(version));
   const same = JSON.stringify(formOf(next)) === JSON.stringify(formOf(version.discount));
   const ok = !same && (!form.type || !!next) && (!approved || reason.trim().length >= 5);
   const confirm = () => {
@@ -95,8 +98,8 @@ export function DiscountDialog({ version, busy, error, onClose, onConfirm }) {
       <p className="fin-muted fin-small">Se descuenta de la suma de las partidas que cuentan (y de las opciones que elija el cliente al aprobar); el IVA se calcula después del descuento.</p>
       <DiscountFields form={form} onChange={setForm} disabled={busy} />
       <div className="obr-discount-preview">
-        <div><h3>Ahora</h3><TotalsRows gross={version.subtotal} discount={version.discount} vatRate={version.vatRate} /></div>
-        <div><h3>Con el cambio</h3><TotalsRows gross={version.subtotal} discount={next} vatRate={version.vatRate} /></div>
+        <div><h3>Ahora</h3><TotalsRows figures={storedFigures(version)} discount={version.discount} vatRate={version.vatRate} /></div>
+        <div><h3>Con el cambio</h3><TotalsRows gross={gross} discount={next} vatRate={version.vatRate} /></div>
       </div>
       {approved ? (
         <label className="fin-field"><span>Motivo (obligatorio, solo lo ve el equipo)</span>
