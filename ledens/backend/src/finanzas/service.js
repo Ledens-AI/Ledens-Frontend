@@ -1492,9 +1492,11 @@ export class FinanzasService {
     const read=lines.map(l=>cents(l.gross_amount));
     const sum=read.every(n=>n!==null)?decimal(read.reduce((a,n)=>a+n,0n)):null;
     const total=decimal(cents(d.total)<0n?-cents(d.total):cents(d.total));
+    // What the reader saw on each line, so the admin can tell a misread from a wrong document.
+    const seen=lines.slice(0,15).map(l=>l.net_amount==null?'sin importe':String(l.net_amount).replace('.',',')).join(' · ')+(lines.length>15?' …':'');
     // Throwing rolls back the lines stored without records (and any envelope).
     throw new FinError(422,sum===null
-     ?`Se han leído ${lines.length} productos, pero no se han podido cuadrar sus importes con el total del documento (${total} €). Adjunta un documento con el importe de cada producto.`
+     ?`Se han leído ${lines.length} productos, pero no se han podido cuadrar sus importes con el total del documento (${total} €). Importes leídos: ${seen}. Adjunta un documento con el importe de cada producto.`
      :`Los productos leídos suman ${sum} € y el documento ${d.numerodocumento||''} ${total} €: no cuadran, así que no se ha registrado nada.`);
    }
    await this.carryEnvelopes(c,documentId,carry);
