@@ -1,6 +1,7 @@
 import {municipalAssessment} from './municipal.js';
 import { invoiceQuarter, TOTAL_TEXT } from './validation.js';
 import {taxId,normalize,INVOICE_MIN_CONFIDENCE} from '../bridge/rules.js';
+import {cutTotal} from '../finance/line-items.js';
 
 // Confidence given to a value the PDF's own text layer confirms.
 export const TEXT_CONFIDENCE = 0.9;
@@ -242,6 +243,11 @@ export function extractInvoice(result, {businessTaxId=process.env.BRIDGE_BUSINES
   const textTotal=pdfText?textTotals(pdfText):[];
   let total=money('InvoiceTotal'),totalConfidence=f.InvoiceTotal?.confidence||0,currency=f.InvoiceTotal?.valueCurrency?.currencyCode||null;
   const corroborated=periodEnd?{date:'payslip_period_end'}:confidence!==fieldConfidence?{date:'sole_date_in_ocr_text'}:{};
+  // A total cut off at the edge of a photo («64,3» of 64,38 €): completed by its base and
+  // VAT when they add up to it exactly (cutTotal), otherwise it is no total at all.
+  const cut=cutTotal(f);
+  if(cut?.total!=null){total=Number(cut.total)/100;totalConfidence=cut.confidence;corroborated.total='cut_total_completed_by_base_and_vat';}
+  else if(cut){total=null;totalConfidence=0;}
   if(total!==null&&textTotal.includes(Math.round(Math.abs(total)*100))){if(totalConfidence<TEXT_CONFIDENCE){totalConfidence=TEXT_CONFIDENCE;corroborated.total='ocr_total_in_text';}}
   else if(total===null&&textTotal.length===1){total=textTotal[0]/100;totalConfidence=TEXT_CONFIDENCE;corroborated.total='text_total';
     if(!currency&&/€|\bEUR\b/i.test(pdfText))currency='EUR';}
