@@ -3,6 +3,7 @@ const money=f=>f?.valueCurrency?.amount??f?.valueNumber??null;
 const amount=f=>cents(money(f));
 const trusted=f=>f&&typeof f.confidence==='number'&&f.confidence>=INVOICE_MIN_CONFIDENCE&&f.confidence<=1;
 const round=(n,d)=>n<0n?-((-n+d/2n)/d):(n+d/2n)/d;
+const VAT_RATES=[2100n,1000n,500n,400n];
 const rate=f=>{const s=String(f?.valueNumber??f?.valueString??'').replace('%','').trim().replace(',','.');const n=cents(s);return n!==null&&n>=0n&&n<=10000n?n:null;};
 // A number in cents, rounded half away from zero when it has more decimals; anything else null.
 const toCents=v=>{
@@ -44,10 +45,12 @@ export function extractedLineItems(result){
   evidence:{origin:'azure-di',product_code:f.ProductCode?.valueString||null,unit_price:money(f.UnitPrice),raw_amount:money(f.Amount),raw_tax:money(f.Tax),tax_rate:f.TaxRate?.valueString??f.TaxRate?.valueNumber??null,amount_basis:'unverified'},fields:f};});
  const total=amount(fields.InvoiceTotal),tax=amount(fields.TotalTax);
  if(total===null||!trusted(fields.InvoiceTotal))return rows.map(({fields,...r})=>r);
- // The document's net: its total less its tax or, without a tax read, its subtotal (only
- // when there is no discount, which a subtotal may come before).
+ // The document's net: its total less its tax or, without a tax read, its subtotal, only when
+ // what lies between it and the total is exactly the VAT of a Spanish rate on it: a withholding
+ // (IRPF: 100 + 21 % − 15 % = 106), a surcharge or a discount leaves something else.
  const sub=amount(fields.SubTotal),discount=amount(fields.TotalDiscount);
- const net=tax!==null&&trusted(fields.TotalTax)?total-tax:sub!==null&&trusted(fields.SubTotal)&&!discount?sub:null;
+ const subIsNet=sub!==null&&sub!==0n&&trusted(fields.SubTotal)&&!discount&&VAT_RATES.some(r=>round(sub*r,10000n)===total-sub);
+ const net=tax!==null&&trusted(fields.TotalTax)?total-tax:subIsNet?sub:null;
  const amounts=rows.map(r=>trusted(r.fields.Amount)?readings(r.fields.Amount):[]);
  const candidates=rows.map((r,i)=>{
   const f=r.fields,t=trusted(f.Tax)?toCents(money(f.Tax)):null,pct=rate(f.TaxRate),options=new Map();

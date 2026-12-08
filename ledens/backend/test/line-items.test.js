@@ -17,9 +17,13 @@ test('a fuel ticket: its line amount with three decimals is net and the tax of i
  assert.deepEqual(read(invoice({total:36.45,tax:6.33,items:[[30124,'30,124']]})),[['30.12','6.33','36.45','document_tax_single_line']]);
  // A refund the same way, with every figure negative.
  assert.deepEqual(read(invoice({total:-36.45,tax:-6.33,items:[[-30.124,'-30,124']]})),[['-30.12','-6.33','-36.45','document_tax_single_line']]);
- // Without the tax read, its subtotal is its net, unless there is a discount it may come before.
+ // Without the tax read, its subtotal is its net when the rest up to the total is VAT on it at a
+ // Spanish rate; not with a discount it may come before, nor with a withholding (IRPF):
+ // 100 + 21 % − 15 % = 106 is not 6 € of VAT.
  assert.deepEqual(read(invoice({total:36.45,sub:30.12,items:[[30.124,'30,124']]})),[['30.12','6.33','36.45','document_tax_single_line']]);
  assert.equal(read(invoice({total:36.45,sub:30.12,discount:1,items:[[30.124,'30,124']]}))[0][2],null);
+ assert.equal(read(invoice({total:106,sub:100,items:[[100,'100,00']]}))[0][2],null);
+ assert.deepEqual(read(invoice({total:110,sub:100,items:[[100,'100,00']]})),[['100.00','10.00','110.00','document_tax_single_line']]);
  // An amount that does not add up to its net is not forced.
  assert.equal(read(invoice({total:36.45,tax:6.33,items:[[30.134,'30,134']]}))[0][2],null);
 });
