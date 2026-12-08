@@ -26,6 +26,10 @@ const LABELS = {
   unit_source: 'Unidad de medición', sale_price_including_vat: 'Precio venta (IVA incl.)', sale_price_excluding_vat: 'Precio venta (sin IVA)',
   activa: 'Activa', incluye_materiales: 'Incluye materiales', rendimientovalidado: 'Rendimiento validado', palabrasclave: 'Palabras clave',
   observacionesagente: 'Observaciones (agente)', observacionesplanificacion: 'Observaciones de planificación',
+  // Columns the accounting import names without separators: the label is for people.
+  rendimientodiariocuadrilla: 'Rendimiento diario de la cuadrilla', unidadrendimiento: 'Unidad del rendimiento', cuadrillabase: 'Cuadrilla base',
+  horasjornada: 'Horas por jornada', nivelconfianzarendimiento: 'Nivel de confianza del rendimiento', fuenterendimiento: 'Fuente del rendimiento',
+  fechaestimacionrendimiento: 'Fecha de estimación del rendimiento',
 };
 // Order of the important columns; any rendimiento/cuadrilla/coste/precio column follows them.
 const MAIN = ['id_partida', 'name', 'categoria', 'definicion_partida', 'unit_source', 'sale_price_including_vat', 'sale_price_excluding_vat'];

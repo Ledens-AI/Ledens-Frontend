@@ -383,3 +383,7 @@
   .obr-ficha-figures { grid-template-columns: 1fr 1fr; }
   .obr-ficha-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
+/* Ficha: las etiquetas largas de la base (p. ej. «Nivel de confianza del rendimiento») caben enteras. */
+.obr-ficha .fin-dl { grid-template-columns: minmax(150px, 42%) minmax(0, 1fr); }
+.obr-ficha .fin-dl dt { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .obr-ficha .fin-dl { grid-template-columns: 1fr; } }
