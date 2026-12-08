@@ -312,6 +312,10 @@ test('totals printed in the PDF text: one repeated amount, or the sum of base an
   assert.deepEqual(textTotals('Total factura 1.234,56 €'),[123456]);
   assert.deepEqual(textTotals('Subtotal 10,00 Total IVA 2,10'),[]);
   assert.deepEqual(textTotals('Total factura 10,00 € … Total a pagar 12,00 €').sort(),[1000,1200],'two different totals are both returned (ambiguous)');
+  assert.deepEqual(textTotals('TOTAL (EUR)  Transporte de pasajeros  0%   25.49   0.00   25.49'),[2549],'VAT at 0 %: base, 0,00 and total');
+  assert.deepEqual(textTotals('NET (EUR)   VAT (EUR)   TOTAL (EUR)  International passenger transport relating  to booking ABC123   0%   25.49   0.00   25.49'),[2549],'VAT at 0 % behind a column header: the total falls past the window');
+  assert.deepEqual(textTotals('Total: 0,00 € entregado 12,00'),[],'0,00 first: not a base with its VAT');
+  assert.deepEqual(textTotals('Total: 12,00 € IVA 0,00 € Pagado 15,00 €'),[],'a third amount: not VAT at 0 %');
 });
 test('the PDF text confirms a low-confidence OCR total and direction, or supplies a missing total; it never decides alone',async()=>{
   const {archiveIssue}=await import('../src/ingestion/completeness.js');
@@ -359,6 +363,19 @@ test('when the OCR places no tax id, our NIF after a buyer label in the PDF text
   assert.equal(buyerFromText('SOCIEDAD INVERSORA NAVARRO ROBINSON B19753805 Calle X · Cliente: Pepe Pérez 12345678Z',own),null,'our own issued invoice: our id comes before the label');
   assert.equal(buyerFromText('CLIENTE Ledens B19753805',own),null,'no other tax id: no supplier');
   assert.equal(buyerFromText('CLIENTE Pepe Pérez 12345678Z '+'x '.repeat(200)+'B19753805',own),null,'too far from the label');
+  // Our id as an EU VAT number («ESB19753805») and a foreign supplier, with no Spanish id of its own.
+  const airline='Invoice for passenger transport. Aerolinea Ejemplo DAC VAT number is IE1234567X Date of issue: 06/12/2026 SUPPLIER DETAILS Aerolinea Ejemplo DAC Dublin Ireland CUSTOMER DETAILS Sociedad Inversora Navarro Robinson Malaga Spain ESB19753805 SERVICE RATE NET (EUR) VAT (EUR) TOTAL (EUR) International passenger transport relating to booking ABC123 0% 25.49 0.00 25.49 TOTAL 25.49 0.00 25.49';
+  assert.deepEqual(buyerFromText(airline,own),{supplierTaxId:'IE1234567X'});
+  assert.deepEqual(buyerFromText('CLIENTE Ledens ES B19753805 · Proveedor A82009812',own),{supplierTaxId:'A82009812'},'country code and a space before our id');
+  assert.equal(buyerFromText('CUSTOMER Ledens ESB19753805',own),null,'no supplier id, Spanish or foreign: no supplier');
+  assert.equal(buyerFromText('CUSTOMER Ledens ESB19753805 IBAN IE29 AIBK 9311 5212 3456 78',own),null,'an IBAN is not a VAT number');
+  const flight={analyzeResult:{documents:[{fields:{InvoiceDate:{valueDate:'2026-12-06',confidence:.95},InvoiceId:{valueString:'1000001-2026/IE',confidence:.9},
+    CustomerName:{valueString:'Sociedad Inversora Navarro Robinson',confidence:.9},InvoiceTotal:{valueCurrency:{amount:25.49,currencyCode:'EUR'},confidence:.4}}}]}};
+  assert.equal(extractInvoice(flight).direction,null,'without text: still in review');
+  const f=extractInvoice(flight,{pdfText:airline});
+  assert.deepEqual([f.direction,f.total,f.taxId,f.totalConfidence,f.directionConfidence,f.corroborated],
+   ['Pagar',-25.49,'IE1234567X',.9,.9,{total:'ocr_total_in_text',direction:'customer_label_in_text'}]);
+  assert.equal(archiveIssue({document_on:f.date,total:f.total,tipo:f.direction,invoice_currency:f.currency,date_confidence:f.confidence,total_confidence:f.totalConfidence,direction_confidence:f.directionConfidence}),null);
   // Extraction: the OCR read no tax id at all.
   const inv={analyzeResult:{documents:[{fields:{InvoiceDate:{valueDate:'2026-10-09',confidence:.965},InvoiceId:{valueString:'F-0001',confidence:.9},
     InvoiceTotal:{valueCurrency:{amount:338.8,currencyCode:'EUR'},confidence:.948},SubTotal:{valueCurrency:{amount:280}},TotalTax:{valueCurrency:{amount:58.8}}}}]}};
