@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api, archivos, parseDecimal, withDiscount } from './api.js';
+import { api, archivos, parseDecimal, withDiscount, sumLines, storedFigures, countedLines } from './api.js';
 import { Badge, Dialog, Empty, ErrorBox, Kpi } from '../finanzas/ui.jsx';
 import Editor from './Editor.jsx';
 import PdfImport from './PdfImport.jsx';
@@ -80,9 +80,9 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
     setEditing('edit');
   };
   const options = v.chapters.flatMap((c) => c.items).filter((i) => i.kind === 'decision' || i.kind === 'opcion');
-  const optionalChosen = options.filter((i) => selected.includes(i.id)).reduce((a, i) => a + Number(i.amount), 0);
-  // What the client approves: the lines that count plus the options chosen, less the discount, plus VAT.
-  const approving = withDiscount(Number(v.subtotal) + optionalChosen, v.discount, v.vatRate);
+  // What the client approves: the lines that count plus the options chosen, less the discount, plus VAT
+  // (summed exactly, as the server will once they are selected).
+  const approving = withDiscount(sumLines(countedLines(v, selected)), v.discount, v.vatRate);
   const discountRate = v.discount?.type === 'porcentaje' ? pct(Number(v.discount.value)) : null;
   // Photos and documents belong to the obra: an approved root presupuesto.
   // «Clientes» is the team's (jefe asignado or admin) on the root presupuesto; «Ver como» keeps it to read.
@@ -194,7 +194,7 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
             </div>
           )) : <Empty icon="ri-file-list-3-line" title={t.noItems} text={t.noItemsText} />}
           {/* With a discount, the summary under the chapters: their sum, the discount and what is left. */}
-          {v.discount && v.chapters.length ? <div className="fin-card"><TotalsRows gross={v.subtotal} discount={v.discount} vatRate={v.vatRate} /></div> : null}
+          {v.discount && v.chapters.length ? <div className="fin-card"><TotalsRows figures={storedFigures(v)} discount={v.discount} vatRate={v.vatRate} /></div> : null}
           {/* Team only (clients never get `project`): materials and tools from the recetas of the partidas. */}
           {'project' in doc && v.chapters.length ? <Necesidades key={v.id} id={doc.id} versionId={v.id} /> : null}
           <BudgetDocs id={doc.parent?.id || doc.id} />
