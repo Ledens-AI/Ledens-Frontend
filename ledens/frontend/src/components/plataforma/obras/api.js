@@ -237,14 +237,6 @@ export function parseDecimal(s, decimals) {
 }
 export const pctS = (n) => `${String(n).replace('.', ',')} %`;
 
-// A version's figures with its discount, as the backend computes them
-// (presupuestos/service.js, totals): `gross` is the sum of the lines that
-// count (euros); a percentage of it or a fixed amount without VAT, never more
-// than it; VAT on what is left. Euros, rounded to cents.
-export function withDiscount(gross, discount, vatRate) {
-  const g = Math.max(0, Number(gross) || 0) * 100;
-  const v = Number(discount?.value);
-  const off = !discount?.type || !(v > 0) ? 0 : Math.min(g, discount.type === 'porcentaje' ? g * v / 100 : Math.round(v * 100));
-  const b = g - off, vat = Math.round(b * (Number(vatRate) || 0) / 100);
-  return { subtotal: Math.round(g) / 100, discount: (Math.round(g) - Math.round(b)) / 100, base: Math.round(b) / 100, vat: vat / 100, total: (Math.round(b) + vat) / 100 };
-}
+// Totals previewed exactly as the backend computes them: see totales.js.
+export { withDiscount, sumLines, storedFigures, countedLines } from './totales.js';
+

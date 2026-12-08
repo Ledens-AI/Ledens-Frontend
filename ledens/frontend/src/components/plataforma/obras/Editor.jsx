@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, KIND, parseDecimal } from './api.js';
+import { api, KIND, parseDecimal, sumLines } from './api.js';
 import { eur } from '../finanzas/format.js';
 import { ErrorBox } from '../finanzas/ui.jsx';
 import BaseMatch from './BaseMatch.jsx';
@@ -59,8 +59,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const setItem = (ci, ii, patch) => setChapters((cs) => cs.map((c, i) => (i === ci ? { ...c, items: c.items.map((it, j) => (j === ii ? { ...it, ...patch } : it)) } : c)));
   const lineAmount = (it) => { const q = parseDecimal(it.quantity, 3), p = parseDecimal(it.unitPrice, 6); return q && p ? Number(q) * Number(p) : 0; };
   const counted = (it) => it.kind === 'confirmada' || it.kind === 'condicionada';
-  // Summed unrounded, rounded once (as the server does).
-  const gross = chapters.reduce((a, c) => a + c.items.reduce((b, it) => b + (counted(it) ? lineAmount(it) : 0), 0), 0);
+  // Summed exactly, rounded once (as the server does).
+  const gross = sumLines(chapters.flatMap((c) => c.items).filter(counted).map((it) => ({ quantity: parseDecimal(it.quantity, 3), unitPrice: parseDecimal(it.unitPrice, 6) })));
   const rate = Number(parseDecimal(vatRate, 2) ?? 0);
 
   const save = async (send) => {
@@ -69,7 +69,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
     if (r === null || Number(r) >= 100) return setError('Tipo de IVA no válido');
     const d = discountFromForm(discount);
     if (d.error) return setError(d.error);
-    if (d.discount?.type === 'importe' && Math.round(Number(d.discount.value) * 100) > Math.round(gross * 100)) return setError('El descuento supera la base imponible del presupuesto');
+    if (d.discount?.type === 'importe' && Math.round(Number(d.discount.value) * 100) > Math.round(Number(gross) * 100)) return setError('El descuento supera la base imponible del presupuesto');
     const body = { title, address, vatRate: r, notes, discount: d.discount, chapters: [] };
     for (const [ci, c] of chapters.entries()) {
       const items = [];
