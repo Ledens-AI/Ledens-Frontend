@@ -360,3 +360,26 @@
   .obr-access-role select, .obr-share-url input { font-size: 16px; }
   .obr-access-role select { flex: 1 1 auto; width: auto; }
 }
+
+/* Ficha de la partida (Partidas → clic en una fila): panel a la derecha. */
+.fin-table.is-clickable tbody tr { cursor: pointer; }
+.fin-table.is-clickable tbody tr:focus-visible { outline: 2px solid #5567AE; outline-offset: -2px; }
+.obr-ficha-overlay { background: rgba(12, 6, 43, 0.22); }
+.obr-ficha { width: min(600px, 100vw); animation: obr-ficha-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1); outline: none; }
+@keyframes obr-ficha-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .obr-ficha { animation: none; } }
+.obr-ficha-code { font-size: 15px; letter-spacing: 0.02em; color: #0C062B; }
+.obr-ficha-pos { white-space: nowrap; margin-right: 2px; }
+.obr-ficha-name { font-size: 22px; line-height: 1.25; margin: 0 0 8px; color: #0C062B; }
+.obr-ficha-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.obr-ficha-figures > div { background: #F8F9FC; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.obr-ficha-figures span { font-size: 12px; color: #6B6B68; }
+.obr-ficha-figures strong { font-size: 18px; letter-spacing: -0.01em; color: #0C062B; overflow-wrap: anywhere; }
+.obr-ficha-h { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6B6B68; margin: 0 0 10px; }
+.obr-ficha-n { font-size: 12px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: #F1F0EC; color: #3A3A38; letter-spacing: 0; }
+.obr-ficha-text { white-space: pre-wrap; font-size: 14px; line-height: 1.55; color: #3A3A38; }
+.obr-ficha-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid #EDEDEA; background: #fff; }
+@media (max-width: 600px) {
+  .obr-ficha-figures { grid-template-columns: 1fr 1fr; }
+  .obr-ficha-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}

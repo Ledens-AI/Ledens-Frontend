@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { eur, num } from '../finanzas/format.js';
 import { Badge, Dialog, Empty, ErrorBox, Pager } from '../finanzas/ui.jsx';
 import { KINDS, RecetaDialog, RecetaResumen } from './PartidaReceta.jsx';
+import PartidaFicha from './PartidaFicha.jsx';
 
 /* Partidas (admins): the base de partidas (ledens.work_items, backend:
  * presupuestos/partidas.js). The table shows the important columns (name,
@@ -10,7 +11,8 @@ import { KINDS, RecetaDialog, RecetaResumen } from './PartidaReceta.jsx';
  * partida. The columns come from the database itself, so a column added to
  * the base by the accounting import shows up here without a code change. The
  * code (PA-###) is never edited: budgets keep it. Spanish only.
- * Three apartados: «Partidas» (the values), «Herramientas» (tools each one
+ * Clic en una fila: abre la ficha de la partida (PartidaFicha.jsx), un panel a la
+ * derecha con todos sus datos. Three apartados: «Partidas» (the values), «Herramientas» (tools each one
  * requires) and «Materiales» (receta per unit); see PartidaReceta.jsx. */
 const APARTADOS = [['partidas', 'Partidas'], ['herramientas', 'Herramientas'], ['materiales', 'Materiales']];
 const INTRO = {
@@ -38,6 +40,7 @@ export default function Partidas({ toast, readOnly }) {
   const [activa, setActiva] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [fichaId, setFichaId] = useState(null); // partida whose ficha is open on the right
   const [apartado, setApartado] = useState('partidas');
   const [receta, setReceta] = useState(null); // partida whose herramientas/materiales are open
   const [reload, setReload] = useState(0);
@@ -52,6 +55,17 @@ export default function Partidas({ toast, readOnly }) {
   const filter = (set) => (e) => { set(e.target.value); setPage(1); };
   const main = data ? data.columns.filter((c) => c.main && c.key !== 'id_partida') : [];
   const codeCol = data?.columns.find((c) => c.key === 'id_partida');
+  // The ficha reads the partida from the loaded page, so a save or reload updates it too.
+  const fichaIndex = data && fichaId ? data.partidas.findIndex((x) => x.id === fichaId) : -1;
+  const ficha = fichaIndex >= 0 ? data.partidas[fichaIndex] : null;
+  const stepFicha = (d) => { const n = data.partidas[fichaIndex + d]; if (n) setFichaId(n.id); };
+  // A row opens its ficha (mouse or Enter/Space); the buttons inside keep doing their own thing.
+  const rowOpen = (p) => ({
+    className: fichaId === p.id ? 'is-selected' : undefined, tabIndex: 0, 'aria-label': `Abrir la ficha de ${p.values.id_partida || p.values.name || 'la partida'}`,
+    onClick: () => setFichaId(p.id),
+    onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setFichaId(p.id); } },
+  });
+  const stop = (e) => e.stopPropagation();
 
   return (
     <div className="fin obr">
@@ -77,6 +91,9 @@ export default function Partidas({ toast, readOnly }) {
       </div>
       {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => setReceta(null)}
         onChange={(r) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === receta.id ? { ...x, receta: r } : x)) }))} /> : null}
+      {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => setFichaId(null)} onStep={stepFicha}
+        position={{ index: fichaIndex + 1, total: data.partidas.length }}
+        onEdit={(p) => { setFichaId(null); apartado === 'partidas' ? setEditing(p) : p.receta && setReceta(p); }} /> : null}
       {editing ? <Editar partida={editing} data={data} readOnly={readOnly} onClose={() => setEditing(null)}
         onSaved={(p, changed) => { setEditing(null); if (changed) { toast?.(p.values.id_partida ? `Partida ${p.values.id_partida} guardada` : 'Partida guardada'); setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? p : x)) })); } else toast?.('Sin cambios'); }} /> : null}
       <div className="fin-card is-flush">
@@ -84,29 +101,29 @@ export default function Partidas({ toast, readOnly }) {
         {!error && !data ? <div className="fin-loading fin-muted">Cargando…</div> : null}
         {data && !data.partidas.length ? <Empty icon="ri-search-line" title="Ninguna partida coincide" text="Prueba con otros filtros." /> : null}
         {data && data.partidas.length && apartado !== 'partidas' ? <>
-          <div className="fin-table-wrap"><table className="fin-table">
+          <div className="fin-table-wrap"><table className="fin-table is-clickable">
             <thead><tr><th>Código</th><th>Partida</th><th>Unidad</th><th>{KINDS[apartado].title}</th><th><span className="fin-sr">Acciones</span></th></tr></thead>
             <tbody>{data.partidas.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id} {...rowOpen(p)}>
                 <td className="fin-nowrap"><strong>{p.values.id_partida || '—'}</strong></td>
                 <td className="fin-ellipsis is-wide" title={p.values.name || ''}>{p.values.name || '—'}</td>
                 <td className="fin-nowrap">{p.values.unit_source || '—'}</td>
                 <td>{p.receta ? <RecetaResumen receta={p.receta} kind={apartado} unit={p.values.unit_source} /> : <span className="fin-muted">Sin código PA-###: no admite receta</span>}</td>
-                <td>{p.receta ? <button type="button" className="fin-btn" onClick={() => setReceta(p)}>{readOnly ? 'Ver' : KINDS[apartado].edit}</button> : null}</td>
+                <td>{p.receta ? <button type="button" className="fin-btn" onClick={(e) => { stop(e); setReceta(p); }}>{readOnly ? 'Ver' : KINDS[apartado].edit}</button> : null}</td>
               </tr>
             ))}</tbody>
           </table></div>
           <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </> : null}
         {data && data.partidas.length && apartado === 'partidas' ? <>
-          <div className="fin-table-wrap"><table className="fin-table">
+          <div className="fin-table-wrap"><table className="fin-table is-clickable">
             <thead><tr>
               <th>{codeCol?.label || 'Código'}</th>
               {main.map((c) => <th key={c.key} className={c.kind === 'number' ? 'fin-num' : undefined}>{c.label}</th>)}
               <th><span className="fin-sr">Acciones</span></th>
             </tr></thead>
             <tbody>{data.partidas.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id} {...rowOpen(p)}>
                 <td className="fin-nowrap"><strong>{p.values.id_partida || '—'}</strong></td>
                 {main.map((c) => {
                   const v = p.values[c.key];
@@ -114,7 +131,7 @@ export default function Partidas({ toast, readOnly }) {
                   const text = show(c, v, p.categoryCode);
                   return <td key={c.key} className={c.kind === 'number' ? 'fin-num fin-nowrap' : c.long || c.key === 'name' ? 'fin-ellipsis is-wide' : 'fin-ellipsis'} title={typeof text === 'string' ? text : ''}>{text}</td>;
                 })}
-                <td><button type="button" className="fin-btn" onClick={() => setEditing(p)}>{readOnly ? 'Ver' : 'Editar'}</button></td>
+                <td><button type="button" className="fin-btn" onClick={(e) => { stop(e); setEditing(p); }}>{readOnly ? 'Ver' : 'Editar'}</button></td>
               </tr>
             ))}</tbody>
           </table></div>
