@@ -110,16 +110,13 @@ function reconcile(rows,fields){
  // Lines without a tax that adds up (a fuel ticket: «Importe 57,413», then «IVA 21 % de
  // 57,41 €» only in its totals) whose amounts add up exactly to the document's net: they are
  // net and the document's tax is theirs. All of it for a single line; shared in proportion
- // to their amounts, to the cent, when the document has one tax rate: every line states the
- // same one, the document's tax breakdown has one, or its tax is exactly that of one Spanish
- // rate on its whole net («B. Imponible 29,14 · IVA 21 % · 6,12»; with two rates it would be
- // off by the difference). Several rates: the tax of each line is unknown, nothing is inferred.
+ // to their amounts, to the cent, when the document shows it has one tax rate: every line
+ // states the same one, or its tax breakdown («B. Imponible 29,14 · IVA 21 % · 6,12») has one
+ // row. A total tax that happens to be one rate on the whole net proves nothing (110 at 4 % and
+ // 60 at 21 % are 17, 10 % of 170). Several rates: the tax of each line is unknown.
  const lineRates=rows.map(r=>trusted(r.fields.TaxRate)?rate(r.fields.TaxRate):null),stated=new Set(lineRates.filter(x=>x!==null).map(String));
  const details=fields.TaxDetails?.valueArray;
- const docRate=net===null?undefined:VAT_RATES.find(r=>round(net*r,10000n)===total-net);
- const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))
-  ||(stated.size<=1&&Array.isArray(details)&&details.length===1)
-  ||(docRate!==undefined&&(stated.size===0||(stated.size===1&&stated.has(String(docRate)))));
+ const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))||(stated.size<=1&&Array.isArray(details)&&details.length===1);
  const nets=net!==null&&net!==0n&&total!==net&&oneRate?uniqueSum(amounts,net):null;
  if(nets){
   const docTax=total-net,sign=net<0n?-1n:1n;let cum=0n,given=0n;
