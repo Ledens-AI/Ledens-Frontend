@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CLASE_MOV, Classify, canClassify } from './ConceptoMovimientos.jsx';
+import { CLASE_MOV, Classify, canClassify, classifiedText } from './ConceptoMovimientos.jsx';
 import { api } from './api.js';
 import { eur, fecha, num } from './format.js';
 import { Badge, Empty, ErrorBox, Kpi, Pager } from './ui.jsx';
@@ -44,7 +44,7 @@ export default function Conciliados({ toast, onChanged }) {
   const pick = (k) => { setProyecto((c) => (c === k ? '' : k)); setPage(1); };
   const done = (res) => {
     setEditing(null); setReload((n) => n + 1); onChanged?.();
-    toast?.(`Movimiento clasificado como ${CLASE_MOV[res.clase].label.toLowerCase()}.`);
+    toast?.(classifiedText(res));
   };
   const r = data?.resumen;
   return (

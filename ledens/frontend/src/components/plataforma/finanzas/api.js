@@ -102,6 +102,8 @@ export const api = {
   orphanMaterials: () => request('GET', '/api/finanzas/materiales/sin-registro'),
   registerOrphanMaterials: () => request('POST', '/api/finanzas/materiales/sin-registro/registrar', {}),
   classifyMovement: (id, body) => request('PUT', `/api/finanzas/movimientos/${id}/clasificacion`, body),
+  // «Devolver a pendiente de clasificación»: what it would do (classifyMovement with clase 'pendiente' does it).
+  returnToPendingPlan: (id) => request('GET', `/api/finanzas/movimientos/${id}/devolver-pendiente`),
   // «Segregar conceptos» (Materiales pendiente de asignación): a provisional material payment.
   segregateMaterial: (materialId) => request('POST', `/api/finanzas/materiales/${materialId}/segregar`, {}),
   // «Adjuntar detalle»: the file with the product detail of a reconciled document without concepts.

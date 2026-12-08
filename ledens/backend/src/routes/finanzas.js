@@ -176,13 +176,17 @@ export function createFinanzasRouter({ service, projects, workers, payables, run
   router.post('/materiales/sin-registro/registrar', traced('imputacion', 'Registrar materiales sin registro', { summary: (b) => ({ message: `${b.resumen.registrar} registrados · ${b.resumen.omitir} omitidos`, detail: b.resumen }) })(async (req, res) => {
     res.json(await svc(req).registerOrphans(undefined, { ids: req.body?.ids || null, apply: true }));
   }));
+  // What «Devolver a pendiente de clasificación» would do (admins, read only); it is
+  // done with PUT /movimientos/:id/clasificacion { clase: 'pendiente', version, reason }.
+  router.get('/movimientos/:id/devolver-pendiente', handle(async (req, res) => { res.json(await svc(req).returnToPendingPlan(req.params.id)); }));
   // Read-only diagnosis of one movement (admins): GET /api/finanzas/movimientos/:id/diagnostico.
   router.get('/movimientos/:id/diagnostico', handle(async (req, res) => { res.json(await svc(req).movementDiagnosis(req.params.id)); }));
   router.get('/movimientos', handle(async (req, res) => {
     res.json(await svc(req).movements({ page: req.query.pagina, pageSize: req.query.tam, q: String(req.query.q || '').slice(0, 100), clase: req.query.clase || '', from: req.query.desde, to: req.query.hasta }));
   }));
-  // { clase: 'materiales' | 'trabajadores' | 'clientes' | 'reembolso_proveedor', version, reason? }
-  router.put('/movimientos/:id/clasificacion', traced('imputacion', 'Clasificación de movimiento', { entity: (req) => ({ type: 'movimiento', id: req.params.id }), summary: (b) => ({ message: 'Movimiento clasificado como ' + b.clase, detail: { clase: b.clase, via: b.via } }) })(async (req, res) => {
+  // { clase: 'materiales' | 'trabajadores' | 'clientes' | 'reembolso_proveedor' | 'transferencia' | 'pendiente', version, reason? }
+  // 'pendiente': a Pago de materiales (or Reembolso de proveedor) back to «Pendiente de clasificación», reason required.
+  router.put('/movimientos/:id/clasificacion', traced('imputacion', 'Clasificación de movimiento', { entity: (req) => ({ type: 'movimiento', id: req.params.id }), summary: (b) => ({ message: b.clase === 'pendiente' ? 'Movimiento devuelto a pendiente de clasificación' : 'Movimiento clasificado como ' + b.clase, detail: { clase: b.clase, via: b.via } }) })(async (req, res) => {
     const b = req.body || {};
     res.json(await svc(req).classifyMovement({ id: req.params.id, clase: b.clase, version: b.version, reason: b.reason }));
   }));

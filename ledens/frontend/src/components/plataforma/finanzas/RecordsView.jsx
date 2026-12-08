@@ -5,6 +5,7 @@ import ProjectPicker from './ProjectPicker.jsx';
 import RecordDrawer from './RecordDrawer.jsx';
 import { Kpi, Badge, Dialog, Empty, ErrorBox, Pager } from './ui.jsx';
 import SegregarConceptos from './SegregarConceptos.jsx';
+import DevolverPendiente from './DevolverPendiente.jsx';
 import PagosTrabajadoresChart from './PagosTrabajadoresChart.jsx';
 import PeriodoTrabajo, { periodText, suggestedPeriod } from './PeriodoTrabajo.jsx';
 
@@ -496,6 +497,7 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
                         : <Badge {...ESTADO[r.estado]}>{ESTADO[r.estado].label}</Badge>}</td>
                       {workers ? null : <td className="fin-nowrap">
                         {r.segregable || r.provisional ? <button type="button" className="fin-btn is-ghost is-small" title="Segregar en las líneas de la factura" onClick={() => setDialog({ kind: 'segregar', row: r })}><i className="ri-scissors-cut-line"></i>Segregar</button> : null}
+                        {r.devolver_movimiento ? <button type="button" className="fin-iconbtn" aria-label="Devolver su movimiento a Pendiente de clasificación" title="Devolver su movimiento a «Pendiente de clasificación» (Concepto de movimientos)" disabled={!!busy[k] || st?.saving} onClick={() => setDialog({ kind: 'clasificar', movementId: r.devolver_movimiento })}><i className="ri-question-line"></i></button> : null}
                         {(canReturn || (pending && r.pendiente_segregar)) && hasProject(r) ? <button type="button" className="fin-iconbtn" aria-label="Devolver a Materiales pendiente de asignación" title="Devolver a Materiales pendiente de asignación" disabled={!!busy[k] || st?.saving} onClick={() => openReturn([r])}><i className="ri-arrow-go-back-line"></i></button> : null}
                         <button type="button" className="fin-iconbtn" aria-label="Ver detalle y editar" title="Ver detalle y editar" onClick={() => setOpen(r)}><i className="ri-side-bar-line"></i></button></td>}
                     </tr>
@@ -611,6 +613,11 @@ export default function RecordsView({ mode, summary, initialProject, onChanged, 
           <p className="fin-muted fin-small">La gráfica cuenta el pago en este periodo en lugar de en la fecha de pago. La fecha de pago no cambia.</p>
           {dialog.error ? <div className="fin-error-inline">{dialog.error}</div> : null}
         </Dialog>
+      ) : null}
+
+      {dialog?.kind === 'clasificar' ? (
+        <DevolverPendiente movementId={dialog.movementId} onClose={() => setDialog(null)}
+          onDone={(res) => { setDialog(null); refresh(); toast(`Movimiento devuelto a «Pendiente de clasificación» en Concepto de movimientos${res.otros ? ` (y ${res.otros === 1 ? 'otro movimiento de la misma factura' : `${res.otros} movimientos más de la misma factura`})` : ''}.`); }} />
       ) : null}
 
       {dialog?.kind === 'segregar' ? (
