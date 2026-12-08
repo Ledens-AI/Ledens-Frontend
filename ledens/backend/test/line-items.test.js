@@ -34,9 +34,11 @@ test('several lines with one tax rate share the document\'s tax to the cent; wit
  assert.deepEqual(same,[['10.03','2.11','12.14','document_tax_single_rate_shared'],['20.03','4.20','24.23','document_tax_single_rate_shared']]);
  // The rate stated once, in the document's tax breakdown.
  assert.deepEqual(read(invoice({total:36.37,tax:6.31,details:[{valueObject:{}}],items:[[10.03,'10,03'],[20.03,'20,03']]})).map(l=>l[2]),['12.14','24.23']);
- // Two rates, or no rate at all: the tax of each line is unknown.
+ // No rate on the lines, but the tax is exactly 21 % of the whole net (6,3126): one rate.
+ assert.deepEqual(read(invoice({total:36.37,tax:6.31,items:[[10.03,'10,03'],[20.03,'20,03']]})).map(l=>l[2]),['12.14','24.23']);
+ // Two rates stated, or a tax that is no single rate on the net: the tax of each line is unknown.
  assert.ok(read(invoice({total:36.37,tax:6.31,items:[[10.03,'10,03',21],[20.03,'20,03',10]]})).every(l=>l[2]===null));
- assert.ok(read(invoice({total:36.37,tax:6.31,items:[[10.03,'10,03'],[20.03,'20,03']]})).every(l=>l[2]===null));
+ assert.ok(read(invoice({total:36.38,tax:6.32,items:[[10.03,'10,03'],[20.03,'20,03']]})).every(l=>l[2]===null));
 });
 
 test('invoices that already reconciled are read as before',()=>{
@@ -45,4 +47,33 @@ test('invoices that already reconciled are read as before',()=>{
  // Gross amounts adding up to the total, tax unknown.
  assert.deepEqual(read(invoice({total:30,tax:5.21,items:[[10,'10,00'],[20,'20,00']]})).map(l=>[l[2],l[3]]),
   [['10.00','gross_total_reconciled_tax_requires_review'],['20.00','gross_total_reconciled_tax_requires_review']]);
+});
+
+// Items as the reader may return them, each one only with what it read.
+const raw=({total,tax,details,items})=>({analyzeResult:{documents:[{fields:{InvoiceTotal:money(total,null,.95),TotalTax:money(tax,null,.9),
+ ...(details?{TaxDetails:{valueArray:details}}:{}),
+ Items:{valueArray:items.map(([code,description,amount,quantity])=>({valueObject:{...(code?{ProductCode:{valueString:code}}:{}),...(description?{Description:{valueString:description}}:{}),
+  ...(quantity?{Quantity:{valueNumber:quantity}}:{}),...(amount!=null?{Amount:money(amount,String(amount).replace('.',','))}:{})}}))}}}]}});
+
+test('a product printed on two rows and read as two items: the row with no amount is text of its product',()=>{
+ // Code and figures on one row, the description below: 2,00 × 5,055 −45 % = 5,56 and so on;
+ // «B. Imponible 23,98 · IVA 21 % · 5,04 · Total 29,02», no VAT on the lines.
+ const items=[['AB-1','',5.56,2],[null,'DERIVACION PVC 45 d.125',null],['AB-2','',9.56,2],[null,'DERIVACION PVC DOBLE 110',null],['AB-3','CODO PVC 87,30 d.110',8.86,4]];
+ const lines=extractLines(raw({total:29.02,tax:5.04,items}));
+ assert.deepEqual(lines.map(l=>[l.line_number,l.product_code,l.description,l.quantity,l.net_amount,l.vat_amount,l.gross_amount]),[
+  [1,'AB-1','DERIVACION PVC 45 d.125',2,'5.56','1.17','6.73'],[2,'AB-2','DERIVACION PVC DOBLE 110',2,'9.56','2.01','11.57'],[3,'AB-3','CODO PVC 87,30 d.110',4,'8.86','1.86','10.72']]);
+ assert.deepEqual(lines.map(l=>l.evidence.joined_text_rows),[1,1,undefined]);
+ assert.ok(lines.every(l=>l.evidence.amount_basis==='document_tax_single_rate_shared'));
+ // The description read before its figures goes to the product after it.
+ assert.deepEqual(extractLines(raw({total:29.02,tax:5.04,items:[[null,'DERIVACION PVC 45 d.125',null,2],['AB-1','',5.56],['AB-2','DOBLE',9.56,2],['AB-3','CODO',8.86,4]]})).map(l=>[l.description,l.quantity,l.gross_amount]),
+  [['DERIVACION PVC 45 d.125',2,'6.73'],['DOBLE',2,'11.57'],['CODO',4,'10.72']]);
+ // A product whose amount was not read leaves the rest short: nothing is reconciled.
+ assert.ok(extractLines(raw({total:29.02,tax:5.04,items:[['AB-1','',5.56,2],['AB-2','',null,2],['AB-3','CODO',8.86,4]]})).every(l=>l.gross_amount===null));
+});
+
+test('several net lines take the document\'s VAT when it is exactly one Spanish rate on the whole net',()=>{
+ // 5,56 + 9,56 + 8,86 = 23,98 at 21 % = 5,04 (5,0358), with no rate on any line.
+ assert.deepEqual(extractLines(raw({total:29.02,tax:5.04,items:[['A','',5.56],['B','',9.56],['C','',8.86]]})).map(l=>l.gross_amount),['6.73','11.57','10.72']);
+ // A tax that is not one rate on the whole net (21 % on 10 and 10 % on 20: 4,10) is not shared out.
+ assert.ok(extractLines(raw({total:34.10,tax:4.10,items:[['A','',10],['B','',20]]})).every(l=>l.gross_amount===null));
 });

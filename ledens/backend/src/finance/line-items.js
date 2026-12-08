@@ -43,8 +43,32 @@ export function extractedLineItems(result){
  const rows=items.map((item,index)=>{const f=item.valueObject||{};return {line_number:index+1,description:(f.Description?.valueString||f.Description?.content||'').slice(0,1000),quantity:f.Quantity?.valueNumber??null,
   product_code:(f.ProductCode?.valueString||'').slice(0,100),unit_price:money(f.UnitPrice),net_amount:money(f.Amount),vat_amount:money(f.Tax),gross_amount:null,currency:f.Amount?.valueCurrency?.currencyCode||null,confidence:f.Amount?.confidence||0,
   evidence:{origin:'azure-di',product_code:f.ProductCode?.valueString||null,unit_price:money(f.UnitPrice),raw_amount:money(f.Amount),raw_tax:money(f.Tax),tax_rate:f.TaxRate?.valueString??f.TaxRate?.valueNumber??null,amount_basis:'unverified'},fields:f};});
+ // A product printed on two rows (its code with the figures, its description below) may be read
+ // as two items, one of them with no amount at all. When the rows as read do not add up, those
+ // items are taken as text of the product before them (of the next one when none comes before)
+ // and tried again: they carry no money, so only an exact reconciliation can accept them.
+ const bare=rows.map(r=>money(r.fields.Amount)===null);
+ const joined=bare.some(Boolean)&&!bare.every(Boolean)?joinTextRows(rows,bare):null;
+ return reconcile(rows,fields)??(joined&&reconcile(joined,fields))??rows.map(({fields,...r})=>r);
+}
+function joinTextRows(rows,bare){
+ const text=r=>[r.product_code,r.description].filter(Boolean).join(' ');
+ const out=[];let lead=[];
+ rows.forEach((r,i)=>{
+  if(!bare[i]){out.push({...r,before:lead,after:[]});lead=[];}
+  else if(out.length)out.at(-1).after.push(r);else lead.push(r);
+ });
+ return out.map(({before,after,...r},i)=>{
+  const extra=[...before,...after];
+  return {...r,line_number:i+1,description:[...before.map(text),r.description,...after.map(text)].filter(Boolean).join(' ').slice(0,1000),
+   product_code:r.product_code||extra.find(x=>x.product_code)?.product_code||'',quantity:r.quantity??extra.find(x=>x.quantity!=null)?.quantity??null,
+   evidence:extra.length?{...r.evidence,joined_text_rows:extra.length}:r.evidence};
+ });
+}
+// The lines reconciled with the document's totals, or null.
+function reconcile(rows,fields){
  const total=amount(fields.InvoiceTotal),tax=amount(fields.TotalTax);
- if(total===null||!trusted(fields.InvoiceTotal))return rows.map(({fields,...r})=>r);
+ if(total===null||!trusted(fields.InvoiceTotal))return null;
  // The document's net: its total less its tax or, without a tax read, its subtotal, only when
  // what lies between it and the total is exactly the VAT of a Spanish rate on it: a withholding
  // (IRPF: 100 + 21 % − 15 % = 106), a surcharge or a discount leaves something else.
@@ -86,12 +110,16 @@ export function extractedLineItems(result){
  // Lines without a tax that adds up (a fuel ticket: «Importe 57,413», then «IVA 21 % de
  // 57,41 €» only in its totals) whose amounts add up exactly to the document's net: they are
  // net and the document's tax is theirs. All of it for a single line; shared in proportion
- // to their amounts, to the cent, when the document has one tax rate (every line states the
- // same one, or the document's tax breakdown has one). Several rates: the tax of each line
- // is unknown, so nothing is inferred.
+ // to their amounts, to the cent, when the document has one tax rate: every line states the
+ // same one, the document's tax breakdown has one, or its tax is exactly that of one Spanish
+ // rate on its whole net («B. Imponible 29,14 · IVA 21 % · 6,12»; with two rates it would be
+ // off by the difference). Several rates: the tax of each line is unknown, nothing is inferred.
  const lineRates=rows.map(r=>trusted(r.fields.TaxRate)?rate(r.fields.TaxRate):null),stated=new Set(lineRates.filter(x=>x!==null).map(String));
  const details=fields.TaxDetails?.valueArray;
- const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))||(stated.size<=1&&Array.isArray(details)&&details.length===1);
+ const docRate=net===null?undefined:VAT_RATES.find(r=>round(net*r,10000n)===total-net);
+ const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))
+  ||(stated.size<=1&&Array.isArray(details)&&details.length===1)
+  ||(docRate!==undefined&&(stated.size===0||(stated.size===1&&stated.has(String(docRate)))));
  const nets=net!==null&&net!==0n&&total!==net&&oneRate?uniqueSum(amounts,net):null;
  if(nets){
   const docTax=total-net,sign=net<0n?-1n:1n;let cum=0n,given=0n;
@@ -99,5 +127,5 @@ export function extractedLineItems(result){
   const basis=rows.length===1?'document_tax_single_line':'document_tax_single_rate_shared';
   return rows.map(({fields,...r},i)=>({...r,net_amount:decimal(nets[i]),vat_amount:decimal(vats[i]),gross_amount:decimal(nets[i]+vats[i]),evidence:{...r.evidence,amount_basis:basis,document_totals_reconciled:true}}));
  }
- return rows.map(({fields,...r})=>r);
+ return null;
 }
