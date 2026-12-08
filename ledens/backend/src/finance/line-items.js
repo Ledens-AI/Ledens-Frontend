@@ -22,22 +22,6 @@ const printed=f=>{
 // Its printed text read as Spanish is offered too, in case the service took «57,413» for 57 413.
 // Only an exact reconciliation with the document's totals chooses among them.
 const readings=f=>[...new Set([toCents(money(f)),printed(f)].filter(n=>n!==null).map(String))].map(BigInt);
-// A total cut off at the edge of a photo («TOTAL FACTURA EUROS …… 64,3», its 8 outside the
-// picture): its printed text ends at the decimal comma or after one decimal, which no invoice
-// prints. It is completed by the document's base and VAT when both are read, the VAT is that of
-// a Spanish rate on the base (no withholding or surcharge in between) and their sum is the cut
-// text plus the digits it lost: 53,21 + 11,17 = 64,38 for «64,3». null: the total is not cut;
-// {total:null}: it is cut and nothing completes it, so it is not a total.
-export function cutTotal(fields){
- const m=/^(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d?)$/.exec(String(fields?.InvoiceTotal?.content||'').replace(/€|EUR|\s/gi,''));
- if(!m)return null;
- const printed=`${m[1]}${m[2]},${m[3]}`,shown=BigInt(m[2].replace(/\./g,''))*100n+(m[3]?BigInt(m[3])*10n:0n),unit=m[3]?10n:100n;
- const sub=amount(fields.SubTotal),tax=amount(fields.TotalTax);
- if(sub===null||tax===null||!sub||!trusted(fields.SubTotal)||!trusted(fields.TotalTax)||(sub<0n)!==(tax<0n)||!VAT_RATES.some(r=>round(sub*r,10000n)===tax))return {printed,total:null};
- const sum=sub+tax,abs=sum<0n?-sum:sum;
- if((sum<0n)!==Boolean(m[1])||abs-abs%unit!==shown)return {printed,total:null};
- return {printed,total:sum,confidence:Math.min(fields.SubTotal.confidence,fields.TotalTax.confidence)};
-}
 // The one way of taking one value per line that adds up to target; null when there is none or several.
 function uniqueSum(lists,target){
  let states=new Map([['0',{sum:0n,count:1,previous:null,value:null}]]);
@@ -59,10 +43,8 @@ export function extractedLineItems(result){
  const rows=items.map((item,index)=>{const f=item.valueObject||{};return {line_number:index+1,description:(f.Description?.valueString||f.Description?.content||'').slice(0,1000),quantity:f.Quantity?.valueNumber??null,
   product_code:(f.ProductCode?.valueString||'').slice(0,100),unit_price:money(f.UnitPrice),net_amount:money(f.Amount),vat_amount:money(f.Tax),gross_amount:null,currency:f.Amount?.valueCurrency?.currencyCode||null,confidence:f.Amount?.confidence||0,
   evidence:{origin:'azure-di',product_code:f.ProductCode?.valueString||null,unit_price:money(f.UnitPrice),raw_amount:money(f.Amount),raw_tax:money(f.Tax),tax_rate:f.TaxRate?.valueString??f.TaxRate?.valueNumber??null,amount_basis:'unverified'},fields:f};});
- // A total cut off in the photo counts as completed by its base and VAT, or not at all.
- const cut=cutTotal(fields),total=cut?cut.total:amount(fields.InvoiceTotal),tax=amount(fields.TotalTax);
- if(total===null||(!cut&&!trusted(fields.InvoiceTotal)))return rows.map(({fields,...r})=>r);
- if(cut)rows.forEach(r=>{r.evidence.document_total_cut=cut.printed;});
+ const total=amount(fields.InvoiceTotal),tax=amount(fields.TotalTax);
+ if(total===null||!trusted(fields.InvoiceTotal))return rows.map(({fields,...r})=>r);
  // The document's net: its total less its tax or, without a tax read, its subtotal, only when
  // what lies between it and the total is exactly the VAT of a Spanish rate on it: a withholding
  // (IRPF: 100 + 21 % − 15 % = 106), a surcharge or a discount leaves something else.
