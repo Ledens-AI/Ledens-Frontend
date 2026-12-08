@@ -21,6 +21,7 @@ const EFECTO = {
   clientes: 'Se registrará como cobro de cliente en «Pagos de clientes».',
   reembolso_proveedor: 'Se registrará en «Materiales pendiente de asignación» como material en negativo: al asignarlo a una obra, descuenta su coste de materiales.',
   transferencia: 'Movimiento entre cuentas de Sociedad Inversora Navarro Robinson: no es coste ni ingreso, no se registra nada y sale de «Pendiente de conciliación».',
+  pendiente: 'Vuelve a «Pendiente de clasificación» para clasificarlo de nuevo: se deshace su pago de materiales provisional o su reembolso (queda en su historial y se recupera si vuelves a clasificarlo así), o sus registros vuelven a «sin clasificar» y salen de Materiales, conservando la obra que tengan. Si su factura está conciliada con otros movimientos, también quedan pendientes.',
 };
 // A payment is Materiales or Trabajadores; a receipt Clientes or, when it is a bank
 // receipt, Reembolso de proveedor. Obramat's movements are always materials
@@ -31,10 +32,17 @@ const choices = (r) => [...baseChoices(r), ...(r.propia && r.tipo === 'banco' &&
 const baseChoices = (r) => (r.obramat
   ? (r.sentido === 'cobro' ? (refundable(r) ? ['reembolso_proveedor'] : []) : ['materiales'])
   : r.sentido === 'cobro' ? ['clientes', ...(refundable(r) ? ['reembolso_proveedor'] : [])] : ['materiales', 'trabajadores']);
+// A Pago de materiales (or Reembolso de proveedor) can go back to «Pendiente de
+// clasificación», except Obramat's (always materials) — backend returnToPending.
+export const canReturnToPending = (r) => ['materiales', 'reembolso_proveedor'].includes(r.clase) && !r.obramat && !['compra_obramat', 'devolucion_anticipo'].includes(r.origen);
 // Every movement can change class; only an Obramat advance is materials as is (its
 // cost enters with the delivery invoice). Changing it undoes what the old class
 // registered from the movement (backend undoMovementFlow).
-export const canClassify = (r) => !['compra_obramat', 'devolucion_anticipo'].includes(r.origen) && choices(r).some((c) => c !== r.clase);
+export const canClassify = (r) => !['compra_obramat', 'devolucion_anticipo'].includes(r.origen) && (choices(r).some((c) => c !== r.clase) || canReturnToPending(r));
+// The toast after a classification.
+export const classifiedText = (res) => (res.clase === 'pendiente'
+  ? `Movimiento devuelto a pendiente de clasificación${res.otros ? ` (y ${res.otros === 1 ? 'otro movimiento de la misma factura' : `${res.otros} movimientos más de la misma factura`})` : ''}.`
+  : `Movimiento clasificado como ${CLASE_MOV[res.clase].label.toLowerCase()}.`);
 // The new class replaces a flow of the old one: the movement then enters as if nothing were registered.
 const undoes = (r, c) => r.lote || r.clase === 'reembolso_proveedor' || (r.origen === 'provisional' && c === 'trabajadores')
   || (r.clase === 'clientes' && r.origen === 'registro' && c === 'reembolso_proveedor');
@@ -50,11 +58,11 @@ const CON_REGISTROS = (row, c) => (c === 'reembolso_proveedor'
   : `Se clasificará entero${row.documentos ? ` su documento (${row.documentos})` : ''} de una vez.`);
 
 export function Classify({ row, onClose, onDone }) {
-  const options = choices(row).filter((c) => c !== row.clase);
+  const options = [...choices(row).filter((c) => c !== row.clase), ...(canReturnToPending(row) ? ['pendiente'] : [])];
   const [clase, setClase] = useState(options[0] || ''), [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false), [error, setError] = useState('');
   // Changing what is already classified needs a reason; a first classification does not.
-  const needsReason = row.conocidas.length > 0 || row.clase === 'transferencia';
+  const needsReason = clase === 'pendiente' || row.conocidas.length > 0 || row.clase === 'transferencia';
   const withRecords = row.registros > 0;
   const undoing = (c) => undoes(row, c) && DESHACER[row.clase];
   const save = async () => {
@@ -82,7 +90,7 @@ export function Classify({ row, onClose, onDone }) {
             <label key={c} className="fin-choice">
               <input type="radio" name="clase-movimiento" checked={clase === c} onChange={() => setClase(c)} />
               <span><strong>{CLASE_MOV[c].label}</strong><br />
-                <span className="fin-muted fin-small">{undoing(c) ? `${DESHACER[row.clase]} ${EFECTO[c]}` : withRecords ? CON_REGISTROS(row, c) : EFECTO[c]}</span></span>
+                <span className="fin-muted fin-small">{c === 'pendiente' ? EFECTO.pendiente : undoing(c) ? `${DESHACER[row.clase]} ${EFECTO[c]}` : withRecords ? CON_REGISTROS(row, c) : EFECTO[c]}</span></span>
             </label>
           ))}
         </fieldset>
@@ -123,7 +131,7 @@ export default function ConceptoMovimientos({ toast, onChanged }) {
   const pick = (k) => { setClase((c) => (c === k ? '' : k)); setPage(1); };
   const done = (res) => {
     setEditing(null); setReload((n) => n + 1); onChanged?.();
-    toast?.(`Movimiento clasificado como ${CLASE_MOV[res.clase].label.toLowerCase()}.`);
+    toast?.(classifiedText(res));
   };
   const r = data?.resumen;
   return (
