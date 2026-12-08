@@ -19,6 +19,10 @@ export function textTotals(text) {
     const amounts = [...tail.matchAll(AMOUNT)].slice(0, 6).map((a) => toCents(a[1]));
     const distinct = [...new Set(amounts)];
     if (distinct.length === 1) out.add(distinct[0]);
+    // VAT at 0 % (international transport, intra-EU): the base, then 0,00 as its VAT,
+    // and no other amount but the total, equal to the base. Behind a column header
+    // («TOTAL (EUR)») the description comes first, so the total may fall past the window.
+    else if (distinct.length === 2 && amounts[0] !== 0 && amounts[1] === 0) out.add(amounts[0]);
     else {
       const sums = distinct.filter((t) => amounts.some((a, i) => amounts.some((b, j) => i !== j && a + b === t && a !== t && b !== t)));
       if (sums.length === 1) out.add(sums[0]);
@@ -27,20 +31,26 @@ export function textTotals(text) {
   return [...out];
 }
 // Spanish tax ids printed in normalized text (one optional space between parts:
-// «B 19753805», «12345678 Z», «X 1234567 L»).
-const SPANISH_TAX_ID = /\b(?:([A-HJNPQRSUVW]) ?(\d{7}) ?([0-9A-J])|(\d{8}) ?([A-Z])|([XYZ]) ?(\d{7}) ?([A-Z]))\b/g;
+// «B 19753805», «12345678 Z», «X 1234567 L»), also as an EU VAT number, with the
+// country code before them («ESB19753805», «ES B19753805»).
+const SPANISH_TAX_ID = /\b(?:ES ?)?(?:([A-HJNPQRSUVW]) ?(\d{7}) ?([0-9A-J])|(\d{8}) ?([A-Z])|([XYZ]) ?(\d{7}) ?([A-Z]))\b/g;
+// A supplier's VAT number of another country, as printed: the country code glued to
+// the number («IE4749148U», «FR40303265045», «ATU12345678»), with six digits in a row.
+const FOREIGN_VAT = /\b(?:AT|BE|BG|CY|CZ|DE|DK|EE|EL|FI|FR|GB|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|PT|RO|SE|SI|SK|XI)(?=[0-9A-Z]*\d{6})[0-9A-Z]{8,12}\b/g;
 const BUYER_LABEL = /\b(?:CLIENTE|DATOS DEL CLIENTE|FACTURAR A|FACTURADO A|RECEPTOR|BILL TO|BILLED TO|CUSTOMER|DESTINATARIO)\b/g;
 // When the OCR placed no tax id on either side: our tax id printed shortly
 // (≤160 characters) after a buyer label («CLIENTE», «Facturar a», «Bill to»…)
 // means we are the buyer. One other Spanish tax id in the text is the
-// supplier's. Our own issued invoices print our id as issuer, before the label.
+// supplier's; with none, a foreign supplier's VAT number (FOREIGN_VAT). Our own
+// issued invoices print our id as issuer, before the label.
 export function buyerFromText(pdfText, own) {
   const text = normalize(pdfText);
   const ids = [...text.matchAll(SPANISH_TAX_ID)].map((m) => ({ at: m.index, id: m.slice(1).filter(Boolean).join('') }));
   const ours = ids.filter((x) => x.id === own);
   const labels = [...text.matchAll(BUYER_LABEL)].map((m) => m.index + m[0].length);
   if (!ours.some((o) => labels.some((l) => l <= o.at && o.at - l <= 160))) return null;
-  const others = [...new Set(ids.filter((x) => x.id !== own).map((x) => x.id))];
+  const spanish = [...new Set(ids.filter((x) => x.id !== own).map((x) => x.id))];
+  const others = spanish.length ? spanish : [...new Set([...text.matchAll(FOREIGN_VAT)].map((m) => m[0]))];
   return others.length ? { supplierTaxId: others.length === 1 ? others[0] : null } : null;
 }
 // Control character of a Spanish tax id (DNI «12345678Z», NIE «X1234567L», CIF
