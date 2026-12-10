@@ -96,6 +96,12 @@ export const api = {
   recetaAdd: (code, kind, body) => request('POST', `${base}/partidas/${encodeURIComponent(code)}/${kind}`, body),
   recetaUpdate: (code, kind, id, body) => request('PATCH', `${base}/partidas/${encodeURIComponent(code)}/${kind}/${id}`, body),
   recetaRemove: (code, kind, id) => request('DELETE', `${base}/partidas/${encodeURIComponent(code)}/${kind}/${id}`),
+  // Catálogo de materiales: what has been bought and segregated from invoices, by the supplier's own code (backend: presupuestos/materiales.js).
+  materiales: (params) => request('GET', `${base}/materiales?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== '' && v != null))}`),
+  materialesBuscar: (q) => request('GET', `${base}/materiales/buscar?${new URLSearchParams(q ? { q } : {})}`),
+  material: (id) => request('GET', `${base}/materiales/${id}`),
+  materialGuardar: (id, body) => request('PATCH', `${base}/materiales/${id}`, body),
+  materialesSincronizar: () => request('POST', `${base}/materiales/sincronizar`, {}),
   // What a presupuesto (version) or a whole obra (ambito 'obra') needs, from the recetas of its lines.
   necesidades: (id, params) => request('GET', `${base}/${id}/necesidades?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v))}`),
   assignJefe: (id, body) => request('PUT', `${base}/${id}/jefe`, body),

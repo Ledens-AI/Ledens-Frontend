@@ -1,6 +1,8 @@
 import { audit } from '../db/audit.js';
 import { PresupuestoError, PresupuestosService, isUuid } from './service.js';
 import { seedRecetas, toolType, unitFamily, TOOLS } from './recetasIniciales.js';
+import { materialOut, costeFila, resumenCoste } from './materiales.js';
+import { canonUnit } from './materialesParse.js';
 
 // Recetas de las partidas (migration 046): the tools each partida of the base
 // requires and the materials one unit of it consumes. Admins edit them from
@@ -31,7 +33,16 @@ const decimal = (v, field, { min = 0, max = 1e9, required = false, positive = fa
 };
 
 const toolOut = (r) => ({ id: r.id, toolTypeId: r.tool_type_id, name: r.type_name, category: r.category, tracking: r.tracking, quantity: r.quantity, notes: r.notes, origin: r.origin });
-const matOut = (r) => ({ id: r.id, name: r.name, unit: r.unit, quantity: String(Number(r.quantity)), wastePct: String(Number(r.waste_pct)), notes: r.notes, origin: r.origin });
+// A material row of a receta. Linked to the catálogo (migration 054) it carries the
+// material (`material`, row `cat`) and, for admins only, its cost per unit of the
+// partida: quantity × (1 + merma) × the price of the material's last purchase.
+const matOut = (r, prices) => {
+  const cat = r.cat || null;
+  const o = { id: r.id, name: r.name, unit: r.unit, quantity: String(Number(r.quantity)), wastePct: String(Number(r.waste_pct)), notes: r.notes, origin: r.origin,
+    materialId: r.material_id || null, material: cat ? materialOut(cat, { prices }) : null };
+  if (prices) o.coste = cat ? costeFila(cat, r.quantity, r.waste_pct, r.unit) : { falta: 'sin_enlace' };
+  return o;
+};
 
 
 export class RecetasService {
@@ -58,9 +69,12 @@ export class RecetasService {
     if (!list.length) return out;
     const tools = (await db.query(`SELECT h.*, t.name type_name, t.category, t.tracking FROM partida_herramientas h JOIN inventory.tool_types t ON t.id=h.tool_type_id
                                    WHERE h.base_code=ANY($1::text[]) ORDER BY h.base_code, h.position, t.name`, [list])).rows;
-    const mats = (await db.query('SELECT * FROM partida_materiales WHERE base_code=ANY($1::text[]) ORDER BY base_code, position, name', [list])).rows;
+    const mats = (await db.query(`SELECT pm.*, to_jsonb(m) cat FROM partida_materiales pm LEFT JOIN materiales m ON m.id=pm.material_id
+                                  WHERE pm.base_code=ANY($1::text[]) ORDER BY pm.base_code, pm.position, pm.name`, [list])).rows;
+    const prices = this.user?.role === 'admin';
     for (const t of tools) out.get(t.base_code).herramientas.push(toolOut(t));
-    for (const m of mats) out.get(m.base_code).materiales.push(matOut(m));
+    for (const m of mats) out.get(m.base_code).materiales.push(matOut(m, prices));
+    if (prices) for (const r of out.values()) r.coste = resumenCoste(r.materiales);
     return out;
   }
 
@@ -150,19 +164,36 @@ export class RecetasService {
     };
   }
 
+  // A material of the catálogo (migration 054) a receta row is linked to.
+  async catalogo(db, id) {
+    if (!isUuid(id)) fail(400, 'Material del catálogo no válido');
+    const r = (await db.query('SELECT * FROM materiales WHERE id=$1', [id])).rows[0];
+    if (!r || !r.active) fail(400, 'Material no encontrado en el catálogo');
+    return r;
+  }
+
+  // A linked row is measured in what the material is bought in or in what one unit
+  // of it holds (m² of a caja of 1,44 m²), so its price can be turned into a cost.
+  unitOfCatalog(cat, unit) {
+    const ok = [cat.purchase_unit, cat.content_qty != null ? cat.content_unit : null].filter(Boolean);
+    if (!ok.some((u) => canonUnit(u) === canonUnit(unit))) fail(400, `La unidad de «${(cat.display_name || cat.name).slice(0, 60)}» tiene que ser ${ok.join(' o ')}, para poder calcular su coste`);
+  }
+
   async addMaterial(code, body = {}) {
     this.admin();
-    const m = this.material(body);
-    if (!m.name) fail(400, 'Falta Material');
-    if (!m.unit) fail(400, 'Falta Unidad del material');
-    if (!(m.quantity > 0)) fail(400, 'Falta Cantidad por unidad');
     return this.tx(async (db) => {
+      const cat = body.materialId ? await this.catalogo(db, body.materialId) : null;
+      const m = this.material(cat ? { ...body, name: body.name || (cat.display_name || cat.name).slice(0, 160), unit: body.unit || (cat.content_qty != null ? cat.content_unit : cat.purchase_unit) } : body);
+      if (!m.name) fail(400, 'Falta Material');
+      if (!m.unit) fail(400, 'Falta Unidad del material');
+      if (!(m.quantity > 0)) fail(400, 'Falta Cantidad por unidad');
+      if (cat) this.unitOfCatalog(cat, m.unit);
       const p = await this.partida(db, code);
       const pos = (await db.query('SELECT coalesce(max(position),0)+1 n FROM partida_materiales WHERE base_code=$1', [code])).rows[0].n;
-      const r = (await db.query(`INSERT INTO partida_materiales (base_code, name, unit, quantity, waste_pct, notes, position, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-                                 ON CONFLICT DO NOTHING RETURNING id`, [code, m.name, m.unit, m.quantity, m.wastePct, m.notes, pos, this.user.id])).rows[0];
+      const r = (await db.query(`INSERT INTO partida_materiales (base_code, name, unit, quantity, waste_pct, notes, position, created_by, material_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                                 ON CONFLICT DO NOTHING RETURNING id`, [code, m.name, m.unit, m.quantity, m.wastePct, m.notes, pos, this.user.id, cat?.id || null])).rows[0];
       if (!r) fail(409, `${m.name} ya está en los materiales de esta partida`);
-      await this.log(db, code, `material añadido: ${m.name} ${m.quantity} ${m.unit} por ${p.unit || 'unidad'}${m.wastePct ? ` + ${m.wastePct} % de merma` : ''}`);
+      await this.log(db, code, `material añadido: ${m.name}${cat ? ` [${cat.supplier_name} ${cat.supplier_code || 'sin código'}]` : ''} ${m.quantity} ${m.unit} por ${p.unit || 'unidad'}${m.wastePct ? ` + ${m.wastePct} % de merma` : ''}`);
       return { ...(await this.forCodes([code], db)).get(code) };
     });
   }
@@ -174,10 +205,16 @@ export class RecetasService {
       const cur = (await db.query('SELECT * FROM partida_materiales WHERE id=$1 AND base_code=$2 FOR UPDATE', [id, code])).rows[0];
       if (!cur) fail(404, 'Material no encontrado');
       const m = this.material(body, cur);
+      const relink = body.materialId !== undefined;
+      const materialId = relink ? body.materialId || null : cur.material_id;
+      const cat = materialId ? await this.catalogo(db, materialId) : null;
+      if (cat && (relink || m.unit !== cur.unit)) this.unitOfCatalog(cat, m.unit);
       if (m.name.toLowerCase() !== cur.name.toLowerCase()
         && (await db.query('SELECT 1 FROM partida_materiales WHERE base_code=$1 AND lower(btrim(name))=lower(btrim($2)) AND id<>$3', [code, m.name, id])).rows.length) fail(409, `${m.name} ya está en los materiales de esta partida`);
-      await db.query('UPDATE partida_materiales SET name=$2, unit=$3, quantity=$4, waste_pct=$5, notes=$6 WHERE id=$1', [id, m.name, m.unit, m.quantity, m.wastePct, m.notes]);
-      await this.log(db, code, `material ${cur.name}: ${Number(cur.quantity)} ${cur.unit} (+${Number(cur.waste_pct)} %) → ${m.name} ${m.quantity} ${m.unit} (+${m.wastePct} %)`);
+      try {
+        await db.query('UPDATE partida_materiales SET name=$2, unit=$3, quantity=$4, waste_pct=$5, notes=$6, material_id=$7 WHERE id=$1', [id, m.name, m.unit, m.quantity, m.wastePct, m.notes, materialId]);
+      } catch (e) { if (e.code === '23505') fail(409, 'Ese material del catálogo ya está en esta partida'); throw e; }
+      await this.log(db, code, `material ${cur.name}: ${Number(cur.quantity)} ${cur.unit} (+${Number(cur.waste_pct)} %) → ${m.name}${cat ? ` [${cat.supplier_name} ${cat.supplier_code || 'sin código'}]` : relink ? ' [sin enlace al catálogo]' : ''} ${m.quantity} ${m.unit} (+${m.wastePct} %)`);
       return { ...(await this.forCodes([code], db)).get(code) };
     });
   }
@@ -239,9 +276,14 @@ export class RecetasService {
       const qty = Number(l.quantity);
       for (const m of r.materiales) {
         const need = qty * Number(m.quantity) * (1 + Number(m.wastePct) / 100);
-        const key = `${m.name.toLowerCase()}|${m.unit.toLowerCase()}`;
-        const t = materiales.get(key) || { name: m.name, unit: m.unit, quantity: 0, partidas: [] };
+        const key = `${m.materialId || m.name.toLowerCase()}|${m.unit.toLowerCase()}`;
+        const t = materiales.get(key) || { name: m.name, unit: m.unit, quantity: 0, partidas: [], materialId: m.materialId };
         t.quantity += need;
+        // Cost (admins): the receta's cost per unit of the partida × the line's quantity.
+        if (m.coste) {
+          if (m.coste.falta) t.sinPrecio = true;
+          else { t.coste = (t.coste || 0) + qty * m.coste.net; t.min = (t.min || 0) + qty * m.coste.min; t.max = (t.max || 0) + qty * m.coste.max; }
+        }
         t.partidas.push({ code, name: l.name, quantity: String(round(need)) });
         materiales.set(key, t);
       }
@@ -249,7 +291,13 @@ export class RecetasService {
     return {
       ambito: ambito === 'obra' ? 'obra' : 'version', version, obra: { id: p.parent_id || p.id, projectId: p.parent_id ? null : p.project_id },
       lineas: lines.length, opcionalesExcluidas: optional,
-      materiales: [...materiales.values()].map((m) => ({ ...m, quantity: String(round(m.quantity)) })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      materiales: [...materiales.values()].map(({ coste, min, max, sinPrecio, ...m }) => ({ ...m, quantity: String(round(m.quantity)),
+        ...(this.user.role === 'admin' ? { coste: coste == null ? null : { net: round(coste, 2), min: round(min, 2), max: round(max, 2) }, sinPrecio: !!sinPrecio } : {}) })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      ...(this.user.role === 'admin' ? { costeMateriales: (() => {
+        const t = { net: 0, min: 0, max: 0, sinPrecio: 0 };
+        for (const m of materiales.values()) { if (m.coste != null) { t.net += m.coste; t.min += m.min; t.max += m.max; } if (m.sinPrecio) t.sinPrecio += 1; }
+        return { net: round(t.net, 2), min: round(t.min, 2), max: round(t.max, 2), sinPrecio: t.sinPrecio };
+      })() } : {}),
       herramientas: [...herramientas.values()].sort((a, b) => a.category.localeCompare(b.category, 'es') || a.name.localeCompare(b.name, 'es')),
       sinReceta,
     };

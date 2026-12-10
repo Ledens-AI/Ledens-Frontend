@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Dialog } from '../finanzas/ui.jsx';
+import { contentText, dimsText, eur4 } from './Materiales.jsx';
 
 /* Recetas de las partidas (backend: presupuestos/recetas.js, migration 046):
  * the tools a partida requires (types of Ledens Tools) and the materials one
@@ -23,10 +24,44 @@ export function RecetaResumen({ receta, kind, unit }) {
     return <span className="obr-chips">{rows.map((h) => <span key={h.id} className="obr-chip" title={h.category}>{h.quantity > 1 ? `${h.name} ×${h.quantity}` : h.name}</span>)}</span>;
   }
   return (
-    <ul className="obr-receta">{rows.map((m) => (
-      <li key={m.id}><strong>{m.name}</strong>{` · ${qty(m.quantity)} ${m.unit}${unit ? ` por ${unit}` : ''}${Number(m.wastePct) ? ` + ${qty(m.wastePct)} % merma` : ''}`}</li>
-    ))}</ul>
+    <>
+      <ul className="obr-receta">{rows.map((m) => (
+        <li key={m.id}><strong>{m.name}</strong>{` · ${qty(m.quantity)} ${m.unit}${unit ? ` por ${unit}` : ''}${Number(m.wastePct) ? ` + ${qty(m.wastePct)} % merma` : ''}`}
+          {m.coste?.net != null ? ` · ${eur4(m.coste.net)}` : ''}</li>
+      ))}</ul>
+      <CosteTotal coste={receta.coste} unit={unit} />
+    </>
   );
+}
+
+// «≈ 23,40 € por m² en materiales»: the cost of the receta's materials per unit of the
+// partida (admins only; net of VAT, from the last purchase of each linked material).
+export function CosteTotal({ coste, unit }) {
+  if (!coste) return null;
+  if (!coste.conPrecio) return <p className="fin-muted fin-small">Sin coste: ningún material está enlazado con el catálogo con compras.</p>;
+  const range = coste.min !== coste.max;
+  return (
+    <p className="obr-coste">
+      <strong>{`≈ ${eur4(coste.net)}`}</strong>{` por ${unit || 'unidad'} en materiales, sin IVA`}
+      {range ? <span className="fin-muted fin-small">{` (entre ${eur4(coste.min)} y ${eur4(coste.max)} según la compra más barata o más cara)`}</span> : null}
+      {coste.sinPrecio ? <span className="fin-warn-inline">{` · faltan ${coste.sinPrecio} ${coste.sinPrecio === 1 ? 'material' : 'materiales'} sin precio`}</span> : null}
+      {coste.ivaEstimado ? <span className="fin-muted fin-small"> · algún neto está calculado al 21 %</span> : null}
+    </p>
+  );
+}
+
+const FALTA = { sin_enlace: 'Sin enlace al catálogo', sin_compras: 'Sin compras', unidad: 'La unidad no coincide con la del material' };
+function CosteCell({ coste }) {
+  if (!coste) return null;
+  if (coste.falta) return <span className="fin-muted fin-small" title={FALTA[coste.falta]}>{coste.falta === 'sin_enlace' ? '—' : 'sin precio'}</span>;
+  return <span title={`${eur4(coste.unitNet)} por unidad · entre ${eur4(coste.min)} y ${eur4(coste.max)}`}>{eur4(coste.net)}{coste.ivaEstimado ? ' *' : ''}</span>;
+}
+
+// What the catalogue says of a linked material, under its name.
+function Vinculo({ m }) {
+  if (!m) return null;
+  const bits = [m.supplier.name, m.code, ...dimsText(m.dims), contentText(m)].filter(Boolean);
+  return <div className="fin-muted fin-small" title={m.originalName}>{`Catálogo · ${bits.join(' · ')}`}</div>;
 }
 
 export function RecetaDialog({ partida, kind, readOnly, onClose, onChange }) {
@@ -47,22 +82,23 @@ export function RecetaDialog({ partida, kind, readOnly, onClose, onChange }) {
       actions={<button type="button" className="fin-btn" onClick={onClose} disabled={busy}>Cerrar</button>}>
       <p className="fin-muted fin-small">{kind === 'herramientas'
         ? 'Herramientas obligatorias para ejecutar esta partida (cantidad por cuadrilla). Al comenzar la obra se comparan con las que hay en ella y se pueden solicitar las que faltan.'
-        : `Cantidad de cada material por 1 ${unit || 'unidad'} de la partida, más la merma. Al presupuestar se multiplica por la medición de cada línea.`}</p>
+        : `Cantidad de cada material por 1 ${unit || 'unidad'} de la partida, más la merma. Al presupuestar se multiplica por la medición de cada línea. Un material enlazado con el catálogo (comprado en una factura) da el coste: precio de su última compra × cantidad × merma.`}</p>
       {error ? <span className="fin-error-inline">{error}</span> : null}
       {rows.length ? (
         <div className="fin-table-wrap"><table className="fin-table">
           <thead><tr>{kind === 'herramientas'
             ? <><th>Herramienta</th><th>Categoría</th><th className="fin-num">Cantidad</th><th>Observaciones</th></>
-            : <><th>Material</th><th>Unidad</th><th className="fin-num">{`Por ${unit || 'unidad'}`}</th><th className="fin-num">Merma %</th><th>Observaciones</th></>}
+            : <><th>Material</th><th>Unidad</th><th className="fin-num">{`Por ${unit || 'unidad'}`}</th><th className="fin-num">Merma %</th>{receta.coste ? <th className="fin-num">{`Coste por ${unit || 'unidad'}`}</th> : null}<th>Observaciones</th></>}
             {readOnly ? null : <th><span className="fin-sr">Acciones</span></th>}</tr></thead>
           <tbody>{rows.map((r) => kind === 'herramientas'
             ? <ToolRow key={r.id} row={r} readOnly={readOnly} busy={busy} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />
-            : <MatRow key={r.id} row={r} readOnly={readOnly} busy={busy} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />)}</tbody>
+            : <MatRow key={r.id} row={r} readOnly={readOnly} busy={busy} showCost={!!receta.coste} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />)}</tbody>
         </table></div>
       ) : <p className="fin-muted">{`${KINDS[kind].empty} todavía.`}</p>}
+      {kind === 'materiales' ? <CosteTotal coste={receta.coste} unit={unit} /> : null}
       {readOnly ? null : kind === 'herramientas'
         ? <AddTool types={types} busy={busy} taken={rows.map((r) => r.toolTypeId)} onAdd={(b) => run(() => api.recetaAdd(code, kind, b))} />
-        : <AddMat unit={unit} busy={busy} onAdd={(b) => run(() => api.recetaAdd(code, kind, b))} />}
+        : <AddMat unit={unit} busy={busy} taken={rows.map((r) => r.materialId).filter(Boolean)} onAdd={(b) => run(() => api.recetaAdd(code, kind, b))} />}
     </Dialog>
   );
 }
@@ -85,7 +121,7 @@ function ToolRow({ row, readOnly, busy, onSave, onRemove }) {
   );
 }
 
-function MatRow({ row, readOnly, busy, onSave, onRemove }) {
+function MatRow({ row, readOnly, busy, showCost, onSave, onRemove }) {
   const init = () => ({ name: row.name, unit: row.unit, quantity: toInput(row.quantity), wastePct: toInput(row.wastePct), notes: row.notes || '' });
   const [f, setF] = useState(init);
   useEffect(() => { setF(init()); }, [row.name, row.unit, row.quantity, row.wastePct, row.notes]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,17 +129,20 @@ function MatRow({ row, readOnly, busy, onSave, onRemove }) {
   const dirty = Object.keys(i).some((k) => f[k] !== i[k]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   if (readOnly) {
-    return <tr><td><strong>{row.name}</strong></td><td>{row.unit}</td><td className="fin-num">{qty(row.quantity)}</td><td className="fin-num">{qty(row.wastePct)}</td><td>{row.notes || '—'}</td></tr>;
+    return <tr><td><strong>{row.name}</strong><Vinculo m={row.material} /></td><td>{row.unit}</td><td className="fin-num">{qty(row.quantity)}</td><td className="fin-num">{qty(row.wastePct)}</td>{showCost ? <td className="fin-num fin-nowrap"><CosteCell coste={row.coste} /></td> : null}<td>{row.notes || '—'}</td></tr>;
   }
   return (
     <tr>
-      <td><input value={f.name} maxLength={160} onChange={set('name')} disabled={busy} aria-label="Material" />{row.origin === 'inicial' ? <span className="fin-muted fin-small"> inicial</span> : null}</td>
-      <td><input className="obr-unit-input" list="receta-unidades" value={f.unit} maxLength={20} onChange={set('unit')} disabled={busy} aria-label="Unidad" /></td>
+      <td><input value={f.name} maxLength={160} onChange={set('name')} disabled={busy} aria-label="Material" />{row.origin === 'inicial' ? <span className="fin-muted fin-small"> inicial</span> : null}<Vinculo m={row.material} /></td>
+      <td><input className="obr-unit-input" list={row.material ? `receta-unidades-${row.id}` : 'receta-unidades'} value={f.unit} maxLength={20} onChange={set('unit')} disabled={busy} aria-label="Unidad" />
+        {row.material ? <datalist id={`receta-unidades-${row.id}`}>{[row.material.content?.unit, row.material.purchaseUnit].filter(Boolean).map((u) => <option key={u} value={u} />)}</datalist> : null}</td>
       <td className="fin-num"><input className="obr-num-input" inputMode="decimal" value={f.quantity} onChange={set('quantity')} disabled={busy} aria-label="Cantidad por unidad" /></td>
       <td className="fin-num"><input className="obr-num-input" inputMode="decimal" value={f.wastePct} onChange={set('wastePct')} disabled={busy} aria-label="Merma %" /></td>
+      {showCost ? <td className="fin-num fin-nowrap"><CosteCell coste={row.coste} /></td> : null}
       <td><input value={f.notes} maxLength={500} onChange={set('notes')} disabled={busy} aria-label="Observaciones" /></td>
       <td className="fin-nowrap">
         {dirty ? <button type="button" className="fin-btn is-primary" disabled={busy || !f.name.trim() || !f.unit.trim() || !f.quantity} onClick={() => onSave(f)}>Guardar</button> : null}
+        {row.materialId ? <button type="button" className="fin-btn" disabled={busy} onClick={() => onSave({ materialId: null })} title="Deja el material como texto libre, sin precio"><i className="ri-link-unlink"></i>Desenlazar</button> : null}
         <button type="button" className="fin-btn" disabled={busy} onClick={onRemove} title="Quitar de la partida"><i className="ri-delete-bin-line"></i>Quitar</button>
       </td>
     </tr>
@@ -139,23 +178,63 @@ function AddTool({ types, busy, taken, onAdd }) {
   );
 }
 
-function AddMat({ unit, busy, onAdd }) {
+function AddMat({ unit, busy, taken, onAdd }) {
   const empty = { name: '', unit: '', quantity: '', wastePct: '0', notes: '' };
   const [f, setF] = useState(empty);
+  const [picked, setPicked] = useState(null); // material of the catálogo
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState(null);
+  const [searchError, setSearchError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const add = async () => { if (await onAdd(f)) setF(empty); };
+  // Search the catálogo as you type, without one request per key.
+  useEffect(() => {
+    if (picked || q.trim().length < 2) { setFound(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => api.materialesBuscar(q.trim()).then((r) => { if (live) { setFound(r.materiales); setSearchError(''); } }, (e) => live && setSearchError(e.message)), 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, picked]);
+  const pick = (m) => { setPicked(m); setF({ ...empty, unit: m.content?.unit || m.purchaseUnit }); setFound(null); setQ(''); };
+  const units = picked ? [picked.content?.unit, picked.purchaseUnit].filter(Boolean) : [];
+  const add = async () => {
+    const ok = await onAdd(picked ? { materialId: picked.id, unit: f.unit, quantity: f.quantity, wastePct: f.wastePct, notes: f.notes } : f);
+    if (ok) { setF(empty); setPicked(null); }
+  };
+  const precioUnidad = picked?.price?.lastNet != null && f.unit
+    ? (f.unit === picked.content?.unit ? Number(picked.price.lastNet) / Number(picked.content.qty) : f.unit === picked.purchaseUnit ? Number(picked.price.lastNet) : null) : null;
   return (
     <div className="fin-card obr-receta-add">
       <h3 className="obr-h3">Añadir material</h3>
+      {picked ? (
+        <div className="obr-picked">
+          <strong>{picked.name}</strong>
+          <div className="fin-muted fin-small">{[picked.supplier.name, picked.code, ...dimsText(picked.dims), contentText(picked)].filter(Boolean).join(' · ')}</div>
+          {picked.price?.lastNet != null ? <div className="fin-small">{`Última compra: ${eur4(picked.price.lastNet)} por ${picked.purchaseUnit}`}{precioUnidad != null && f.unit ? ` · ${eur4(precioUnidad)} por ${f.unit}` : ''}</div> : picked.price ? <div className="fin-small fin-muted">Sin compras con precio</div> : null}
+          <button type="button" className="fin-btn" disabled={busy} onClick={() => { setPicked(null); setF(empty); }}><i className="ri-close-line"></i>Elegir otro</button>
+        </div>
+      ) : (
+        <label className="fin-field"><span>Buscar en el catálogo (código del proveedor, nombre…)</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="p. ej. azulejo 31x60, cemento cola, 12345678" disabled={busy} /></label>
+      )}
+      {!picked && searchError ? <span className="fin-error-inline">{searchError}</span> : null}
+      {!picked && found ? (found.length ? (
+        <ul className="obr-catalogo">{found.map((m) => (
+          <li key={m.id}><button type="button" onClick={() => pick(m)} disabled={busy}>
+            <strong>{m.name}</strong>
+            <span className="fin-muted fin-small">{[m.supplier.name, m.code, ...dimsText(m.dims), contentText(m)].filter(Boolean).join(' · ')}{m.price?.lastNet != null ? ` · ${eur4(m.price.lastNet)} / ${m.purchaseUnit}` : ''}</span>
+            {taken?.includes(m.id) ? <span className="fin-muted fin-small"> · ya está en esta partida</span> : null}
+          </button></li>
+        ))}</ul>
+      ) : <p className="fin-muted fin-small">Ningún material del catálogo coincide. Puedes escribirlo abajo como texto libre (sin precio).</p>) : null}
       <div className="obr-grid">
-        <label className="fin-field obr-span2"><span>Material</span><input value={f.name} maxLength={160} onChange={set('name')} placeholder="p. ej. Pintura plástica" disabled={busy} /></label>
-        <label className="fin-field"><span>Unidad del material</span><input list="receta-unidades" value={f.unit} maxLength={20} onChange={set('unit')} placeholder="l, kg, ud…" disabled={busy} /></label>
+        {picked ? null : <label className="fin-field obr-span2"><span>O un material sin enlace (texto libre, sin precio)</span><input value={f.name} maxLength={160} onChange={set('name')} placeholder="p. ej. Pintura plástica" disabled={busy} /></label>}
+        <label className="fin-field"><span>{picked ? `Unidad (${units.join(' o ')})` : 'Unidad del material'}</span>
+          <input list="receta-unidades" value={f.unit} maxLength={20} onChange={set('unit')} placeholder="l, kg, ud…" disabled={busy} /></label>
         <label className="fin-field"><span>{`Cantidad por ${unit || 'unidad'} de partida`}</span><input inputMode="decimal" value={f.quantity} onChange={set('quantity')} placeholder="0,25" disabled={busy} /></label>
         <label className="fin-field"><span>Merma %</span><input inputMode="decimal" value={f.wastePct} onChange={set('wastePct')} disabled={busy} /></label>
         <label className="fin-field"><span>Observaciones</span><input value={f.notes} maxLength={500} onChange={set('notes')} disabled={busy} /></label>
       </div>
-      <datalist id="receta-unidades">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
-      <button type="button" className="fin-btn is-primary" disabled={busy || !f.name.trim() || !f.unit.trim() || !f.quantity.trim()} onClick={add}><i className="ri-add-line"></i>Añadir</button>
+      <datalist id="receta-unidades">{(picked ? units : UNITS).map((u) => <option key={u} value={u} />)}</datalist>
+      <button type="button" className="fin-btn is-primary" disabled={busy || (!picked && !f.name.trim()) || !f.unit.trim() || !f.quantity.trim() || (picked && taken?.includes(picked.id))} onClick={add}><i className="ri-add-line"></i>Añadir</button>
     </div>
   );
 }

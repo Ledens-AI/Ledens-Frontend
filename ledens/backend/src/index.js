@@ -4,6 +4,7 @@ import { runMigrations } from './db/migrate.js';
 import { startPayablesScheduler } from './finanzas/payables.js';
 import { runRepararNombresOnce } from './presupuestos/repararNombres.js';
 import { runRecetasInicialesOnce } from './presupuestos/recetas.js';
+import { syncMateriales } from './presupuestos/materiales.js';
 
 const PORT = Number(process.env.PORT || 4000);
 
@@ -17,6 +18,8 @@ async function start() {
       runRepararNombresOnce(getPool()).catch((e) => console.error('[reparar-nombres] failed; retried at next start', e));
       // One-off: first herramientas and materiales of every partida of the base (recetasIniciales.js).
       runRecetasInicialesOnce(getPool()).catch((e) => console.error('[recetas] failed; retried at next start', e));
+      // Catalogue of materials from the segregated invoice lines (also refreshed when the screen is read).
+      syncMateriales(getPool()).then((r) => console.log(`[materiales] ${r.omitido ? 'sin contabilidad todavía' : `${r.nuevas} líneas nuevas · ${r.materiales} materiales`}`)).catch((e) => console.error('[materiales] sync failed', e));
     } catch (err) {
       // Do not take the whole API down (and with it the lead form) because the
       // database is unreachable — log loudly and keep serving.
