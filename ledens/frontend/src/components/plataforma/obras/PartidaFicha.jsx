@@ -27,7 +27,7 @@ function Valor({ col, value, categoryName }) {
   return <>{value}</>;
 }
 
-export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit, onStep, position, onApplied, toast }) {
+export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit, onStep, position, onApplied, toast, onMaterial }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -113,7 +113,7 @@ export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit,
           <section className="fin-section">
             <h3 className="obr-ficha-h">Materiales{nMats ? <span className="obr-ficha-n">{nMats}</span> : null}</h3>
             {partida.receta
-              ? <RecetaResumen receta={partida.receta} kind="materiales" unit={unit} />
+              ? <RecetaResumen receta={partida.receta} kind="materiales" unit={unit} onMaterial={onMaterial} />
               : <span className="fin-muted fin-small">Sin código PA-###: no admite receta.</span>}
           </section>
 

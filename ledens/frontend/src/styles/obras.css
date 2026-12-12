@@ -431,3 +431,11 @@
 .obr-est-form { margin-top: 14px; display: grid; gap: 12px; }
 .obr-est-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .obr-est-inline input { width: 110px; text-align: right; }
+
+/* Materiales de una receta como enlaces: al catálogo (azul) o, si no están en él, en rojo para añadir sus detalles. */
+.obr-matlink { font: inherit; font-weight: 600; color: #3E4D85; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+.obr-matlink:hover, .obr-matlink:focus-visible { color: #27336B; }
+.obr-matlink.is-missing { color: #A42A1E; background: #FDECEA; border-radius: 6px; padding: 1px 7px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.obr-matlink.is-missing:hover, .obr-matlink.is-missing:focus-visible { background: #F9D6D2; color: #8A2118; }
+.obr-sinenlace { color: #A42A1E; font-size: 12px; }
+.obr-alert-red { background: #FDECEA; color: #A42A1E; border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; }
