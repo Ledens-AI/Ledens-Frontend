@@ -91,6 +91,10 @@ export const api = {
   partidas: (params) => request('GET', `${base}/partidas?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== '' && v != null))}`),
   guardarPartida: (id, body) => request('PATCH', `${base}/partidas/${id}`, body),
   // Recetas of a partida (by its PA-### code): tools it requires and materials per unit (backend: presupuestos/recetas.js).
+  // Agente que crea partidas (backend: presupuestos/partidaAgente.js): empezar, consultar el borrador, crear.
+  partidaAgente: (body) => request('POST', `${base}/partidas/agente`, body),
+  partidaAgenteGet: (id) => request('GET', `${base}/partidas/agente/${id}`),
+  partidaAgenteCrear: (id, body) => request('POST', `${base}/partidas/agente/${id}/crear`, body),
   herramientasTipos: () => request('GET', `${base}/partidas/herramientas-tipos`),
   receta: (code) => request('GET', `${base}/partidas/${encodeURIComponent(code)}/receta`),
   recetaAdd: (code, kind, body) => request('POST', `${base}/partidas/${encodeURIComponent(code)}/${kind}`, body),

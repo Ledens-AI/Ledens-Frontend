@@ -4,6 +4,7 @@ import { eur, num } from '../finanzas/format.js';
 import { Badge, Dialog, Empty, ErrorBox, Pager } from '../finanzas/ui.jsx';
 import { KINDS, RecetaDialog, RecetaResumen } from './PartidaReceta.jsx';
 import PartidaFicha from './PartidaFicha.jsx';
+import AgentePartida from './AgentePartida.jsx';
 
 /* Partidas (admins): the base de partidas (ledens.work_items, backend:
  * presupuestos/partidas.js). The table shows the important columns (name,
@@ -44,6 +45,7 @@ export default function Partidas({ toast, readOnly }) {
   const [apartado, setApartado] = useState('partidas');
   const [receta, setReceta] = useState(null); // partida whose herramientas/materiales are open
   const [reload, setReload] = useState(0);
+  const [agente, setAgente] = useState(false); // «Crear con el agente» dialog
   // Search as you type, without one request per key.
   useEffect(() => { const t = setTimeout(() => { setQuery(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const seq = useRef(0);
@@ -88,7 +90,10 @@ export default function Partidas({ toast, readOnly }) {
             <option value="">Todas</option><option value="si">Activas</option><option value="no">Inactivas</option>
           </select></label>
         <button className="fin-btn" type="button" onClick={() => setReload((n) => n + 1)}>Actualizar</button>
+        {readOnly || apartado !== 'partidas' ? null : <button className="fin-btn is-primary" type="button" onClick={() => setAgente(true)} title="Un agente prepara la partida completa: receta con materiales del catálogo, herramientas, precio de mercado en Málaga y rendimiento"><i className="ri-magic-line"></i>Crear con el agente</button>}
       </div>
+      {agente && data ? <AgentePartida categories={data.categories} units={data.units} onClose={() => setAgente(false)}
+        onCreated={(r) => { setAgente(false); toast?.(`Partida ${r.code} creada`); setReload((n) => n + 1); }} /> : null}
       {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => setReceta(null)}
         onChange={(r) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === receta.id ? { ...x, receta: r } : x)) }))} /> : null}
       {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => setFichaId(null)} onStep={stepFicha}

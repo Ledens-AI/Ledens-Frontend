@@ -26,8 +26,8 @@ export const asistenteModel = () => process.env.ASISTENTE_MODEL || 'claude-opus-
 // Models that take output_config.effort, and those with server-side refusal
 // fallbacks (beta: on a policy decline the API re-runs the request on a fallback
 // model chosen by the refusal's category). Anything else is called plainly.
-const EFFORT = /^claude-(opus|sonnet|haiku|fable|mythos)-5/;
-const FALLBACKS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-1|fable-5-2)$/;
+export const EFFORT = /^claude-(opus|sonnet|haiku|fable|mythos)-5/;
+export const FALLBACKS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-1|fable-5-2)$/;
 
 export const MAX_TEXT = 2000;
 const MAX_ROUNDS = 10;

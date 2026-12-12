@@ -124,18 +124,39 @@ export async function createInBase(c, p, body = {}, user, { auto = false } = {})
     }
   }
 
-  // Category: an existing one, or a new one with the next CAT-###.
+  const code = text(body.categoryCode ?? p.category_code, 'La categoría', 20, false);
+  const newName = text(body.newCategoryName, 'El nombre de la categoría', 200, false);
+  const observaciones = [p.origin, price == null ? 'PRECIO PENDIENTE DE VALORACIÓN.' : `Precio: ${p.price_source || 'indicado por el administrador al aprobarla'}.`,
+    'PENDIENTE DE VALIDACIÓN COMO PRECIO ESTÁNDAR. Rendimiento no validado.', p.reason].filter(Boolean).join(' ');
+  const { pa, cat } = await appendToBase(c, { name, definition, unit, price, incluyeMateriales, subcategoria, palabras, observaciones, categoryCode: code, newCategoryName: newName }, { auto });
+  await c.query("UPDATE partida_propuestas SET status='approved', decided_by=$2, decided_at=now(), decision_note=$3, created_code=$4, category_code=$5, name=$6, definition=$7, unit=$8, price_incl_vat=$9 WHERE id=$1",
+    [p.id, actor.id, note, pa, cat.id_categoria, name, definition, unit, price]);
+  await link(pa, `Partida nueva creada en la base como ${pa} · ${cat.id_categoria} ${cat.name} (${price == null ? 'inactiva, precio pendiente de valoración' : 'activa'}).`);
+  await audit({ actor, action: 'Partida creada en la base', target: { id: null, label: pa }, detail: `${pa} «${name}» (${unit}${price == null ? ', sin precio' : `, ${price} € IVA incl.`}) · ${cat.id_categoria}${p.ref ? ` · desde ${p.ref}` : ''}${auto ? ' · al guardar el presupuesto' : ''}` }, c);
+  // Its first herramientas and materiales, by rule (recetasIniciales.js); the team corrects them in «Partidas».
+  await seedRecetaNueva(c, pa);
+  return { code: pa, category: cat.id_categoria, active: price != null };
+}
+
+// Appends a partida at the end of ledens.work_items inside the caller's transaction
+// `c`: its category (an existing one by code, a new one with the next CAT-###, or —
+// with `auto` — «Sin clasificar»), the next free PA-### and the row itself. Never
+// changes, reorders or reuses anything that exists. `f`: { name, definition, unit,
+// price (incl. VAT or null), incluyeMateriales, subcategoria, palabras, observaciones,
+// categoryCode, newCategoryName, planificacion, extra }. `extra` ({ column: value }) fills columns of
+// the base the import defines (rendimiento, cuadrilla…) and only those that exist.
+// Shared by createInBase (proposals) and the agent that creates partidas (partidaAgente.js).
+export async function appendToBase(c, f, { auto = false } = {}) {
+  await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK]);
   const newCat = async (catName) => {
     const n = (await c.query("SELECT coalesce(max((regexp_match(id_categoria, '^CAT-(\\d+)$'))[1]::int), 0) + 1 n FROM ledens.work_categories")).rows[0].n;
     return (await c.query('INSERT INTO ledens.work_categories (id_categoria, name) VALUES ($1,$2) RETURNING id, id_categoria, name', [`CAT-${String(n).padStart(3, '0')}`, catName])).rows[0];
   };
   let cat = null;
-  const code = text(body.categoryCode ?? p.category_code, 'La categoría', 20, false);
-  const newName = text(body.newCategoryName, 'El nombre de la categoría', 200, false);
-  if (newName) cat = await newCat(newName);
-  else if (code) {
-    cat = (await c.query('SELECT id, id_categoria, name FROM ledens.work_categories WHERE id_categoria=$1', [code])).rows[0];
-    if (!cat && !auto) fail(400, `La categoría ${code} no existe`);
+  if (f.newCategoryName) cat = await newCat(f.newCategoryName);
+  else if (f.categoryCode) {
+    cat = (await c.query('SELECT id, id_categoria, name FROM ledens.work_categories WHERE id_categoria=$1', [f.categoryCode])).rows[0];
+    if (!cat && !auto) fail(400, `La categoría ${f.categoryCode} no existe`);
   } else if (!auto) fail(400, 'Elige una categoría existente o crea una nueva');
   if (!cat) {
     cat = (await c.query("SELECT id, id_categoria, name FROM ledens.work_categories WHERE lower(name)='sin clasificar' ORDER BY id_categoria LIMIT 1")).rows[0]
@@ -144,20 +165,20 @@ export async function createInBase(c, p, body = {}, user, { auto = false } = {})
 
   const n = (await c.query("SELECT coalesce(max((regexp_match(id_partida, '^PA-(\\d+)$'))[1]::int), 0) + 1 n FROM ledens.work_items")).rows[0].n;
   const pa = `PA-${String(n).padStart(3, '0')}`;
-  const unitId = (await c.query('SELECT unit_id FROM ledens.work_items WHERE unit_source=$1 AND unit_id IS NOT NULL LIMIT 1', [unit])).rows[0]?.unit_id || null;
-  const observaciones = [p.origin, price == null ? 'PRECIO PENDIENTE DE VALORACIÓN.' : `Precio: ${p.price_source || 'indicado por el administrador al aprobarla'}.`,
-    'PENDIENTE DE VALIDACIÓN COMO PRECIO ESTÁNDAR. Rendimiento no validado.', p.reason].filter(Boolean).join(' ');
-  await c.query(`INSERT INTO ledens.work_items (id_partida, category_id, categoria, name, definicion_partida, unit_source, unit_id,
-                   sale_price_including_vat, sale_price_excluding_vat, incluye_materiales, activa, subcategoria, palabrasclave, observacionesagente,
-                   rendimientovalidado, observacionesplanificacion)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'NO','Pendiente de definir con datos reales de Ledens')`,
-  [pa, cat.id, cat.name, name, definition, unit, unitId, price, price == null ? null : Math.round(price / (1 + VAT) * 1e6) / 1e6,
-    incluyeMateriales, price == null ? 'NO' : 'SI', subcategoria, palabras, observaciones.slice(0, 4000)]);
-  await c.query("UPDATE partida_propuestas SET status='approved', decided_by=$2, decided_at=now(), decision_note=$3, created_code=$4, category_code=$5, name=$6, definition=$7, unit=$8, price_incl_vat=$9 WHERE id=$1",
-    [p.id, actor.id, note, pa, cat.id_categoria, name, definition, unit, price]);
-  await link(pa, `Partida nueva creada en la base como ${pa} · ${cat.id_categoria} ${cat.name} (${price == null ? 'inactiva, precio pendiente de valoración' : 'activa'}).`);
-  await audit({ actor, action: 'Partida creada en la base', target: { id: null, label: pa }, detail: `${pa} «${name}» (${unit}${price == null ? ', sin precio' : `, ${price} € IVA incl.`}) · ${cat.id_categoria}${p.ref ? ` · desde ${p.ref}` : ''}${auto ? ' · al guardar el presupuesto' : ''}` }, c);
-  // Its first herramientas and materiales, by rule (recetasIniciales.js); the team corrects them in «Partidas».
-  await seedRecetaNueva(c, pa);
-  return { code: pa, category: cat.id_categoria, active: price != null };
+  const unitId = (await c.query('SELECT unit_id FROM ledens.work_items WHERE unit_source=$1 AND unit_id IS NOT NULL LIMIT 1', [f.unit])).rows[0]?.unit_id || null;
+  const cols = ['id_partida', 'category_id', 'categoria', 'name', 'definicion_partida', 'unit_source', 'unit_id', 'sale_price_including_vat', 'sale_price_excluding_vat',
+    'incluye_materiales', 'activa', 'subcategoria', 'palabrasclave', 'observacionesagente', 'rendimientovalidado', 'observacionesplanificacion'];
+  const vals = [pa, cat.id, cat.name, f.name, f.definition, f.unit, unitId, f.price, f.price == null ? null : Math.round(f.price / (1 + VAT) * 1e6) / 1e6,
+    f.incluyeMateriales, f.price == null ? 'NO' : 'SI', f.subcategoria, f.palabras, String(f.observaciones || '').slice(0, 4000), 'NO', f.planificacion || 'Pendiente de definir con datos reales de Ledens'];
+  const extra = Object.entries(f.extra || {}).filter(([, v]) => v !== undefined);
+  if (extra.length) {
+    const have = new Set((await c.query("SELECT column_name FROM information_schema.columns WHERE table_schema='ledens' AND table_name='work_items'")).rows.map((r) => r.column_name));
+    for (const [k, v] of extra) {
+      if (!have.has(k)) continue;
+      const i = cols.indexOf(k);
+      if (i >= 0) vals[i] = v; else { cols.push(k); vals.push(v); }
+    }
+  }
+  await c.query(`INSERT INTO ledens.work_items (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')})`, vals);
+  return { pa, cat };
 }
