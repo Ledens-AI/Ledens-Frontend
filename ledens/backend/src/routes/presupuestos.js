@@ -11,6 +11,7 @@ import { translateDoc } from '../presupuestos/traducciones.js';
 import { PropuestasService } from '../presupuestos/propuestas.js';
 import { PartidasService } from '../presupuestos/partidas.js';
 import { RecetasService } from '../presupuestos/recetas.js';
+import { MaterialesService } from '../presupuestos/materiales.js';
 import { GanttService } from '../presupuestos/gantt.js';
 import { FestivosService } from '../presupuestos/festivos.js';
 import { RecursosService } from '../presupuestos/recursos.js';
@@ -101,6 +102,14 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   router.post('/partidas/:code/materiales', handle((req) => recetas(req).addMaterial(req.params.code, req.body || {})));
   router.patch('/partidas/:code/materiales/:rid', handle((req) => recetas(req).updateMaterial(req.params.code, req.params.rid, req.body || {})));
   router.delete('/partidas/:code/materiales/:rid', handle((req) => recetas(req).removeMaterial(req.params.code, req.params.rid)));
+  // Catálogo de materiales (migration 054): what has been bought and segregated from invoices, by the
+  // supplier's own code. Team reads (prices only admins), admins correct and resync. Before '/:id'.
+  const materiales = (req) => new MaterialesService(pool || getPool(), req.user);
+  router.get('/materiales', handle((req) => materiales(req).list({ q: req.query.q, proveedor: req.query.proveedor, pagina: req.query.pagina })));
+  router.get('/materiales/buscar', handle((req) => materiales(req).buscar({ q: req.query.q })));
+  router.post('/materiales/sincronizar', rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }), handle((req) => materiales(req).sincronizar()));
+  router.get('/materiales/:mid', handle((req) => materiales(req).get(req.params.mid)));
+  router.patch('/materiales/:mid', handle((req) => materiales(req).update(req.params.mid, req.body || {})));
   router.patch('/partidas/:wid', handle((req) => partidas(req).update(req.params.wid, req.body || {})));
   // A project of Gestión financiera with the presupuestos linked to it (team only).
   router.get('/proyectos', handle(async (req) => ({ proyectos: await svc(req).projectsList() })));

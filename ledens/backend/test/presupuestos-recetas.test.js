@@ -29,7 +29,7 @@ before(async () => {
       ('PA-002','Fontanería','Instalación de agua fría con multicapa','ml','SI'),
       ('PA-003','Varios','Partida sin regla conocida','ud','SI'),
       ('PA-004','Pintura','Pintura plástica en paredes','m2','SI');`);
-  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql', '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql']) await db.exec(await migration(m));
+  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql', '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql']) await db.exec(await migration(m));
   [admin, jefe, otroJefe, cliente] = (await db.query(`INSERT INTO users(email,name,role) VALUES ('a@r.test','Admin','admin'),('j@r.test','Jefe','jefe'),('j2@r.test','Otro','jefe'),('c@r.test','Cliente','client')
     RETURNING id,email,name,role`)).rows;
   // A tool already in the inventory is reused, never duplicated.
@@ -132,4 +132,22 @@ test('a partida created in the base gets its first receta', async () => {
   const g = await R(admin).get('PA-010');
   assert.ok(g.materiales.some((m) => m.name === 'Azulejo o revestimiento cerámico' && m.wastePct === '10'));
   assert.equal((await seedRecetaNueva(pool, 'PA-010')).partidas, 0, 'a receta that exists is never touched');
+});
+
+test('necesidades carries the cost of the materials linked to the catalogue (admins only)', async () => {
+  const mid = (await db.query(`INSERT INTO materiales(supplier_key, supplier_name, supplier_code, identity, name, purchase_unit, content_qty, content_unit, last_net, min_net, max_net, purchases)
+    VALUES ('B1','Proveedor','P-1','codigo:P-1','Pintura exterior 15 L','ud',15,'l',45,42,45,2) RETURNING id`)).rows[0].id;
+  const row = (await R(admin).get('PA-001')).materiales.find((m) => m.name === 'Pintura de exterior (fachada)');
+  const linked = await R(admin).updateMaterial('PA-001', row.id, { materialId: mid });
+  assert.equal(linked.materiales.find((m) => m.id === row.id).coste.net, 0.945, '0,3 l × 1,05 × 3 €/l');
+  const n = await R(admin).necesidades(obra.id);
+  const ext = n.materiales.find((m) => m.name === 'Pintura de exterior (fachada)');
+  assert.equal(ext.quantity, '31.5');
+  assert.deepEqual(ext.coste, { net: 94.5, min: 88.2, max: 94.5 }, '100 m² of the line × the cost per m²');
+  assert.ok(n.materiales.find((m) => m.name === 'Pintura plástica').sinPrecio, 'free-text materials have no price');
+  assert.equal(n.costeMateriales.net, 94.5);
+  assert.ok(n.costeMateriales.sinPrecio >= 1);
+  const j = await R(jefe).necesidades(obra.id);
+  assert.equal(j.costeMateriales, undefined);
+  assert.ok(j.materiales.every((m) => m.coste === undefined));
 });

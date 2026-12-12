@@ -18,7 +18,7 @@ const APARTADOS = [['partidas', 'Partidas'], ['herramientas', 'Herramientas'], [
 const INTRO = {
   partidas: 'La base de partidas con la que se valoran los presupuestos (PDF, documentación de la visita y editor). Aquí se ven los valores principales de cada partida; «Editar» abre todos sus campos. Cada cambio queda en Auditoría. El código PA-### no se cambia: los presupuestos lo conservan.',
   herramientas: 'Las herramientas obligatorias de cada partida. Al presupuestar se ve qué herramientas necesitará la obra y, al comenzarla, cuáles faltan en ella para solicitarlas. Las herramientas son los tipos del inventario de Herramientas.',
-  materiales: 'La receta de materiales de cada partida: cuánto material consume una unidad de la partida (por m², ml, ud…), más la merma. Al presupuestar se multiplica por la medición de cada línea.',
+  materiales: 'La receta de materiales de cada partida: cuánto material consume una unidad de la partida (por m², ml, ud…), más la merma. Al presupuestar se multiplica por la medición de cada línea. Enlaza cada material con el catálogo de Materiales (lo comprado en las facturas) y verás el coste de materiales por unidad de partida.',
 };
 const isPrice = (k) => /price|precio/.test(k);
 const show = (col, v, categoryCode) => {
