@@ -11,6 +11,7 @@ import { translateDoc } from '../presupuestos/traducciones.js';
 import { PropuestasService } from '../presupuestos/propuestas.js';
 import { PartidasService } from '../presupuestos/partidas.js';
 import { RecetasService } from '../presupuestos/recetas.js';
+import { PartidaAgenteService } from '../presupuestos/partidaAgente.js';
 import { MaterialesService } from '../presupuestos/materiales.js';
 import { GanttService } from '../presupuestos/gantt.js';
 import { FestivosService } from '../presupuestos/festivos.js';
@@ -93,6 +94,13 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
     for (const p of d.partidas) p.receta = r.get(p.values.id_partida) || null;
     return d;
   }));
+  // Agente que crea partidas (admins; src/presupuestos/partidaAgente.js): investiga en segundo plano
+  // (materiales del catálogo, herramientas, precio de mercado en Málaga) y deja un borrador que el
+  // administrador revisa; solo «crear» lo añade a la base. Antes de '/partidas/:code/…'.
+  const partidaAgente = (req) => new PartidaAgenteService(pool || getPool(), req.user, { anthropic: agent });
+  router.post('/partidas/agente', rateLimit({ windowMs: 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).start(req.body || {})));
+  router.get('/partidas/agente/:bid', handle((req) => partidaAgente(req).get(req.params.bid)));
+  router.post('/partidas/agente/:bid/crear', rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).create(req.params.bid, req.body || {})));
   // Recetas de las partidas: tools each one requires and materials per unit (admins edit; team reads).
   router.get('/partidas/herramientas-tipos', handle((req) => recetas(req).toolTypes()));
   router.get('/partidas/:code/receta', handle((req) => recetas(req).get(req.params.code)));
