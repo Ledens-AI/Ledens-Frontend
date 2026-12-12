@@ -10,6 +10,7 @@ import { translatorFromEnv } from '../presupuestos/translate.js';
 import { translateDoc } from '../presupuestos/traducciones.js';
 import { PropuestasService } from '../presupuestos/propuestas.js';
 import { PartidasService } from '../presupuestos/partidas.js';
+import { CostesService } from '../presupuestos/costes.js';
 import { RecetasService } from '../presupuestos/recetas.js';
 import { PartidaAgenteService } from '../presupuestos/partidaAgente.js';
 import { MaterialesService } from '../presupuestos/materiales.js';
@@ -118,6 +119,15 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   router.post('/materiales/sincronizar', rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }), handle((req) => materiales(req).sincronizar()));
   router.get('/materiales/:mid', handle((req) => materiales(req).get(req.params.mid)));
   router.patch('/materiales/:mid', handle((req) => materiales(req).update(req.params.mid, req.body || {})));
+  // Estimación de precio de una partida (admins; src/presupuestos/costes.js, migration 056): materiales + herramientas
+  // + mano de obra + margen. Solo «aplicar» cambia el precio de la base. Antes de '/partidas/:wid'.
+  const costes = (req) => new CostesService(pool || getPool(), req.user);
+  router.get('/costes/ajustes', handle((req) => costes(req).getAjustes()));
+  router.put('/costes/ajustes', handle((req) => costes(req).updateAjustes(req.body || {})));
+  router.put('/costes/herramientas/:tid', handle((req) => costes(req).setTarifa(req.params.tid, req.body || {})));
+  router.get('/partidas/:code/estimacion', handle((req) => costes(req).estimar(req.params.code)));
+  router.put('/partidas/:code/margen', handle((req) => costes(req).setMargen(req.params.code, req.body || {})));
+  router.post('/partidas/:code/estimacion/aplicar', handle((req) => costes(req).aplicar(req.params.code, req.body || {})));
   router.patch('/partidas/:wid', handle((req) => partidas(req).update(req.params.wid, req.body || {})));
   // A project of Gestión financiera with the presupuestos linked to it (team only).
   router.get('/proyectos', handle(async (req) => ({ proyectos: await svc(req).projectsList() })));

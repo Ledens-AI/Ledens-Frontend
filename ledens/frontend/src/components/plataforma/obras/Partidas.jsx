@@ -4,6 +4,7 @@ import { eur, num } from '../finanzas/format.js';
 import { Badge, Dialog, Empty, ErrorBox, Pager } from '../finanzas/ui.jsx';
 import { KINDS, RecetaDialog, RecetaResumen } from './PartidaReceta.jsx';
 import PartidaFicha from './PartidaFicha.jsx';
+import CostesAjustes from './CostesAjustes.jsx';
 import AgentePartida from './AgentePartida.jsx';
 
 /* Partidas (admins): the base de partidas (ledens.work_items, backend:
@@ -41,6 +42,7 @@ export default function Partidas({ toast, readOnly }) {
   const [activa, setActiva] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [costes, setCostes] = useState(false); // «Costes y márgenes» dialog
   const [fichaId, setFichaId] = useState(null); // partida whose ficha is open on the right
   const [apartado, setApartado] = useState('partidas');
   const [receta, setReceta] = useState(null); // partida whose herramientas/materiales are open
@@ -90,6 +92,7 @@ export default function Partidas({ toast, readOnly }) {
             <option value="">Todas</option><option value="si">Activas</option><option value="no">Inactivas</option>
           </select></label>
         <button className="fin-btn" type="button" onClick={() => setReload((n) => n + 1)}>Actualizar</button>
+        {readOnly ? null : <button className="fin-btn" type="button" onClick={() => setCostes(true)}><i className="ri-calculator-line"></i>Costes y márgenes</button>}
         {readOnly || apartado !== 'partidas' ? null : <button className="fin-btn is-primary" type="button" onClick={() => setAgente(true)} title="Un agente prepara la partida completa: receta con materiales del catálogo, herramientas, precio de mercado en Málaga y rendimiento"><i className="ri-magic-line"></i>Crear con el agente</button>}
       </div>
       {agente && data ? <AgentePartida categories={data.categories} units={data.units} onClose={() => setAgente(false)}
@@ -97,8 +100,10 @@ export default function Partidas({ toast, readOnly }) {
       {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => setReceta(null)}
         onChange={(r) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === receta.id ? { ...x, receta: r } : x)) }))} /> : null}
       {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => setFichaId(null)} onStep={stepFicha}
-        position={{ index: fichaIndex + 1, total: data.partidas.length }}
+        position={{ index: fichaIndex + 1, total: data.partidas.length }} toast={toast}
+        onApplied={(p) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? { ...x, ...p } : x)) }))}
         onEdit={(p) => { setFichaId(null); apartado === 'partidas' ? setEditing(p) : p.receta && setReceta(p); }} /> : null}
+      {costes ? <CostesAjustes toast={toast} onClose={() => { setCostes(false); setReload((n) => n + 1); }} /> : null}
       {editing ? <Editar partida={editing} data={data} readOnly={readOnly} onClose={() => setEditing(null)}
         onSaved={(p, changed) => { setEditing(null); if (changed) { toast?.(p.values.id_partida ? `Partida ${p.values.id_partida} guardada` : 'Partida guardada'); setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? p : x)) })); } else toast?.('Sin cambios'); }} /> : null}
       <div className="fin-card is-flush">
