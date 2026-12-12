@@ -4,7 +4,9 @@ import { eur, num } from '../finanzas/format.js';
 import { Badge, Dialog, Empty, ErrorBox, Pager } from '../finanzas/ui.jsx';
 import { KINDS, RecetaDialog, RecetaResumen } from './PartidaReceta.jsx';
 import PartidaFicha from './PartidaFicha.jsx';
+import CostesAjustes from './CostesAjustes.jsx';
 import AgentePartida from './AgentePartida.jsx';
+import MaterialEnlace from './MaterialEnlace.jsx';
 
 /* Partidas (admins): the base de partidas (ledens.work_items, backend:
  * presupuestos/partidas.js). The table shows the important columns (name,
@@ -32,7 +34,7 @@ const show = (col, v, categoryCode) => {
 // What an input shows for a stored value (numbers with a decimal comma).
 const toInput = (col, v, categoryCode) => (col.kind === 'category' ? categoryCode || '' : v == null ? '' : col.kind === 'number' ? String(Number(v)).replace('.', ',') : v);
 
-export default function Partidas({ toast, readOnly }) {
+export default function Partidas({ toast, readOnly, onOpenMaterial }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -41,11 +43,13 @@ export default function Partidas({ toast, readOnly }) {
   const [activa, setActiva] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [costes, setCostes] = useState(false); // «Costes y márgenes» dialog
   const [fichaId, setFichaId] = useState(null); // partida whose ficha is open on the right
   const [apartado, setApartado] = useState('partidas');
   const [receta, setReceta] = useState(null); // partida whose herramientas/materiales are open
   const [reload, setReload] = useState(0);
   const [agente, setAgente] = useState(false); // «Crear con el agente» dialog
+  const [enlace, setEnlace] = useState(null); // { partida, row }: a material of a receta that is not in the catálogo
   // Search as you type, without one request per key.
   useEffect(() => { const t = setTimeout(() => { setQuery(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const seq = useRef(0);
@@ -68,6 +72,12 @@ export default function Partidas({ toast, readOnly }) {
     onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setFichaId(p.id); } },
   });
   const stop = (e) => e.stopPropagation();
+  // A material of a receta: in the catálogo → its ficha in Materiales; free text → panel to add its details.
+  const onMaterial = (p) => (m) => { if (m.materialId) onOpenMaterial?.(m.materialId); else setEnlace({ partida: p, row: m }); };
+  const setRecetaOf = (p, r) => {
+    setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? { ...x, receta: r } : x)) }));
+    setReceta((cur) => (cur && cur.id === p.id ? { ...cur, receta: r } : cur));
+  };
 
   return (
     <div className="fin obr">
@@ -90,15 +100,21 @@ export default function Partidas({ toast, readOnly }) {
             <option value="">Todas</option><option value="si">Activas</option><option value="no">Inactivas</option>
           </select></label>
         <button className="fin-btn" type="button" onClick={() => setReload((n) => n + 1)}>Actualizar</button>
+        {readOnly ? null : <button className="fin-btn" type="button" onClick={() => setCostes(true)}><i className="ri-calculator-line"></i>Costes y márgenes</button>}
         {readOnly || apartado !== 'partidas' ? null : <button className="fin-btn is-primary" type="button" onClick={() => setAgente(true)} title="Un agente prepara la partida completa: receta con materiales del catálogo, herramientas, precio de mercado en Málaga y rendimiento"><i className="ri-magic-line"></i>Crear con el agente</button>}
       </div>
       {agente && data ? <AgentePartida categories={data.categories} units={data.units} onClose={() => setAgente(false)}
         onCreated={(r) => { setAgente(false); toast?.(`Partida ${r.code} creada`); setReload((n) => n + 1); }} /> : null}
-      {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => setReceta(null)}
+      {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => (enlace ? null : setReceta(null))} onMaterial={onMaterial(receta)}
         onChange={(r) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === receta.id ? { ...x, receta: r } : x)) }))} /> : null}
-      {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => setFichaId(null)} onStep={stepFicha}
-        position={{ index: fichaIndex + 1, total: data.partidas.length }}
+      {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => (enlace ? null : setFichaId(null))} onStep={stepFicha} onMaterial={onMaterial(ficha)}
+        position={{ index: fichaIndex + 1, total: data.partidas.length }} toast={toast}
+        onApplied={(p) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? { ...x, ...p } : x)) }))}
         onEdit={(p) => { setFichaId(null); apartado === 'partidas' ? setEditing(p) : p.receta && setReceta(p); }} /> : null}
+      {/* After the ficha and the receta dialog, so it stays on top of them. */}
+      {enlace ? <MaterialEnlace code={enlace.partida.values.id_partida} row={enlace.row} unit={enlace.partida.values.unit_source} readOnly={readOnly} onClose={() => setEnlace(null)}
+        onSaved={(r, linked) => { setRecetaOf(enlace.partida, r); toast?.(linked ? 'Material enlazado con el catálogo' : 'Material guardado'); setEnlace(null); }} /> : null}
+      {costes ? <CostesAjustes toast={toast} onClose={() => { setCostes(false); setReload((n) => n + 1); }} /> : null}
       {editing ? <Editar partida={editing} data={data} readOnly={readOnly} onClose={() => setEditing(null)}
         onSaved={(p, changed) => { setEditing(null); if (changed) { toast?.(p.values.id_partida ? `Partida ${p.values.id_partida} guardada` : 'Partida guardada'); setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === p.id ? p : x)) })); } else toast?.('Sin cambios'); }} /> : null}
       <div className="fin-card is-flush">
@@ -113,7 +129,7 @@ export default function Partidas({ toast, readOnly }) {
                 <td className="fin-nowrap"><strong>{p.values.id_partida || '—'}</strong></td>
                 <td className="fin-ellipsis is-wide" title={p.values.name || ''}>{p.values.name || '—'}</td>
                 <td className="fin-nowrap">{p.values.unit_source || '—'}</td>
-                <td>{p.receta ? <RecetaResumen receta={p.receta} kind={apartado} unit={p.values.unit_source} /> : <span className="fin-muted">Sin código PA-###: no admite receta</span>}</td>
+                <td>{p.receta ? <RecetaResumen receta={p.receta} kind={apartado} unit={p.values.unit_source} onMaterial={onMaterial(p)} /> : <span className="fin-muted">Sin código PA-###: no admite receta</span>}</td>
                 <td>{p.receta ? <button type="button" className="fin-btn" onClick={(e) => { stop(e); setReceta(p); }}>{readOnly ? 'Ver' : KINDS[apartado].edit}</button> : null}</td>
               </tr>
             ))}</tbody>

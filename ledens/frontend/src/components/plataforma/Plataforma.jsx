@@ -48,7 +48,7 @@ class PlataformaView extends React.Component {
   // Screens belong to one role each (c_ client, w_ jefe de obra, a_ admin);
   // anything else is ignored. The backend enforces the same split for data.
   // Gestión financiera is w_fin / a_fin (jefe de obra and admin), never c_.
-  go=(screen,x)=>{if(!screen.startsWith(PREFIX[this.state.role]))return;this.setState(st=>Object.assign({screen,notifOpen:false,navOpen:false,navTick:(st.navTick||0)+1},x||{}));window.scrollTo(0,0);};
+  go=(screen,x)=>{if(!screen.startsWith(PREFIX[this.state.role]))return;this.setState(st=>Object.assign({screen,notifOpen:false,navOpen:false,materialId:null,navTick:(st.navTick||0)+1},x||{}));window.scrollTo(0,0);};
   // Phones (≤900px, plataforma.css): the sidebar is a drawer opened from the top bar.
   toggleNav=()=>this.setState(st=>({navOpen:!st.navOpen,notifOpen:false}));
   closeNav=()=>this.state.navOpen&&this.setState({navOpen:false});
@@ -132,7 +132,7 @@ class PlataformaView extends React.Component {
     const KPI=adminKpis(allU,rowsAll,s.adminAudit||[],now);
     const myIssues=user.issues.map(i=>({...i,done:false,open:false,tBg:ITYPE[i.type][0],tFg:ITYPE[i.type][1]}));
     return Object.assign({},is,{
-      showDemo:role!=='admin'&&!isFin&&!obrasScreen&&!toolsScreen&&!asistenteScreen,obrasScreen,toolsScreen,asistenteScreen,toolToken:this.toolToken,toolsChanged:this.loadTools,navTick:s.navTick||0,isFin,finTab:s.finTab,finGo:k=>this.go(finScreen,{finTab:k}),finPending:(n,c=s.finClientPending)=>(n!==s.finPending||c!==s.finClientPending)&&this.setState({finPending:n,finClientPending:c}),finConceptPending:n=>n!==s.finConceptPending&&this.setState({finConceptPending:n}),finWorkerPending:n=>n!==s.finWorkerPending&&this.setState({finWorkerPending:n}),finBridgePending:(n,c=n)=>(n!==s.finBridgePending||c!==s.finConciliationPending)&&this.setState({finBridgePending:n,finConciliationPending:c}),flash:this.flash,isClient:role==='client',isWorker:role==='worker',isAdmin:role==='admin',isInternal:view==='internal',
+      showDemo:role!=='admin'&&!isFin&&!obrasScreen&&!toolsScreen&&!asistenteScreen,obrasScreen,toolsScreen,asistenteScreen,materialId:s.materialId||null,openMaterial:id=>this.go('a_materiales',{materialId:id}),toolToken:this.toolToken,toolsChanged:this.loadTools,navTick:s.navTick||0,isFin,finTab:s.finTab,finGo:k=>this.go(finScreen,{finTab:k}),finPending:(n,c=s.finClientPending)=>(n!==s.finPending||c!==s.finClientPending)&&this.setState({finPending:n,finClientPending:c}),finConceptPending:n=>n!==s.finConceptPending&&this.setState({finConceptPending:n}),finWorkerPending:n=>n!==s.finWorkerPending&&this.setState({finWorkerPending:n}),finBridgePending:(n,c=n)=>(n!==s.finBridgePending||c!==s.finConciliationPending)&&this.setState({finBridgePending:n,finConciliationPending:c}),flash:this.flash,isClient:role==='client',isWorker:role==='worker',isAdmin:role==='admin',isInternal:view==='internal',
       areaLabel:role==='client'?L.area:role==='worker'?'Workspace':'Administración',nav,me,crumbs,notifs,unread,notifOpen:s.notifOpen,
       firstName:firstName(shown),meFirst:(shown.name||'').trim().split(/\s+/)[0]||'',meLast:(shown.name||'').trim().split(/\s+/).slice(1).join(' '),meEmail:shown.email,meSince:shown.created_at?this.props.fmtDateL(shown.created_at,{month:'short',year:'numeric'}):'',
       logout:()=>this.props.onLogout(),
@@ -322,7 +322,7 @@ class PlataformaView extends React.Component {
           ) : null}
           {v.obrasScreen ? (
             <React.Suspense fallback={<div style={{ padding: "32px", color: "#6B6B68" }}>{v.L.loading}</div>}>
-              <Obras key={(v.viewAs?.id || 'self') + v.obrasPanel} panel={v.obrasPanel} screen={v.obrasScreen} readOnly={!!v.viewAs} toast={v.flash} firstName={v.firstName} onCount={v.presuChanged} />
+              <Obras key={(v.viewAs?.id || 'self') + v.obrasPanel} panel={v.obrasPanel} screen={v.obrasScreen} readOnly={!!v.viewAs} toast={v.flash} firstName={v.firstName} onCount={v.presuChanged} materialId={v.materialId} onOpenMaterial={v.openMaterial} />
             </React.Suspense>
           ) : null}
           {v.toolsScreen ? (

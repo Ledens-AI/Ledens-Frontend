@@ -39,6 +39,15 @@ export const supplierKey = (taxId, name) => {
 // El código del producto tal como lo imprime el proveedor (sin espacios sobrantes).
 const cleanCode = (c) => { const s = String(c ?? '').replace(/\s+/g, ' ').trim(); return s && s.length <= 100 ? s : null; };
 
+// Obramat y Leroy Merlin imprimen a veces su referencia al final de la descripción
+// («SACO RAFIA 25KG 10983882») y otras veces en la columna de código: sin código en
+// la línea, el número de 7 a 10 cifras que cierra el texto es el código, para que
+// el mismo producto no sea dos materiales.
+export const codigoEnTexto = (description) => {
+  const m = /(?:^|[\s\-–:#])(\d{7,10})\s*$/.exec(String(description || '').trim());
+  return m ? m[1] : null;
+};
+
 // ── Precio ──────────────────────────────────────────────────────────────────
 // El precio de un material es por unidad de compra. Una receta puede pedirlo en
 // esa unidad (0,3 sacos) o en lo que trae (1,05 m² de una caja de 1,44 m²): en el
@@ -114,6 +123,40 @@ const STATS_SQL = `UPDATE materiales m SET purchases=s.n, total_qty=s.q, first_p
     FROM materiales m2 LEFT JOIN material_compras c ON c.material_id=m2.id WHERE m2.id=ANY($1::uuid[]) GROUP BY m2.id) s
   WHERE m.id=s.id`;
 
+// Une los materiales que son el mismo producto: uno sin código cuya descripción
+// termina en el código de otro (o en uno que aún no tiene material) pasa a ser ese
+// material. Compras y recetas se llevan al material con código; si una partida ya
+// tenía enlazado ambos, queda solo el del código. Idempotente.
+export async function unirDuplicados(c) {
+  const sin = (await c.query("SELECT id, supplier_key, name FROM materiales WHERE supplier_code IS NULL ORDER BY created_at, id")).rows;
+  const touched = new Set(); let unidos = 0;
+  for (const m of sin) {
+    const code = codigoEnTexto(m.name);
+    if (!code) continue;
+    const target = (await c.query('SELECT id FROM materiales WHERE supplier_key=$1 AND identity=$2', [m.supplier_key, `codigo:${code}`])).rows[0];
+    if (!target) {
+      await c.query("UPDATE materiales SET supplier_code=$2, identity=$3, updated_at=now() WHERE id=$1", [m.id, code, `codigo:${code}`]);
+      await c.query('UPDATE material_compras SET product_code=coalesce(product_code,$2) WHERE material_id=$1', [m.id, code]);
+      touched.add(m.id);
+      continue;
+    }
+    await c.query('UPDATE material_compras SET material_id=$2, product_code=coalesce(product_code,$3) WHERE material_id=$1', [m.id, target.id, code]);
+    await c.query(`UPDATE partida_materiales SET material_id=$2 WHERE material_id=$1
+      AND NOT EXISTS (SELECT 1 FROM partida_materiales p2 WHERE p2.base_code=partida_materiales.base_code AND p2.material_id=$2)`, [m.id, target.id]);
+    // Lo corregido a mano en el material sin código no se pierde si el otro no lo tenía corregido.
+    await c.query(`UPDATE materiales t SET
+        purchase_unit = CASE WHEN 'purchase_unit' = ANY(o.manual) AND NOT ('purchase_unit' = ANY(t.manual)) THEN o.purchase_unit ELSE t.purchase_unit END,
+        content_qty = CASE WHEN 'content' = ANY(o.manual) AND NOT ('content' = ANY(t.manual)) THEN o.content_qty ELSE t.content_qty END,
+        content_unit = CASE WHEN 'content' = ANY(o.manual) AND NOT ('content' = ANY(t.manual)) THEN o.content_unit ELSE t.content_unit END,
+        manual = (SELECT coalesce(array_agg(DISTINCT x), '{}'::text[]) FROM unnest(coalesce(t.manual,'{}'::text[]) || coalesce(o.manual,'{}'::text[])) x),
+        display_name = coalesce(t.display_name, o.display_name), notes = coalesce(t.notes, o.notes), active = t.active OR o.active, updated_at = now()
+      FROM materiales o WHERE t.id=$2 AND o.id=$1`, [m.id, target.id]);
+    await c.query('DELETE FROM materiales WHERE id=$1', [m.id]);
+    touched.add(target.id); touched.delete(m.id); unidos += 1;
+  }
+  return { unidos, touched };
+}
+
 // Lleva al catálogo las líneas de factura nuevas y retira las compras cuya línea
 // ya no es un material válido (excluida, reclasificada…). Idempotente; el catálogo
 // solo crece desde las facturas: nunca toca ledens.*.
@@ -124,16 +167,18 @@ export async function syncMateriales(pool) {
   try {
     await c.query('BEGIN');
     await c.query("SELECT pg_advisory_xact_lock(hashtext('materiales-sync'))");
+    const touched = new Set();
+    const unidos = await unirDuplicados(c);
+    for (const id of unidos.touched) touched.add(id);
     const rows = (await c.query(`SELECT il.id invoice_line_id, il.document_id, il.line_number, il.description, il.quantity::float8 quantity, il.evidence,
         abs(coalesce(il.net_amount, f.net_amount))::float8 net, abs(coalesce(il.vat_amount, f.vat_amount))::float8 vat, abs(coalesce(f.gross_amount, il.gross_amount))::float8 gross,
         d.numerodocumento, d.document_on, d.tercero, d.niftercero
       FROM ${LINES_FROM} WHERE ${VALID} AND NOT EXISTS (SELECT 1 FROM material_compras mc WHERE mc.invoice_line_id=il.id)
       ORDER BY d.document_on NULLS FIRST, d.id, il.line_number`)).rows;
-    const touched = new Set();
     for (const r of rows) {
       const description = String(r.description || '').replace(/\s+/g, ' ').trim();
       const ev = r.evidence || {};
-      const code = cleanCode(ev.product_code);
+      const code = cleanCode(ev.product_code) || codigoEnTexto(description);
       if (!code && !description) continue;
       const key = supplierKey(r.niftercero, r.tercero);
       const identity = code ? `codigo:${code}` : `texto:${norm(description)}`;
@@ -165,7 +210,7 @@ export async function syncMateriales(pool) {
     for (const g of gone) touched.add(g.material_id);
     if (touched.size) await c.query(STATS_SQL, [[...touched]]);
     await c.query('COMMIT');
-    return { nuevas: rows.length, retiradas: gone.length, materiales: touched.size };
+    return { nuevas: rows.length, retiradas: gone.length, unidos: unidos.unidos, materiales: touched.size };
   } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
 }
 
@@ -196,8 +241,8 @@ export class MaterialesService {
   async sincronizar() {
     this.admin();
     const r = await freshen(this.pool, true) || { nuevas: 0, retiradas: 0, materiales: 0 };
-    if (r.nuevas || r.retiradas) {
-      await audit({ actor: this.actor(), action: 'Catálogo de materiales sincronizado', target: { id: null, label: 'Materiales' }, detail: `${r.nuevas} líneas nuevas · ${r.retiradas} compras retiradas · ${r.materiales} materiales afectados` });
+    if (r.nuevas || r.retiradas || r.unidos) {
+      await audit({ actor: this.actor(), action: 'Catálogo de materiales sincronizado', target: { id: null, label: 'Materiales' }, detail: `${r.nuevas} líneas nuevas · ${r.retiradas} compras retiradas · ${r.unidos || 0} duplicados unidos · ${r.materiales} materiales afectados` });
     }
     return r;
   }
