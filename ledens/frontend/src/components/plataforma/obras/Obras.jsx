@@ -20,7 +20,7 @@ import '../../../styles/obras.css';
  * 'presupuestos' | 'obras'. The server decides what each user sees.
  * The client screens follow the ES / EN switch (./i18n.js); the team table
  * is Spanish-only. */
-export default function Obras({ panel, screen, readOnly, toast, firstName, onCount }) {
+export default function Obras({ panel, screen, readOnly, toast, firstName, onCount, materialId, onOpenMaterial }) {
   const { t } = useObrasI18n();
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
@@ -54,8 +54,8 @@ export default function Obras({ panel, screen, readOnly, toast, firstName, onCou
   if (importing) return <div className="fin obr"><PdfImport project={importing} toast={toast} onCancel={() => setImporting(null)} onDone={(id) => { setImporting(null); load(); setOpen({ id }); }} /></div>;
   if (agentando) return <div className="fin obr"><AgenteImport project={agentando} toast={toast} onCancel={() => setAgentando(null)} onDone={(id) => { setAgentando(null); load(); setOpen({ id }); }} /></div>;
   if (chatting) return <div className="fin obr"><AgenteChat toast={toast} onCancel={() => setChatting(false)} onDone={(id) => { setChatting(false); load(); setOpen({ id }); }} /></div>;
-  if (screen === 'partidas') return <Partidas toast={toast} readOnly={readOnly} />;
-  if (screen === 'materiales') return <Materiales toast={toast} readOnly={readOnly} />;
+  if (screen === 'partidas') return <Partidas toast={toast} readOnly={readOnly} onOpenMaterial={onOpenMaterial} />;
+  if (screen === 'materiales') return <Materiales key={materialId || 'lista'} toast={toast} readOnly={readOnly} initialId={materialId} />;
   if (screen === 'recursos') return <Recursos />;
   if (screen === 'propuestas') return <Propuestas toast={toast} readOnly={readOnly} onCount={() => countRef.current?.()} />;
   if (open) {

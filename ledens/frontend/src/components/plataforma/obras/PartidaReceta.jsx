@@ -16,8 +16,20 @@ export const KINDS = {
   materiales: { title: 'Materiales', empty: 'Sin materiales', edit: 'Editar materiales' },
 };
 
-// One cell of the table: what the partida's receta says, in short.
-export function RecetaResumen({ receta, kind, unit }) {
+// The name of a material of a receta as a link. Linked to the catálogo: opens its ficha in
+// «Materiales». Not in the catálogo (free text): red, and opens the panel to link it / add its details.
+export function MatLink({ m, onMaterial }) {
+  if (!onMaterial) return <strong>{m.name}</strong>;
+  const linked = !!m.materialId;
+  const go = (e) => { e.preventDefault(); e.stopPropagation(); onMaterial(m); };
+  return linked
+    ? <a href={`#material-${m.materialId}`} className="obr-matlink" title="Ver los detalles del material en Materiales" onClick={go}>{m.name}</a>
+    : <button type="button" className="obr-matlink is-missing" title="No está en el catálogo de Materiales: haz clic para añadir sus detalles" onClick={go}><i className="ri-error-warning-line" aria-hidden="true"></i>{m.name}</button>;
+}
+
+// One cell of the table: what the partida's receta says, in short. With `onMaterial`, each
+// material is a link (see MatLink).
+export function RecetaResumen({ receta, kind, unit, onMaterial }) {
   const rows = receta?.[kind] || [];
   if (!rows.length) return <span className="fin-muted">{KINDS[kind].empty}</span>;
   if (kind === 'herramientas') {
@@ -26,7 +38,7 @@ export function RecetaResumen({ receta, kind, unit }) {
   return (
     <>
       <ul className="obr-receta">{rows.map((m) => (
-        <li key={m.id}><strong>{m.name}</strong>{` · ${qty(m.quantity)} ${m.unit}${unit ? ` por ${unit}` : ''}${Number(m.wastePct) ? ` + ${qty(m.wastePct)} % merma` : ''}`}
+        <li key={m.id}><MatLink m={m} onMaterial={onMaterial} />{` · ${qty(m.quantity)} ${m.unit}${unit ? ` por ${unit}` : ''}${Number(m.wastePct) ? ` + ${qty(m.wastePct)} % merma` : ''}`}
           {m.coste?.net != null ? ` · ${eur4(m.coste.net)}` : ''}</li>
       ))}</ul>
       <CosteTotal coste={receta.coste} unit={unit} />
@@ -58,16 +70,22 @@ function CosteCell({ coste }) {
 }
 
 // What the catalogue says of a linked material, under its name.
-function Vinculo({ m }) {
-  if (!m) return null;
+function Vinculo({ m, row, onMaterial }) {
+  if (!m) {
+    return onMaterial && row ? <div className="fin-small"><button type="button" className="obr-matlink is-missing" title="No está en el catálogo de Materiales: haz clic para añadir sus detalles" onClick={() => onMaterial(row)}><i className="ri-error-warning-line" aria-hidden="true"></i>Sin enlace al catálogo · añadir detalles</button></div> : null;
+  }
   const bits = [m.supplier.name, m.code, ...dimsText(m.dims), contentText(m)].filter(Boolean);
-  return <div className="fin-muted fin-small" title={m.originalName}>{`Catálogo · ${bits.join(' · ')}`}</div>;
+  return (
+    <div className="fin-muted fin-small" title={m.originalName}>{`Catálogo · ${bits.join(' · ')}`}
+      {onMaterial && row ? <> · <a href={`#material-${m.id}`} className="obr-matlink" onClick={(e) => { e.preventDefault(); onMaterial(row); }}>Ver en Materiales</a></> : null}</div>
+  );
 }
 
-export function RecetaDialog({ partida, kind, readOnly, onClose, onChange }) {
+export function RecetaDialog({ partida, kind, readOnly, onClose, onChange, onMaterial }) {
   const code = partida.values.id_partida;
   const unit = partida.values.unit_source;
   const [receta, setReceta] = useState(partida.receta || { herramientas: [], materiales: [] });
+  useEffect(() => { if (partida.receta) setReceta(partida.receta); }, [partida.receta]); // a row linked from the panel of a free-text material
   const [types, setTypes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -92,7 +110,7 @@ export function RecetaDialog({ partida, kind, readOnly, onClose, onChange }) {
             {readOnly ? null : <th><span className="fin-sr">Acciones</span></th>}</tr></thead>
           <tbody>{rows.map((r) => kind === 'herramientas'
             ? <ToolRow key={r.id} row={r} readOnly={readOnly} busy={busy} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />
-            : <MatRow key={r.id} row={r} readOnly={readOnly} busy={busy} showCost={!!receta.coste} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />)}</tbody>
+            : <MatRow key={r.id} row={r} onMaterial={onMaterial} readOnly={readOnly} busy={busy} showCost={!!receta.coste} onSave={(b) => run(() => api.recetaUpdate(code, kind, r.id, b))} onRemove={() => run(() => api.recetaRemove(code, kind, r.id))} />)}</tbody>
         </table></div>
       ) : <p className="fin-muted">{`${KINDS[kind].empty} todavía.`}</p>}
       {kind === 'materiales' ? <CosteTotal coste={receta.coste} unit={unit} /> : null}
@@ -121,7 +139,7 @@ function ToolRow({ row, readOnly, busy, onSave, onRemove }) {
   );
 }
 
-function MatRow({ row, readOnly, busy, showCost, onSave, onRemove }) {
+function MatRow({ row, readOnly, busy, showCost, onSave, onRemove, onMaterial }) {
   const init = () => ({ name: row.name, unit: row.unit, quantity: toInput(row.quantity), wastePct: toInput(row.wastePct), notes: row.notes || '' });
   const [f, setF] = useState(init);
   useEffect(() => { setF(init()); }, [row.name, row.unit, row.quantity, row.wastePct, row.notes]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,11 +147,11 @@ function MatRow({ row, readOnly, busy, showCost, onSave, onRemove }) {
   const dirty = Object.keys(i).some((k) => f[k] !== i[k]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   if (readOnly) {
-    return <tr><td><strong>{row.name}</strong><Vinculo m={row.material} /></td><td>{row.unit}</td><td className="fin-num">{qty(row.quantity)}</td><td className="fin-num">{qty(row.wastePct)}</td>{showCost ? <td className="fin-num fin-nowrap"><CosteCell coste={row.coste} /></td> : null}<td>{row.notes || '—'}</td></tr>;
+    return <tr><td><strong>{row.name}</strong><Vinculo m={row.material} row={row} onMaterial={onMaterial} /></td><td>{row.unit}</td><td className="fin-num">{qty(row.quantity)}</td><td className="fin-num">{qty(row.wastePct)}</td>{showCost ? <td className="fin-num fin-nowrap"><CosteCell coste={row.coste} /></td> : null}<td>{row.notes || '—'}</td></tr>;
   }
   return (
     <tr>
-      <td><input value={f.name} maxLength={160} onChange={set('name')} disabled={busy} aria-label="Material" />{row.origin === 'inicial' ? <span className="fin-muted fin-small"> inicial</span> : null}<Vinculo m={row.material} /></td>
+      <td><input value={f.name} maxLength={160} onChange={set('name')} disabled={busy} aria-label="Material" />{row.origin === 'inicial' ? <span className="fin-muted fin-small"> inicial</span> : null}<Vinculo m={row.material} row={row} onMaterial={onMaterial} /></td>
       <td><input className="obr-unit-input" list={row.material ? `receta-unidades-${row.id}` : 'receta-unidades'} value={f.unit} maxLength={20} onChange={set('unit')} disabled={busy} aria-label="Unidad" />
         {row.material ? <datalist id={`receta-unidades-${row.id}`}>{[row.material.content?.unit, row.material.purchaseUnit].filter(Boolean).map((u) => <option key={u} value={u} />)}</datalist> : null}</td>
       <td className="fin-num"><input className="obr-num-input" inputMode="decimal" value={f.quantity} onChange={set('quantity')} disabled={busy} aria-label="Cantidad por unidad" /></td>
