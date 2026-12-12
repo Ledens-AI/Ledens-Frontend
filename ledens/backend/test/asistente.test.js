@@ -34,7 +34,7 @@ before(async () => {
     CREATE TABLE ledens.work_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), id_partida text, name text, unit_source text, rendimiento_cuadrilla numeric);`);
   for (const m of ['004_invoice_ingestion.sql', '005_bank_bridge.sql', '006_project_finance.sql', '010_finanzas_imputacion.sql', '013_pago_trabajadores.sql',
     '016_cash_movements.sql', '027_transferencias_internas.sql', '028_treasury_movements.sql', '030_efectivo_importado.sql',
-    '020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql',
+    '020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql',
     '035_gantt_planificacion.sql', '039_gantt_inicio_obra.sql', '040_gantt_duracion_decimal.sql', '042_gantt_cuadrillas.sql', '043_gantt_cuadrilla_miembros.sql',
     '045_gantt_festivos.sql', '044_herramientas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '052_asistente_conversaciones.sql']) await db.exec(await migration(m));
 

@@ -71,8 +71,8 @@ before(async () => {
     INSERT INTO ledens.work_items(id_partida, categoria, name, unit_source, sale_price_including_vat, sale_price_excluding_vat, activa, rendimientodiariocuadrilla) VALUES
       ('PA-001','Revestimientos','Alicatado de paredes con azulejo cerámico','m²', 60.5, 50, 'SI', 10),
       ('PA-002','Albañilería','Tabique de ladrillo hueco doble','m²', 30.25, 25, 'SI', 12);`);
-  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql',
-    '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql', '055_partida_agente.sql']) await db.exec(await migration(m));
+  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql',
+    '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql', '058_material_generico.sql', '055_partida_agente.sql']) await db.exec(await migration(m));
   [admin, jefe, cliente] = (await db.query(`INSERT INTO users(email,name,role) VALUES ('a@pa.test','Admin','admin'),('j@pa.test','Jefe','jefe'),('c@pa.test','Cliente','client') RETURNING id,email,name,role`)).rows;
   await db.query(`INSERT INTO inventory.tool_types(name, category, tracking) VALUES ('Escalera de tijera','Acceso','individual'),('Llana dentada','Albañilería','individual'),('Cinta adhesiva','Consumibles','consumible')`);
   const mat = async (code, name, unit, content, net, min, max) => (await db.query(`INSERT INTO materiales(supplier_key, supplier_name, supplier_code, identity, name, purchase_unit, content_qty, content_unit, last_net, min_net, max_net, purchases)

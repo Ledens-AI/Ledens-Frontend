@@ -185,6 +185,7 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   // «Analizar existentes»: a PDF draft against the obra's approved lines (saves nothing).
   router.post('/:id/comparar', handle((req) => svc(req).compareWithObra(req.params.id, req.body || {})));
   // Remove a line of the latest version (draft: deleted; sent: new draft version without it; approved: marked removed).
+  router.put('/:id/partidas/:partidaId/materiales', handle((req) => recetas(req).elegirMaterial(req.params.id, req.params.partidaId, req.body || {})));
   router.post('/:id/partidas/:partidaId/eliminar', handle((req) => svc(req).removeLine(req.params.id, req.params.partidaId, req.body || {})));
   // Discount on the total of the latest version (draft: in place; sent: new draft version; approved: admins, with a reason).
   router.put('/:id/descuento', handle((req) => svc(req).setDiscount(req.params.id, req.body || {})));

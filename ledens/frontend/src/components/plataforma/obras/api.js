@@ -115,6 +115,8 @@ export const api = {
   materialesSincronizar: () => request('POST', `${base}/materiales/sincronizar`, {}),
   // What a presupuesto (version) or a whole obra (ambito 'obra') needs, from the recetas of its lines.
   necesidades: (id, params) => request('GET', `${base}/${id}/necesidades?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v))}`),
+  // The team picks, for a line, the model of each generic material of its partida: { elecciones: { [rowId]: materialId | null } }.
+  elegirMaterial: (id, partidaId, body) => request('PUT', `${base}/${id}/partidas/${partidaId}/materiales`, body),
   assignJefe: (id, body) => request('PUT', `${base}/${id}/jefe`, body),
   // «Analizar existentes»: a PDF draft against the obra's approved lines (saves nothing).
   compare: (id, body) => request('POST', `${base}/${id}/comparar`, body),
