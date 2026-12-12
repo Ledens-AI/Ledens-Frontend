@@ -100,6 +100,13 @@ export const api = {
   recetaAdd: (code, kind, body) => request('POST', `${base}/partidas/${encodeURIComponent(code)}/${kind}`, body),
   recetaUpdate: (code, kind, id, body) => request('PATCH', `${base}/partidas/${encodeURIComponent(code)}/${kind}/${id}`, body),
   recetaRemove: (code, kind, id) => request('DELETE', `${base}/partidas/${encodeURIComponent(code)}/${kind}/${id}`),
+  // Estimación de precio de una partida (admins; backend: presupuestos/costes.js).
+  estimacion: (code) => request('GET', `${base}/partidas/${encodeURIComponent(code)}/estimacion`),
+  estimacionMargen: (code, body) => request('PUT', `${base}/partidas/${encodeURIComponent(code)}/margen`, body),
+  estimacionAplicar: (code, body) => request('POST', `${base}/partidas/${encodeURIComponent(code)}/estimacion/aplicar`, body),
+  costesAjustes: () => request('GET', `${base}/costes/ajustes`),
+  costesGuardar: (body) => request('PUT', `${base}/costes/ajustes`, body),
+  costesTarifa: (tipoId, body) => request('PUT', `${base}/costes/herramientas/${tipoId}`, body),
   // Catálogo de materiales: what has been bought and segregated from invoices, by the supplier's own code (backend: presupuestos/materiales.js).
   materiales: (params) => request('GET', `${base}/materiales?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== '' && v != null))}`),
   materialesBuscar: (q) => request('GET', `${base}/materiales/buscar?${new URLSearchParams(q ? { q } : {})}`),

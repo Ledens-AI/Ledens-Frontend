@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { eur, num, fecha } from '../finanzas/format.js';
 import { Badge } from '../finanzas/ui.jsx';
 import { RecetaResumen } from './PartidaReceta.jsx';
+import PartidaEstimacion from './PartidaEstimacion.jsx';
 
 /* Ficha de una partida (Partidas → clic en una fila): panel que se despliega a
  * la derecha con todos los datos de la partida de un vistazo — resumen y
@@ -26,7 +27,7 @@ function Valor({ col, value, categoryName }) {
   return <>{value}</>;
 }
 
-export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit, onStep, position }) {
+export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit, onStep, position, onApplied, toast }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -115,6 +116,8 @@ export default function PartidaFicha({ partida, data, readOnly, onClose, onEdit,
               ? <RecetaResumen receta={partida.receta} kind="materiales" unit={unit} />
               : <span className="fin-muted fin-small">Sin código PA-###: no admite receta.</span>}
           </section>
+
+          {v.id_partida ? <PartidaEstimacion code={v.id_partida} unit={unit} readOnly={readOnly} onApplied={onApplied} toast={toast} /> : null}
 
           {long.map((c) => <section key={c.key} className="fin-section">
             <h3 className="obr-ficha-h">{c.label}</h3>
