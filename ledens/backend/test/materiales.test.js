@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { RecetasService } from '../src/presupuestos/recetas.js';
-import { MaterialesService, syncMateriales, supplierKey, precioPorUnidad, costeFila, resetSyncCache } from '../src/presupuestos/materiales.js';
+import { MaterialesService, syncMateriales, unirDuplicados, codigoEnTexto, supplierKey, precioPorUnidad, costeFila, resetSyncCache } from '../src/presupuestos/materiales.js';
 import { parseProducto, canonUnit } from '../src/presupuestos/materialesParse.js';
 
 // Catálogo de materiales (migration 054): the products bought and segregated from
@@ -187,4 +187,45 @@ test('a receta row linked to the catalogue costs the partida per unit; a jefe se
   // Unlinking keeps the row as free text.
   r = await R(admin).updateMaterial('PA-010', row.id, { materialId: null });
   assert.equal(r.materiales.find((x) => x.id === row.id).materialId, null);
+});
+
+test('the same product with its code in the text and in the code column is one material', async () => {
+  assert.equal(codigoEnTexto('SACO RAFIA 25KG 10983882'), '10983882');
+  assert.equal(codigoEnTexto('SACO RAFIA 25KG'), null);
+  assert.equal(codigoEnTexto('LOSETA 120X60 2026'), null, 'a short number is not a code');
+  assert.equal(codigoEnTexto('10983882'), '10983882');
+  const d2 = await doc('OB-DUP-2', '2026-11-19', 'Pagar', 'BRICOLAJE BRICOMAN, S.L.U.', 'ES-B19753805');
+  const d3 = await doc('OB-DUP-3', '2026-12-03', 'Pagar', 'BRICOLAJE BRICOMAN, S.L.U.', 'ES-B19753805');
+  await line(d2, 1, 'SACO RAFIA 25KG', 7, 1.1564, { code: '10983882', evidence: { unit: 'UNID.' } });
+  // Printed with its code at the end of the text and none in the code column.
+  await line(d3, 1, 'SACO RAFIA 25KG 10983882', 10, 1.653, { evidence: { unit: 'UNID.' } });
+  await syncMateriales(pool);
+  const rows = (await db.query("SELECT * FROM materiales WHERE supplier_code='10983882' OR name LIKE 'SACO RAFIA%'")).rows;
+  assert.equal(rows.length, 1, 'one material');
+  assert.equal(rows[0].purchases, 2); assert.equal(rows[0].identity, 'codigo:10983882');
+  assert.equal(Number(rows[0].last_net), 0.1653);
+});
+
+test('legacy duplicates (a material with no code whose text ends in the code of another) are merged with their purchases and recipes', async () => {
+  const sup = { key: 'B19753805', name: 'BRICOLAJE BRICOMAN, S.L.U.' };
+  const ins = async (code, identity, name, extra = '') => (await db.query(`INSERT INTO materiales (supplier_key, supplier_name, supplier_code, identity, name, purchase_unit ${extra ? ', manual, content_qty, content_unit' : ''})
+    VALUES ($1,$2,$3,$4,$5,'ud' ${extra ? ", '{content}', 25, 'kg'" : ''}) RETURNING id`, [sup.key, sup.name, code, identity, name])).rows[0].id;
+  const coded = await ins('55550001', 'codigo:55550001', 'ARENA LAVADA 55550001');
+  const dup = await ins(null, 'texto:arena lavada 55550001', 'ARENA LAVADA 55550001', 'manual');
+  const lone = await ins(null, 'texto:grava fina 55550002', 'GRAVA FINA 55550002');
+  const compra = (m, n) => db.query(`INSERT INTO material_compras (material_id, invoice_line_id, document_id, quantity, unit_net) VALUES ($1, gen_random_uuid(), gen_random_uuid(), $2, 2)`, [m, n]);
+  await compra(coded, 1); await compra(dup, 2); await compra(lone, 3);
+  await db.query("INSERT INTO partida_materiales (base_code, name, unit, quantity, material_id) VALUES ('PA-010','Arena','kg',1,$1)", [dup]);
+  const c = await pool.connect();
+  const r = await unirDuplicados(c);
+  assert.equal(r.unidos, 1);
+  assert.equal((await db.query('SELECT count(*)::int n FROM materiales WHERE id=$1', [dup])).rows[0].n, 0, 'the duplicate is gone');
+  assert.equal((await db.query('SELECT count(*)::int n FROM material_compras WHERE material_id=$1', [coded])).rows[0].n, 2, 'its purchases moved');
+  assert.equal((await db.query("SELECT material_id FROM partida_materiales WHERE base_code='PA-010' AND name='Arena'")).rows[0].material_id, coded, 'its recipe row moved');
+  const t = (await db.query('SELECT * FROM materiales WHERE id=$1', [coded])).rows[0];
+  assert.deepEqual(t.manual, ['content']); assert.equal(Number(t.content_qty), 25, 'a manual correction is not lost');
+  const l = (await db.query('SELECT * FROM materiales WHERE id=$1', [lone])).rows[0];
+  assert.equal(l.supplier_code, '55550002'); assert.equal(l.identity, 'codigo:55550002', 'with no twin it just takes its code');
+  assert.equal((await unirDuplicados(c)).unidos, 0, 'idempotent');
+  c.release();
 });
