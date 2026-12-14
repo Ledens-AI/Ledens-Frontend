@@ -156,6 +156,28 @@ test('a photo with no tax id fields is ours to pay when the OCR text prints our 
   assert.ok(extractInvoice(photo('RECEPTOR\nB19753805\nA79209854',.4)).directionConfidence<.5);
 });
 
+test('a fuel station invoice photo that prints our tax id under «Adquiriente» is ours to pay, to the issuer in its footer',async()=>{
+  const {archiveIssue}=await import('../src/ingestion/completeness.js');
+  // Synthetic station and issuer. The station prints no tax id of its own: the invoice is issued
+  // on behalf of the fuel company, whose CIF is only in the footer.
+  const content='FACTURA\nNº Factura Fecha\n000001/A/26/000001 12/12/2026\nF. Operación 12/12/2026\nE.S./A.S. Lugar Suministro (*)\nES EJEMPLO PLAYA\nAREAS DE SERVICIO EJEMPLO SL\n'+
+    'Adquiriente\nDatos Fiscales Adquiriente:\nSOCIEDAD INVERSORA NAVARRO-ROBINSON,\nS.L.\n(CIF/NIF: B19753805)\nAVD PALOMA 38 2\n29003 MÁLAGA (MALAGA)\nMatrícula: 0000000\n'+
+    'DATOS DEL SUMINISTRO\nFecha Producto Litros €/L Importe\n12.12.2026 efitec 95 40,43 1,519 61,41\nIVA BASE T.IVA TOTAL\n21,00% 50,75€ 10,66€ 61,41€\nTotal factura Euros: 61,41€\n'+
+    '(*) Esta factura está emitida en nombre y por cuenta de Petróleos Ejemplo, S.A. Registro Mercantil de Madrid, Tomo 2530 gral, Folio 1, Hoja M-44194, incr 665 C.I.F. A-12345674';
+  const at=content.indexOf('B19753805');
+  const photo={analyzeResult:{content,documents:[{fields:{InvoiceDate:{valueDate:'2026-12-12',confidence:.95},InvoiceId:{valueString:'000001/A/26/000001',confidence:.9},
+    VendorName:{valueString:'AREAS DE SERVICIO EJEMPLO SL',confidence:.8},CustomerName:{valueString:'SOCIEDAD INVERSORA NAVARRO-ROBINSON, S.L.',confidence:.88},
+    InvoiceTotal:{valueCurrency:{amount:61.41,currencyCode:'EUR'},confidence:.93},SubTotal:{valueCurrency:{amount:50.75}},TotalTax:{valueCurrency:{amount:10.66}}}}],
+    pages:[{words:[{content:'B19753805)',confidence:.96,span:{offset:at,length:10}}]}]}};
+  const r=extractInvoice(photo);
+  assert.deepEqual([r.direction,r.total,r.subtotal,r.tax,r.taxId,r.directionConfidence,r.corroborated.direction],
+    ['Pagar',-61.41,-50.75,-10.66,'A12345674',.96,'customer_label_in_ocr_text']);
+  assert.equal(archiveIssue({document_on:r.date,total:r.total,tipo:r.direction,invoice_currency:r.currency,date_confidence:r.confidence,total_confidence:r.totalConfidence,direction_confidence:r.directionConfidence}),null);
+  // Our tax id before the label (an invoice of ours): no direction.
+  const ours=content.replace('(CIF/NIF: B19753805)','').replace('AREAS DE SERVICIO EJEMPLO SL','LEDENS B19753805');
+  assert.equal(extractInvoice({analyzeResult:{...photo.analyzeResult,content:ours}}).direction,null);
+});
+
 test('a low-confidence OCR date is confirmed when it is the only full date printed, by the words that read it',async()=>{
   const {archiveIssue}=await import('../src/ingestion/completeness.js');
   const ticket=(content,date='2026-11-03')=>{const m=/\d{2}-\d{2}-\d{4}/.exec(content);return {analyzeResult:{content,documents:[{fields:{InvoiceDate:{valueDate:date,confidence:.439},
