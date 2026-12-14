@@ -330,3 +330,13 @@ test('«Facturas emitidas» over HTTP: the register and its PDFs for an admin, 4
     server.close();
   }
 });
+
+test('the next number skips every number already used, however many follow in a row', async () => {
+  const s = as(admin, () => new Date('2027-02-01T10:00:00Z'));
+  assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Inicio de serie', total: '10', ivaPct: '21', numero: '1T2027-5000' })).numero, '1T2027-5000');
+  await db.query(`INSERT INTO ledens.documents(numerodocumento,document_on,tipo,tercero,total)
+    SELECT '1T2027-'||g,'2027-01-20','Cobrar','Otro',1 FROM generate_series(5001,6200) g`);
+  const next = (await s.prepare(velez)).numero;
+  assert.equal(next, '1T2027-6201', '1.200 numbers used in a row are all skipped');
+  assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Siguiente libre', total: '10', ivaPct: '21' })).numero, '1T2027-6201');
+});

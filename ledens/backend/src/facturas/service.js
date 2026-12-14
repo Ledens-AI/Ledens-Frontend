@@ -154,8 +154,18 @@ export class FacturasService {
       }
       numero = `${quarter}T${year}-${max + 1}`;
     }
-    for (let i = 0; i < 1000 && await this.taken(db, numero); i++) numero = nextAfter(numero, quarter, year);
+    // Every number already used, read once: however many follow in a row, the
+    // first free one is found (each step gives a new number, so it ends).
+    const used = await this.usedNumbers(db);
+    for (let i = 0; i <= used.size && used.has(numero.toUpperCase()); i++) numero = nextAfter(numero, quarter, year);
     return numero;
+  }
+
+  // The numbers no new invoice may take: ours and the accounting's own sales invoices.
+  async usedNumbers(db) {
+    const sources = ['SELECT upper(btrim(numero)) n FROM facturas'];
+    if (await this.exists(db, 'ledens.documents')) sources.push("SELECT upper(btrim(numerodocumento)) FROM ledens.documents WHERE tipo IS DISTINCT FROM 'Pagar' AND numerodocumento IS NOT NULL");
+    return new Set((await db.query(sources.join(' UNION '))).rows.map((r) => r.n));
   }
 
   async taken(db, numero) {
@@ -301,9 +311,12 @@ export class FacturasService {
       const fecha = this.today();
       const numero = typed || await this.nextNumber(db, fecha);
       if (await this.taken(db, numero)) fail(409, `Ya existe una factura con el número ${numero}`);
+      // created_at is the moment of issuing, taken under the lock (not now(), the
+      // start of the transaction): the register's «last created» is always the last
+      // one numbered, even when two admins issue at once.
       const row = (await db.query(`INSERT INTO facturas (numero, fecha, project_id, project_code, project_name, emisor, cliente_nombre, cliente_nif, cliente_direccion,
-          cliente_telefono, cliente_email, concepto, base, iva_pct, iva, total, porcentaje, created_by)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+          cliente_telefono, cliente_email, concepto, base, iva_pct, iva, total, porcentaje, created_by, created_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,clock_timestamp()) RETURNING id`,
       [numero, fecha, p.id, p.code, p.name, JSON.stringify(EMISOR), cliente.nombre, cliente.nif, cliente.direccion, cliente.telefono, cliente.email,
         concepto, money(base), rate, money(iva), money(total), porcentaje, this.user.id || null])).rows[0];
       await db.query(`INSERT INTO proyecto_facturacion (project_id, nombre, nif, direccion, telefono, email, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7)
