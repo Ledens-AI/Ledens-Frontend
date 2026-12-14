@@ -179,7 +179,7 @@ test('issuing: base and VAT from the total, client data kept, numbers correlativ
   assert.match(log[0].detail, /P2026-026 · Comunidad Concepción Velez · Comunidad de propietarios Monte Azul \(H29123452\) · 1200\.00 € con IVA \(21 %\)/);
 });
 
-test('the next number is one more than the last invoice created: the quarter and year follow the date, a typed start is followed', async () => {
+test('the next number is one more than the last invoice created that year; each year starts again at 1', async () => {
   const s = as(admin);
   // The last one created is 4T2026-900; the accounting already has a sales invoice 4T2026-902.
   await db.query("INSERT INTO ledens.documents(numerodocumento,document_on,tipo,tercero,total) VALUES ('4T2026-902','2026-11-20','Cobrar','Otro',100)");
@@ -187,14 +187,18 @@ test('the next number is one more than the last invoice created: the quarter and
   assert.deepEqual((await s.prepare(velez)).ultima, { numero: '4T2026-900', fecha: '2026-11-25', proyecto: 'P2026-026 · Comunidad Concepción Velez' });
   assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Sin número escrito', total: '10', ivaPct: '21' })).numero, '4T2026-901');
   assert.equal((await s.prepare(velez)).numero, '4T2026-903', 'a number the accounting already used is skipped');
-  // In January the quarter and year change and the count goes on (only a whole number already used is skipped).
+  // In January the year's series starts again at 1: there is no invoice of 2027 yet.
   const d = await as(admin, () => new Date('2026-12-31T23:30:00Z')).prepare(velez);
   assert.equal(d.fecha, '2027-01-01', 'Madrid is already in 2027');
-  assert.equal(d.numero, '1T2027-902');
-  // A new start typed by hand is followed from then on.
+  assert.equal(d.numero, '1T2027-1');
+  assert.equal(d.anio, '2027');
+  assert.equal(d.ultima, null, 'no invoice of 2027 yet');
   const jan = as(admin, () => new Date('2027-01-05T10:00:00Z'));
-  assert.equal((await jan.issue(velez, { cliente: datos(), concepto: 'Primera de 2027', total: '10', ivaPct: '21', numero: '1T2027-1' })).numero, '1T2027-1');
+  assert.equal((await jan.issue(velez, { cliente: datos(), concepto: 'Primera de 2027', total: '10', ivaPct: '21' })).numero, '1T2027-1');
   assert.equal((await jan.prepare(velez)).numero, '1T2027-2');
+  assert.equal((await jan.prepare(velez)).ultima.numero, '1T2027-1');
+  // Each year keeps its own series: 2026's still follows its last one (4T2026-902 is the accounting's).
+  assert.equal((await as(admin, () => new Date('2026-12-20T10:00:00Z')).prepare(velez)).numero, '4T2026-903');
   // Any other form: its last digits go up, zeros kept; without digits the series starts.
   assert.equal(nextAfter('4t2026-0099', 4, '2026'), '4T2026-0100');
   assert.equal(nextAfter('FAC-0099', 1, '2027'), 'FAC-0100');
@@ -211,6 +215,7 @@ test('«Facturas emitidas»: every invoice, the last created first, with totals,
   assert.equal(all.rows[0].numero, '1T2027-1', 'the last created first');
   assert.equal(all.ultima.numero, '1T2027-1');
   assert.equal(all.siguiente, '1T2027-2', 'the same number «Generar factura» offers');
+  assert.equal(all.anio, '2027');
   const r = all.rows[0];
   assert.deepEqual([r.cliente, r.nif, r.proyecto.code, r.creadaPor], ['Comunidad de propietarios Monte Azul', 'H29123452', 'P2026-026', 'Admin']);
   // Search, project and dates.
@@ -339,4 +344,11 @@ test('the next number skips every number already used, however many follow in a 
   const next = (await s.prepare(velez)).numero;
   assert.equal(next, '1T2027-6201', '1.200 numbers used in a row are all skipped');
   assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Siguiente libre', total: '10', ivaPct: '21' })).numero, '1T2027-6201');
+});
+
+test('the first invoice of a year follows the accounting\'s own sales invoices of that year, when it has some', async () => {
+  await db.query("INSERT INTO ledens.documents(numerodocumento,document_on,tipo,tercero,total) VALUES ('1T2028-7','2028-01-03','Cobrar','Otro',100),('1T2028-40','2028-01-03','Pagar','Proveedor',-5)");
+  const d = await as(admin, () => new Date('2028-01-10T10:00:00Z')).prepare(velez);
+  assert.deepEqual([d.numero, d.ultima], ['1T2028-8', null], 'a supplier\'s 1T2028-40 does not count');
+  assert.equal((await as(admin, () => new Date('2029-02-01T10:00:00Z')).prepare(velez)).numero, '1T2029-1');
 });
