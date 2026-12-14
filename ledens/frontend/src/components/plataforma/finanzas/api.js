@@ -118,6 +118,31 @@ export const api = {
   reconciliation: (f) => request('GET', '/api/finanzas/conciliacion' + qs(f)),
   // Movimientos conciliados (admins): classification and its change.
   reconciled: (f) => request('GET', '/api/finanzas/conciliados' + qs(f)),
+  // Facturas emitidas (admins): the register of the invoices issued from Ledens,
+  // the last created first, with totals, the last one and the next number.
+  invoices: (f) => request('GET', '/api/finanzas/facturas' + qs(f)),
+  // The PDF of an invoice of the register, saved by the browser with the name the backend gives it.
+  invoicePdf: async (id) => {
+    let r;
+    try {
+      r = await fetch(`/api/finanzas/facturas/${id}/pdf`, { headers: viewAsHeaders() });
+    } catch {
+      throw new ApiError(0, 'Error de conexión. Comprueba tu red e inténtalo de nuevo.');
+    }
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      throw new ApiError(r.status, data.error || 'No se pudo descargar la factura.', data);
+    }
+    const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'factura.pdf';
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  },
   reclassify: (recordId, body) => request('PUT', `/api/finanzas/conciliados/${recordId}/clasificacion`, body),
   // Pago a trabajadores (backend: FinanzasService.classifyWorkerPayments …).
   classifyWorkerPayments: (movementIds) => request('POST', '/api/finanzas/conciliacion/pago-trabajadores', { movementIds }),

@@ -2,12 +2,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import express from 'express';
-import { FacturasService } from '../src/facturas/service.js';
+import { FacturasService, nextAfter } from '../src/facturas/service.js';
 import { nifProblem } from '../src/facturas/nif.js';
 import { euros, facturaPdf } from '../src/facturas/pdf.js';
 import { EMISOR } from '../src/facturas/emisor.js';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createPresupuestosRouter } from '../src/routes/presupuestos.js';
+import { createFinanzasRouter } from '../src/routes/finanzas.js';
 import { ProjectsService } from '../src/finanzas/projects.js';
 // Facturas a clientes of a project (migration 049) on PGlite: users/audit_log,
 // the presupuestos migrations and the ledens.* tables the invoices read
@@ -168,7 +169,7 @@ test('issuing: base and VAT from the total, client data kept, numbers correlativ
   await assert.rejects(s.issue(velez, { cliente: datos(), concepto: 'x', total: '10', ivaPct: '21', numero: '4T2026<script>' }), { status: 400 });
   const h = await s.issue(velez, { cliente: datos(), concepto: 'x', total: '10', ivaPct: '21', numero: '4T2026-500' });
   assert.equal(h.numero, '4T2026-500');
-  assert.equal((await s.prepare(velez)).numero, '4T2026-501', 'the series continues from the highest');
+  assert.equal((await s.prepare(velez)).numero, '4T2026-501', 'the series continues from the last invoice created');
   // A supplier's number may coincide: it is the supplier's own series.
   assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'x', total: '10', ivaPct: '21', numero: '4T2026-900' })).numero, '4T2026-900');
 
@@ -178,11 +179,56 @@ test('issuing: base and VAT from the total, client data kept, numbers correlativ
   assert.match(log[0].detail, /P2026-026 · Comunidad Concepción Velez · Comunidad de propietarios Monte Azul \(H29123452\) · 1200\.00 € con IVA \(21 %\)/);
 });
 
-test('a new year starts its own series; the quarter follows the date', async () => {
+test('the next number is one more than the last invoice created: the quarter and year follow the date, a typed start is followed', async () => {
+  const s = as(admin);
+  // The last one created is 4T2026-900; the accounting already has a sales invoice 4T2026-902.
+  await db.query("INSERT INTO ledens.documents(numerodocumento,document_on,tipo,tercero,total) VALUES ('4T2026-902','2026-11-20','Cobrar','Otro',100)");
+  assert.equal((await s.prepare(velez)).numero, '4T2026-901');
+  assert.deepEqual((await s.prepare(velez)).ultima, { numero: '4T2026-900', fecha: '2026-11-25', proyecto: 'P2026-026 · Comunidad Concepción Velez' });
+  assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Sin número escrito', total: '10', ivaPct: '21' })).numero, '4T2026-901');
+  assert.equal((await s.prepare(velez)).numero, '4T2026-903', 'a number the accounting already used is skipped');
+  // In January the quarter and year change and the count goes on (only a whole number already used is skipped).
   const d = await as(admin, () => new Date('2026-12-31T23:30:00Z')).prepare(velez);
   assert.equal(d.fecha, '2027-01-01', 'Madrid is already in 2027');
-  assert.equal(d.numero, '1T2027-1');
-  assert.equal((await as(admin, () => new Date('2026-05-10T10:00:00Z')).prepare(velez)).numero, '2T2026-901', 'our own 4T2026-900 counts');
+  assert.equal(d.numero, '1T2027-902');
+  // A new start typed by hand is followed from then on.
+  const jan = as(admin, () => new Date('2027-01-05T10:00:00Z'));
+  assert.equal((await jan.issue(velez, { cliente: datos(), concepto: 'Primera de 2027', total: '10', ivaPct: '21', numero: '1T2027-1' })).numero, '1T2027-1');
+  assert.equal((await jan.prepare(velez)).numero, '1T2027-2');
+  // Any other form: its last digits go up, zeros kept; without digits the series starts.
+  assert.equal(nextAfter('4t2026-0099', 4, '2026'), '4T2026-0100');
+  assert.equal(nextAfter('FAC-0099', 1, '2027'), 'FAC-0100');
+  assert.equal(nextAfter('sin número', 1, '2027'), '1T2027-1');
+});
+
+test('«Facturas emitidas»: every invoice, the last created first, with totals, filters, the next number and its PDF', async () => {
+  const s = as(admin, () => new Date('2027-01-05T10:00:00Z'));
+  const all = await s.register({});
+  const stored = (await db.query('SELECT count(*)::int n, sum(total)::text total FROM facturas')).rows[0];
+  assert.equal(all.total, stored.n);
+  assert.equal(all.resumen.facturas, stored.n);
+  assert.equal(Number(all.resumen.total), Number(stored.total));
+  assert.equal(all.rows[0].numero, '1T2027-1', 'the last created first');
+  assert.equal(all.ultima.numero, '1T2027-1');
+  assert.equal(all.siguiente, '1T2027-2', 'the same number «Generar factura» offers');
+  const r = all.rows[0];
+  assert.deepEqual([r.cliente, r.nif, r.proyecto.code, r.creadaPor], ['Comunidad de propietarios Monte Azul', 'H29123452', 'P2026-026', 'Admin']);
+  // Search, project and dates.
+  const q = await s.register({ q: 'segundo pago' });
+  assert.deepEqual(q.rows.map((x) => x.numero), ['4T2026-349']);
+  assert.equal(q.resumen.total, '758.50');
+  assert.equal((await s.register({ proyecto: marbella })).total, 0);
+  assert.equal((await s.register({ proyecto: velez })).total, stored.n);
+  assert.deepEqual((await s.register({ from: '2027-01-01' })).rows.map((x) => x.numero), ['1T2027-1']);
+  assert.equal((await s.register({ to: '2026-12-31', pageSize: 2 })).rows.length, 2);
+  await assert.rejects(s.register({ from: '01/01/2027' }), { status: 400 });
+  await assert.rejects(s.register({ proyecto: 'nope' }), { status: 400 });
+  await assert.rejects(as(jefe).register({}), { status: 403 });
+  // Its PDF without going through the project.
+  const { filename, bytes } = await s.pdf(null, r.id);
+  assert.equal(filename, 'Factura_1T2027-1_Comunidad_de_propietarios_Monte_Azul.pdf');
+  assert.equal(Buffer.from(bytes).subarray(0, 5).toString(), '%PDF-');
+  await assert.rejects(s.pdf(null, '00000000-0000-0000-0000-000000000000'), { status: 404 });
 });
 
 test('the default VAT is that of the project\'s approved presupuestos', async () => {
@@ -252,10 +298,45 @@ test('routes: JSON to prepare and issue, the PDF as a download', async () => {
     const pdf = await fetch(`${base}/facturas/${factura.id}/pdf`);
     assert.equal(pdf.status, 200);
     assert.equal(pdf.headers.get('content-type'), 'application/pdf');
-    assert.match(pdf.headers.get('content-disposition'), /^attachment; filename="Factura_4T2026-/);
+    assert.match(pdf.headers.get('content-disposition'), /^attachment; filename="Factura_[1-4]T\d{4}-\d+_/);
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
     assert.equal((await fetch(`${base}/facturas/00000000-0000-0000-0000-000000000000/pdf`)).status, 404);
   } finally {
     server.close();
   }
+});
+
+test('«Facturas emitidas» over HTTP: the register and its PDFs for an admin, 403 for a jefe', async () => {
+  const app = express();
+  app.use(express.json());
+  let who = admin;
+  app.use('/api/finanzas', createFinanzasRouter({ service: {}, facturas: { register: (f) => as(who).register(f), pdf: (p, id) => as(who).pdf(p, id) },
+    authenticate: (req, _res, next) => { req.user = who; next(); }, findUser: async () => null, origin: 'http://ok.test' }));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/finanzas/facturas`;
+  try {
+    const list = await (await fetch(`${base}?q=segundo&pagina=1&tam=10`)).json();
+    assert.deepEqual(list.rows.map((r) => r.numero), ['4T2026-349']);
+    assert.equal(typeof list.siguiente, 'string');
+    assert.equal((await fetch(`${base}?desde=mañana`)).status, 400);
+    const pdf = await fetch(`${base}/${list.rows[0].id}/pdf`);
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    assert.match(pdf.headers.get('content-disposition'), /^attachment; filename="Factura_4T2026-349_Comunidad_de_propietarios_Monte_Azul\.pdf"/);
+    assert.equal((await fetch(`${base}/00000000-0000-0000-0000-000000000000/pdf`)).status, 404);
+    who = jefe;
+    assert.equal((await fetch(base)).status, 403);
+  } finally {
+    server.close();
+  }
+});
+
+test('the next number skips every number already used, however many follow in a row', async () => {
+  const s = as(admin, () => new Date('2027-02-01T10:00:00Z'));
+  assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Inicio de serie', total: '10', ivaPct: '21', numero: '1T2027-5000' })).numero, '1T2027-5000');
+  await db.query(`INSERT INTO ledens.documents(numerodocumento,document_on,tipo,tercero,total)
+    SELECT '1T2027-'||g,'2027-01-20','Cobrar','Otro',1 FROM generate_series(5001,6200) g`);
+  const next = (await s.prepare(velez)).numero;
+  assert.equal(next, '1T2027-6201', '1.200 numbers used in a row are all skipped');
+  assert.equal((await s.issue(velez, { cliente: datos(), concepto: 'Siguiente libre', total: '10', ivaPct: '21' })).numero, '1T2027-6201');
 });
