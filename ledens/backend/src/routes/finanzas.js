@@ -11,6 +11,7 @@ import { ProjectsService } from '../finanzas/projects.js';
 import { WorkersService } from '../finanzas/workers.js';
 import { PayablesService } from '../finanzas/payables.js';
 import { traced, RunLogService } from '../logs/runs.js';
+import { FacturasService, attachment } from '../facturas/service.js';
 
 // Gestión financiera (/api/finanzas). Internal accounting data: admins and
 // jefes de obra only — a client never reaches any of it, whatever the
@@ -20,7 +21,7 @@ export const FINANZAS_ROLES = ['admin', 'jefe'];
 
 // `authenticate` replaces only the session lookup (tests); the role check is
 // always the real one.
-export function createFinanzasRouter({ service, projects, workers, payables, runLogs, authenticate, findUser, origin=process.env.CORS_ORIGIN, ocr } = {}) {
+export function createFinanzasRouter({ service, projects, workers, payables, runLogs, facturas, authenticate, findUser, origin=process.env.CORS_ORIGIN, ocr } = {}) {
   const router = Router();
   router.use((_req, res, next) => {
     if (!service && !isDbConfigured()) return res.status(503).json({ error: 'Gestión financiera no disponible todavía' });
@@ -395,6 +396,20 @@ export function createFinanzasRouter({ service, projects, workers, payables, run
   }));
   router.get('/logs/resumen', statusErrors(async (req, res) => {
     res.json(await logsSvc(req).summary());
+  }));
+
+  // Facturas emitidas (admins): the register of every invoice issued from a
+  // project's page, the next number and each PDF (src/facturas/service.js).
+  const facturasSvc = (req) => facturas || new FacturasService(getPool(), req.user);
+  router.get('/facturas', statusErrors(async (req, res) => {
+    const q = req.query;
+    res.json(await facturasSvc(req).register({ q: String(q.q || '').slice(0, 100), proyecto: q.proyecto || '', from: q.desde || '', to: q.hasta || '',
+      page: q.pagina, pageSize: q.tam }));
+  }));
+  router.get('/facturas/:id/pdf', statusErrors(async (req, res) => {
+    const { filename, bytes } = await facturasSvc(req).pdf(null, req.params.id);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': attachment(filename), 'Cache-Control': 'private, no-store' });
+    res.send(Buffer.from(bytes));
   }));
 
   router.use((err, _req, res, next) => {

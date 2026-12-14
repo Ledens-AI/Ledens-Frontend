@@ -22,14 +22,18 @@ import { facturaPdf } from './pdf.js';
 // itself and the client user of its obras. Whatever is missing, the admin fills
 // in before issuing; it is kept for the next invoice.
 //
-// Numbers: «<trimestre>T<año>-<n>», like 4T2026-347: n is one more than the
-// highest n of that year, among these invoices and those of the accounting
-// (ledens.documents). The admin may type another one (the first time, to
-// continue the series of invoices made outside Ledens); it must be unique.
+// Numbers: the register of invoices issued here (facturas, «Facturas emitidas»
+// in Gestión financiera) decides them. The next one is one more than the LAST
+// invoice created, like 4T2026-349 → 4T2026-350: the quarter and year follow
+// the invoice date and the count goes on (1T2027-350 in January) until the admin
+// types another start, from which it continues. A number already used, here or
+// by a sales invoice of the accounting (ledens.documents not Pagar), is
+// skipped. With no invoice yet, the series continues the accounting's (the
+// highest n of the year). A typed number must be unique.
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 const cents = (v) => Math.round(Number(v || 0) * 100);
 const money = (c) => (Math.round(c) / 100).toFixed(2);
-const NUMBER_FORM = /^([1-4])T(\d{4})-(\d+)$/i;
+const NUMBER_FORM = /^[1-4]T\d{4}-(\d+)$/i;
 const MAX_TOTAL = 10_000_000_00;
 
 const FIELDS = {
@@ -66,6 +70,21 @@ function amount(v, field, { max }) {
   if (c > max) fail(400, `${field} demasiado alto`);
   return c;
 }
+
+// The number after `numero`, dated in `quarter`/`year`: «4T2026-349» → «1T2027-350»
+// in January; any other form keeps its text and adds one to its last digits,
+// zeros included («FAC-0099» → «FAC-0100»); without digits, the series starts.
+export function nextAfter(numero, quarter, year) {
+  const s = String(numero ?? '').trim();
+  const bump = (d) => String(BigInt(d) + 1n).padStart(d.length, '0');
+  const m = s.match(NUMBER_FORM);
+  if (m) return `${quarter}T${year}-${bump(m[1])}`;
+  const t = s.match(/^(.*?)(\d+)$/);
+  return t ? `${t[1]}${bump(t[2])}` : `${quarter}T${year}-1`;
+}
+
+// Content-Disposition of a downloaded invoice PDF.
+export const attachment = (filename) => `attachment; filename="${filename.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 
 export class FacturasService {
   constructor(pool, user, { now = () => new Date() } = {}) { this.pool = pool; this.user = user; this.now = now; }
@@ -112,15 +131,31 @@ export class FacturasService {
     return p;
   }
 
-  // The next number of the series for `fecha`'s year: «4T2026-348».
+  // The last invoice created in the register (whatever its number), or null.
+  async last(db = this.pool) {
+    return (await db.query(`SELECT id, numero, fecha::text fecha, project_code, project_name, created_at FROM facturas
+      ORDER BY created_at DESC, numero DESC LIMIT 1`)).rows[0] || null;
+  }
+
+  // The number the next invoice dated `fecha` takes: one more than the last one
+  // created (see the head of this file), skipping any already used.
   async nextNumber(db, fecha) {
     const year = fecha.slice(0, 4), quarter = Math.floor((Number(fecha.slice(5, 7)) - 1) / 3) + 1;
-    const re = `^[1-4]T${year}-([0-9]{1,9})$`;
-    const sources = ['SELECT upper(btrim(numero)) n FROM facturas'];
-    // Supplier invoices (Pagar) carry the supplier's own numbering.
-    if (await this.exists(db, 'ledens.documents')) sources.push("SELECT upper(btrim(numerodocumento)) FROM ledens.documents WHERE tipo IS DISTINCT FROM 'Pagar'");
-    const max = (await db.query(`SELECT coalesce(max(substring(n from $1)::bigint), 0) m FROM (${sources.join(' UNION ALL ')}) x WHERE n ~ $1`, [re])).rows[0].m;
-    return `${quarter}T${year}-${Number(max) + 1}`;
+    const last = await this.last(db);
+    let numero;
+    if (last) numero = nextAfter(last.numero, quarter, year);
+    else {
+      // The register is empty: continue the accounting's sales invoices of the year.
+      let max = 0;
+      if (await this.exists(db, 'ledens.documents')) {
+        const re = `^[1-4]T${year}-([0-9]{1,9})$`;
+        max = Number((await db.query(`SELECT coalesce(max(substring(n from $1)::bigint), 0) m FROM (SELECT upper(btrim(numerodocumento)) n FROM ledens.documents
+          WHERE tipo IS DISTINCT FROM 'Pagar') x WHERE n ~ $1`, [re])).rows[0].m);
+      }
+      numero = `${quarter}T${year}-${max + 1}`;
+    }
+    for (let i = 0; i < 1000 && await this.taken(db, numero); i++) numero = nextAfter(numero, quarter, year);
+    return numero;
   }
 
   async taken(db, numero) {
@@ -224,7 +259,7 @@ export class FacturasService {
       cliente, origen, faltan,
       // The project's CIF/NIF: entered only in Proyectos (null problema = fine).
       cif: { falta: !cliente.nif, problema: cifProblema, sugerido: sugerido ? { nif: sugerido[0], origen: ORIGIN[sugerido[1]] } : null },
-      fecha, numero: await this.nextNumber(this.pool, fecha), ivaPct,
+      fecha, numero: await this.nextNumber(this.pool, fecha), ultima: await this.lastSummary(), ivaPct,
       concepto: work ? `Reforma en ${work}` : `Reforma: ${clean(p.name) || 'obra'}`,
       emisor: EMISOR,
       facturas,
@@ -282,11 +317,58 @@ export class FacturasService {
     return (await this.invoices(projectId)).find((f) => f.id === id);
   }
 
-  // The PDF of one invoice of the project, with its download name.
+  // The last invoice created, as the dialog and the register show it.
+  async lastSummary() {
+    const l = await this.last();
+    return l ? { numero: l.numero, fecha: l.fecha, proyecto: [l.project_code, l.project_name].filter(Boolean).join(' · ') || null } : null;
+  }
+
+  // «Facturas emitidas» (Gestión financiera): the register of every invoice
+  // issued here, one row each, the last created first, with what the filtered
+  // ones add up to, the last one created and the number the next one will take.
+  async register({ q = '', proyecto = '', from = '', to = '', page = 1, pageSize = 25 } = {}) {
+    this.access();
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 25)), p = Math.max(1, Math.min(4000, Number(page) || 1));
+    const params = ['%' + String(q).slice(0, 100) + '%'];
+    const where = ["concat_ws(' ', f.numero, f.cliente_nombre, f.cliente_nif, f.concepto, f.project_code, f.project_name) ILIKE $1"];
+    if (proyecto) {
+      if (!isUuid(proyecto)) fail(400, 'Proyecto no válido');
+      params.push(proyecto);
+      where.push(`f.project_id=$${params.length}`);
+    }
+    for (const [v, op] of [[from, '>='], [to, '<=']]) {
+      if (!v) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v))) fail(400, 'Fecha no válida');
+      params.push(v);
+      where.push(`f.fecha ${op} $${params.length}::date`);
+    }
+    const w = where.join(' AND ');
+    const [rows, sum, siguiente, ultima] = await Promise.all([
+      this.pool.query(`SELECT f.id, f.numero, f.fecha::text fecha, f.project_id, f.project_code, f.project_name, f.cliente_nombre, f.cliente_nif, f.concepto,
+          f.base::text base, f.iva_pct::text iva_pct, f.iva::text iva, f.total::text total, f.porcentaje::text porcentaje, f.created_at,
+          coalesce(u.name, u.email) creada_por
+        FROM facturas f LEFT JOIN users u ON u.id=f.created_by WHERE ${w}
+        ORDER BY f.created_at DESC, f.numero DESC LIMIT ${size} OFFSET ${(p - 1) * size}`, params).then((r) => r.rows),
+      this.pool.query(`SELECT count(*)::int n, coalesce(sum(f.base),0)::text base, coalesce(sum(f.iva),0)::text iva, coalesce(sum(f.total),0)::text total
+        FROM facturas f WHERE ${w}`, params).then((r) => r.rows[0]),
+      this.nextNumber(this.pool, this.today()),
+      this.lastSummary(),
+    ]);
+    return {
+      rows: rows.map((f) => ({ id: f.id, numero: f.numero, fecha: f.fecha, cliente: f.cliente_nombre, nif: f.cliente_nif, concepto: f.concepto,
+        proyecto: { id: f.project_id, code: f.project_code, name: f.project_name }, base: f.base, ivaPct: String(Number(f.iva_pct)), iva: f.iva, total: f.total,
+        porcentaje: f.porcentaje === null ? null : String(Number(f.porcentaje)), creadaPor: f.creada_por, createdAt: f.created_at })),
+      total: sum.n, page: p, pageSize: size,
+      resumen: { facturas: sum.n, base: sum.base, iva: sum.iva, total: sum.total },
+      siguiente, ultima,
+    };
+  }
+
+  // The PDF of one invoice: of the project given, or (register) any.
   async pdf(projectId, facturaId) {
     this.access();
-    if (!isUuid(projectId) || !isUuid(facturaId)) fail(404, 'Factura no encontrada');
-    const f = (await this.pool.query('SELECT *, fecha::text fecha FROM facturas WHERE id=$1 AND project_id=$2', [facturaId, projectId])).rows[0];
+    if ((projectId !== null && !isUuid(projectId)) || !isUuid(facturaId)) fail(404, 'Factura no encontrada');
+    const f = (await this.pool.query('SELECT *, fecha::text fecha FROM facturas WHERE id=$1 AND ($2::uuid IS NULL OR project_id=$2)', [facturaId, projectId])).rows[0];
     if (!f) fail(404, 'Factura no encontrada');
     const plain = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
     return { filename: `Factura_${plain(f.numero)}_${plain(f.cliente_nombre)}.pdf`, bytes: await facturaPdf(f) };

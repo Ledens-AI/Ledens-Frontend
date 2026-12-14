@@ -21,7 +21,7 @@ import { ganttAgenteDraft } from '../presupuestos/ganttAgente.js';
 import { agenteDraft, agenteFromEnv } from '../presupuestos/agente.js';
 import { agenteChat } from '../presupuestos/agenteChat.js';
 import { getStorage } from '../obras/storage.js';
-import { FacturasService } from '../facturas/service.js';
+import { FacturasService, attachment } from '../facturas/service.js';
 
 // Presupuestos para clientes y obras en curso (/api/presupuestos). Every role
 // reaches it; what each one sees and may do is decided per row in
@@ -143,7 +143,7 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
       const { filename, bytes } = await facturas(req).pdf(req.params.projectId, req.params.facturaId);
       res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        'Content-Disposition': attachment(filename),
         'Cache-Control': 'private, no-store',
       });
       res.send(Buffer.from(bytes));
