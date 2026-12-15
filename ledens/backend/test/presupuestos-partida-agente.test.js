@@ -30,6 +30,9 @@ function fake(responses) {
 const use = (name, input, id = `tu_${name}`) => ({ type: 'tool_use', id, name, input });
 const turn = (content, stop_reason = 'tool_use', extra = {}) => ({ content, stop_reason, model: 'claude-opus-5-5', ...extra });
 
+// The check that comes before the research: «no similar partida in the base».
+const SIN = () => turn([use('informar_similares', { similares: [] }, 'tu_check')]);
+
 const PROPUESTA = () => ({
   nombre: 'Alicatado de paredes con azulejo porcelánico 60x30', descripcion: 'Suministro y colocación de azulejo porcelánico 60x30 con adhesivo C2 y rejuntado. Incluye cortes y limpieza.',
   unidad: 'm²', categoriaCodigo: 'CAT-002', palabrasClave: ['alicatado', 'azulejo', 'baño'], incluyeMateriales: 'SI',
@@ -72,7 +75,7 @@ before(async () => {
       ('PA-001','Revestimientos','Alicatado de paredes con azulejo cerámico','m²', 60.5, 50, 'SI', 10),
       ('PA-002','Albañilería','Tabique de ladrillo hueco doble','m²', 30.25, 25, 'SI', 12);`);
   for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql',
-    '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql', '058_material_generico.sql', '055_partida_agente.sql']) await db.exec(await migration(m));
+    '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql', '058_material_generico.sql', '055_partida_agente.sql', '059_partida_agente_similares.sql']) await db.exec(await migration(m));
   [admin, jefe, cliente] = (await db.query(`INSERT INTO users(email,name,role) VALUES ('a@pa.test','Admin','admin'),('j@pa.test','Jefe','jefe'),('c@pa.test','Cliente','client') RETURNING id,email,name,role`)).rows;
   await db.query(`INSERT INTO inventory.tool_types(name, category, tracking) VALUES ('Escalera de tijera','Acceso','individual'),('Llana dentada','Albañilería','individual'),('Cinta adhesiva','Consumibles','consumible')`);
   const mat = async (code, name, unit, content, net, min, max) => (await db.query(`INSERT INTO materiales(supplier_key, supplier_name, supplier_code, identity, name, purchase_unit, content_qty, content_unit, last_net, min_net, max_net, purchases)
@@ -99,6 +102,7 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   resetSyncCache();
   const before = (await db.query('SELECT count(*)::int n FROM ledens.work_items')).rows[0].n;
   const client = fake([
+    SIN(),
     turn([use('buscar_partidas_base', { texto: 'alicatado azulejo' }, 'tu_1'), use('buscar_materiales', { texto: 'azulejo 60x30' }, 'tu_2')]),
     turn([{ type: 'server_tool_use', id: 'srv_1', name: 'web_search', input: { query: 'precio alicatado m2 Málaga 2026' } }], 'pause_turn'),
     turn([{ type: 'web_search_tool_result', tool_use_id: 'srv_1', content: [{ type: 'web_search_result', url: 'https://www.precios.example.es/alicatado-malaga/', title: 'Precio alicatado Málaga' }] },
@@ -114,8 +118,14 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   assert.equal(r.estado, 'lista', r.error);
   assert.equal((await db.query('SELECT count(*)::int n FROM ledens.work_items')).rows[0].n, before, 'the base is untouched');
 
+  // The check came first: cheap (low effort), no web search, and it saw the closest partidas of the base.
+  const check = client.calls[0];
+  assert.deepEqual(check.output_config, { effort: 'low' });
+  assert.deepEqual(check.tools.map((t) => t.name), ['buscar_partidas_base', 'informar_similares']);
+  assert.match(check.messages[0].content[0].text, /PA-001 · Alicatado de paredes con azulejo cerámico · m²/);
+
   // What was sent: the model, the web search localised in Málaga, effort and fallbacks, our tools.
-  const first = client.calls[0];
+  const first = client.calls[1];
   assert.equal(first.model, 'claude-opus-5-5');
   assert.deepEqual(first.output_config, { effort: 'high' });
   assert.equal(first.fallbacks, 'default');
@@ -130,7 +140,7 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   assert.match(ctx, /Unidad deseada: m²/);
 
   // The tool results the model got: the catalogue with ids and net prices, similar partidas of the base.
-  const res1 = client.calls[1].messages.at(-1).content;
+  const res1 = client.calls[2].messages.at(-1).content;
   const partidas = JSON.parse(res1.find((b) => b.tool_use_id === 'tu_1').content);
   assert.equal(partidas[0].id_partida, 'PA-001');
   const mats = JSON.parse(res1.find((b) => b.tool_use_id === 'tu_2').content);
@@ -138,9 +148,9 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   assert.equal(mats[0].ultimoPrecioNetoPorUnidadCompra, 28.8);
   assert.match(mats[0].contenido, /1\.44 m² por caja/);
   // pause_turn: the paused turn goes back as is, with no extra user message.
-  assert.equal(client.calls[2].messages.at(-1).role, 'assistant');
-  assert.equal(client.calls[2].messages.at(-1).content[0].type, 'server_tool_use');
-  const cost = JSON.parse(client.calls[3].messages.at(-1).content[0].content);
+  assert.equal(client.calls[3].messages.at(-1).role, 'assistant');
+  assert.equal(client.calls[3].messages.at(-1).content[0].type, 'server_tool_use');
+  const cost = JSON.parse(client.calls[4].messages.at(-1).content[0].content);
   assert.equal(cost.errores.length, 1, 'adhesive measured in ud is refused');
   assert.match(cost.errores[0], /tiene que ser kg o saco|kg/);
   assert.equal(cost.filas[0].costePorUnidadDePartida.net, 22, '1 m² × 1,10 × 20 €');
@@ -176,36 +186,36 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
 
 test('a price below the cost of the materials is flagged; a text-only answer is pushed once, then fails', async () => {
   const cheap = PROPUESTA(); cheap.precio.sinIva = 10;
-  const a = svc(admin, fake([turn([use('proponer_partida', cheap)])]));
+  const a = svc(admin, fake([SIN(), turn([use('proponer_partida', cheap)])]));
   const s = await a.start({ texto: 'Alicatado barato' }); await a.pending;
   assert.ok((await a.get(s.id)).borrador.advertencias.some((x) => /no cubre ni el coste de los materiales/.test(x)));
 
-  const idle = fake([turn([{ type: 'text', text: 'Creo que…' }], 'end_turn'), turn([{ type: 'text', text: 'No sé' }], 'end_turn')]);
+  const idle = fake([SIN(), turn([{ type: 'text', text: 'Creo que…' }], 'end_turn'), turn([{ type: 'text', text: 'No sé' }], 'end_turn')]);
   const b = svc(admin, idle);
   const s2 = await b.start({ texto: 'Algo que no sabe hacer' }); await b.pending;
   const r2 = await b.get(s2.id);
   assert.equal(r2.estado, 'error');
   assert.match(r2.error, /no ha llegado a proponer una partida/);
-  assert.match(idle.calls[1].messages.at(-1).content[0].text, /proponer_partida/);
+  assert.match(idle.calls[2].messages.at(-1).content[0].text, /proponer_partida/);
 });
 
 test('the model proposes an invalid partida: it is told so and can fix it; an API failure becomes a clear error', async () => {
-  const fixed = fake([turn([use('proponer_partida', { nombre: 'X', descripcion: 'd', unidad: 'm²', precio: { sinIva: 0, resumen: 'r' }, razonamiento: 'r' }, 'tu_a')]),
+  const fixed = fake([SIN(), turn([use('proponer_partida', { nombre: 'X', descripcion: 'd', unidad: 'm²', precio: { sinIva: 0, resumen: 'r' }, razonamiento: 'r' }, 'tu_a')]),
     turn([use('proponer_partida', PROPUESTA(), 'tu_b')])]);
   const a = svc(admin, fixed);
   const s = await a.start({ texto: 'Alicatado de paredes' }); await a.pending;
   assert.equal((await a.get(s.id)).estado, 'lista');
-  const err = fixed.calls[1].messages.at(-1).content[0];
+  const err = fixed.calls[2].messages.at(-1).content[0];
   assert.equal(err.is_error, true);
   assert.match(err.content, /precio de venta/);
 
   const boom = Object.assign(new Error('rate'), { status: 429 });
-  const b = svc(admin, fake([boom, boom]));
+  const b = svc(admin, fake([SIN(), boom]));
   const s2 = await b.start({ texto: 'Alicatado de paredes' }); await b.pending;
   const r2 = await b.get(s2.id);
   assert.equal(r2.estado, 'error');
   assert.match(r2.error, /saturada/);
-  const c = svc(admin, fake([turn([{ type: 'text', text: 'no' }], 'refusal')]));
+  const c = svc(admin, fake([SIN(), turn([{ type: 'text', text: 'no' }], 'refusal')]));
   const s3 = await c.start({ texto: 'Alicatado de paredes' }); await c.pending;
   assert.match((await c.get(s3.id)).error, /no ha podido atender/);
 });
@@ -279,7 +289,7 @@ test('create: re-validates, adds the partida with its recipe and rendimiento in 
 });
 
 test('create: a new category gets the next CAT-###; a base that refuses the rendimiento columns still gets the partida', async () => {
-  const client = fake([turn([use('proponer_partida', { ...PROPUESTA(), nombre: 'Rodapié cerámico', unidad: 'ml', categoriaCodigo: null, categoriaNueva: 'Remates', materiales: [], herramientas: [] })])]);
+  const client = fake([SIN(), turn([use('proponer_partida', { ...PROPUESTA(), nombre: 'Rodapié cerámico', unidad: 'ml', categoriaCodigo: null, categoriaNueva: 'Remates', materiales: [], herramientas: [] })])]);
   const s = svc(admin, client);
   const st = await s.start({ texto: 'Rodapié cerámico en baño' }); await s.pending;
   const d = (await s.get(st.id)).borrador;
@@ -296,4 +306,87 @@ test('create: a new category gets the next CAT-###; a base that refuses the rend
   assert.equal(w.rendimientodiariocuadrilla, null);
   assert.match(w.observacionesplanificacion, /9 ml por jornada/, 'the estimate is kept in the text');
   assert.equal((await db.query("SELECT count(*)::int n FROM ledens.work_categories WHERE name='Remates'")).rows[0].n, 1);
+});
+
+// ── Similar partidas: the admin decides before anything is researched ───────
+const SIMILARES = () => turn([use('informar_similares', { similares: [
+  { codigo: 'PA-001', parecido: 'muy_parecida', motivo: 'Mismo alicatado; la existente es cerámico y no porcelánico.' },
+  { codigo: 'PA-999', parecido: 'igual', motivo: 'Una partida que no existe' },
+  { codigo: 'pa-001', parecido: 'igual', motivo: 'repetida' },
+] }, 'tu_check')]);
+
+test('a similar partida in the base stops the run before the research and waits for the admin', async () => {
+  const before = (await db.query('SELECT count(*)::int n FROM ledens.work_items')).rows[0].n;
+  const client = fake([turn([use('buscar_partidas_base', { texto: 'revestimiento cerámico' }, 'tu_s')]), SIMILARES()]);
+  const s = svc(admin, client);
+  const st = await s.start({ texto: 'Alicatado de paredes de baño con azulejo porcelánico 60x30', unidad: 'm²' });
+  await s.pending;
+  const r = await s.get(st.id);
+  assert.equal(r.estado, 'similares', r.error);
+  assert.equal(r.borrador, null, 'nothing was researched');
+  assert.equal(client.calls.length, 2, 'only the check ran: no web search was paid for');
+  assert.ok(client.calls.every((c) => !c.tools.some((t) => t.name === 'web_search')));
+  // The model searched the base with its own words; the result only keeps real partidas, once, with the base's own data.
+  assert.equal(JSON.parse(client.calls[1].messages.at(-1).content[0].content)[0].id_partida, 'PA-001');
+  assert.equal(r.similares.length, 1, 'an invented code and a repeated one are dropped');
+  const x = r.similares[0];
+  assert.deepEqual([x.code, x.name, x.unit, x.priceIncl, x.active, x.parecido, x.mismaUnidad], ['PA-001', 'Alicatado de paredes con azulejo cerámico', 'm²', 60.5, true, 'muy_parecida', true]);
+  assert.match(x.motivo, /cerámico y no porcelánico/);
+  assert.ok(r.pasos.some((p) => /ya tiene una igual o parecida/.test(p.texto)));
+  assert.equal((await db.query('SELECT count(*)::int n FROM ledens.work_items')).rows[0].n, before);
+  await assert.rejects(s.create(st.id, {}), { status: 409 }, 'it cannot be created while the decision is pending');
+});
+
+test('decide: use an existing partida (nothing is created) — only the admin, only once, only one of those shown', async () => {
+  const s = svc(admin, fake([SIMILARES()]));
+  const st = await s.start({ texto: 'Alicatado de paredes de baño con azulejo porcelánico 60x30' });
+  await s.pending;
+  await assert.rejects(svc(jefe, fake([])).decide(st.id, { accion: 'existente', code: 'PA-001' }), { status: 403 });
+  await assert.rejects(s.decide(st.id, { accion: 'otra' }), { status: 400 });
+  await assert.rejects(s.decide(st.id, { accion: 'existente', code: 'PA-002' }), { status: 400 }, 'PA-002 was not offered');
+  await assert.rejects(s.decide(st.id, {}), { status: 400 });
+  await assert.rejects(s.decide(draftId, { accion: 'nueva' }), { status: 409 }, 'a draft that is not waiting');
+  const r = await s.decide(st.id, { accion: 'existente', code: 'pa-001' });
+  assert.equal(r.estado, 'existente'); assert.equal(r.existente, 'PA-001');
+  await assert.rejects(s.decide(st.id, { accion: 'nueva' }), { status: 409 });
+  assert.equal((await s.get(st.id)).existente, 'PA-001');
+});
+
+test('decide: create a new one anyway — the research runs, told which partidas exist and that the new one must differ', async () => {
+  const total = async () => (await db.query('SELECT count(*)::int n FROM ledens.work_items')).rows[0].n;
+  const antes = await total();
+  const client = fake([SIMILARES(), turn([use('proponer_partida', { ...PROPUESTA(), nombre: 'Alicatado de paredes con porcelánico rectificado 60x30' }, 'tu_p')])]);
+  const s = svc(admin, client);
+  const st = await s.start({ texto: 'Alicatado de paredes de baño con azulejo porcelánico 60x30', unidad: 'm²' });
+  await s.pending;
+  assert.equal((await s.get(st.id)).estado, 'similares');
+  const started = await s.decide(st.id, { accion: 'nueva' });
+  assert.equal(started.estado, 'trabajando');
+  await s.pending;
+  const r = await s.get(st.id);
+  assert.equal(r.estado, 'lista', r.error);
+  assert.equal(client.calls.length, 2, 'the check is not repeated');
+  const research = client.calls[1];
+  assert.ok(research.tools.some((t) => t.name === 'web_search'));
+  assert.match(research.messages[0].content[0].text, /decidido crear una NUEVA igualmente:\nPA-001 · Alicatado de paredes con azulejo cerámico · m² · muy parecida — Mismo alicatado/);
+  assert.equal(r.borrador.name, 'Alicatado de paredes con porcelánico rectificado 60x30');
+  assert.equal(r.similares.length, 1, 'what was shown stays on record');
+  await assert.rejects(s.decide(st.id, { accion: 'nueva' }), { status: 409 });
+  assert.equal(await total(), antes, 'a draft only: nothing in the base until the admin creates it');
+});
+
+test('if the model cannot do the check, the text similarity still stops an obvious duplicate; an unrelated job goes on', async () => {
+  const boom = Object.assign(new Error('rate'), { status: 429 });
+  const a = svc(admin, fake([boom]));
+  const st = await a.start({ texto: 'Alicatado de paredes con azulejo cerámico', unidad: 'm²' });
+  await a.pending;
+  const r = await a.get(st.id);
+  assert.equal(r.estado, 'similares');
+  assert.equal(r.similares[0].code, 'PA-001');
+  assert.match(r.similares[0].motivo, /solo por texto/);
+
+  const b = svc(admin, fake([boom, turn([use('proponer_partida', { ...PROPUESTA(), nombre: 'Instalación de placa de inducción', unidad: 'ud' }, 'tu_i')])]));
+  const st2 = await b.start({ texto: 'Instalación de placa de inducción' });
+  await b.pending;
+  assert.equal((await b.get(st2.id)).estado, 'lista');
 });

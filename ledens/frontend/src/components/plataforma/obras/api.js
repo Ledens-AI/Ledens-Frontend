@@ -94,6 +94,7 @@ export const api = {
   // Agente que crea partidas (backend: presupuestos/partidaAgente.js): empezar, consultar el borrador, crear.
   partidaAgente: (body) => request('POST', `${base}/partidas/agente`, body),
   partidaAgenteGet: (id) => request('GET', `${base}/partidas/agente/${id}`),
+  partidaAgenteDecidir: (id, body) => request('POST', `${base}/partidas/agente/${id}/decidir`, body),
   partidaAgenteCrear: (id, body) => request('POST', `${base}/partidas/agente/${id}/crear`, body),
   herramientasTipos: () => request('GET', `${base}/partidas/herramientas-tipos`),
   receta: (code) => request('GET', `${base}/partidas/${encodeURIComponent(code)}/receta`),

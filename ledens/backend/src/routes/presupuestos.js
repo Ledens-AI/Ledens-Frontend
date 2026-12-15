@@ -101,6 +101,7 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   const partidaAgente = (req) => new PartidaAgenteService(pool || getPool(), req.user, { anthropic: agent });
   router.post('/partidas/agente', rateLimit({ windowMs: 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).start(req.body || {})));
   router.get('/partidas/agente/:bid', handle((req) => partidaAgente(req).get(req.params.bid)));
+  router.post('/partidas/agente/:bid/decidir', rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).decide(req.params.bid, req.body || {})));
   router.post('/partidas/agente/:bid/crear', rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).create(req.params.bid, req.body || {})));
   // Recetas de las partidas: tools each one requires and materials per unit (admins edit; team reads).
   router.get('/partidas/herramientas-tipos', handle((req) => recetas(req).toolTypes()));
