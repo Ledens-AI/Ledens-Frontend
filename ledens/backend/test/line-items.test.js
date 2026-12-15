@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {extractLines} from '../src/finance/ingestion.js';
 // The OCR result of an invoice photo, as the reader returns it. Synthetic figures only.
 const money=(amount,content,confidence=.9)=>({valueCurrency:{amount,currencyCode:'EUR'},content,confidence});
-const invoice=({total,tax,sub,discount,details,items})=>({analyzeResult:{documents:[{fields:{
+const invoice=({total,tax,sub,discount,details,items,content})=>({analyzeResult:{...(content!==undefined?{content}:{}),documents:[{fields:{
  InvoiceTotal:money(total,null,.95),...(tax!==undefined?{TotalTax:money(tax,null,.9)}:{}),...(sub!==undefined?{SubTotal:money(sub,null,.9)}:{}),
  ...(discount!==undefined?{TotalDiscount:money(discount,null,.9)}:{}),...(details?{TaxDetails:{valueArray:details}}:{}),
  Items:{valueArray:items.map(([amount,content,rate],i)=>({valueObject:{Description:{valueString:'Producto '+(i+1)},Quantity:{valueNumber:10},
@@ -78,4 +78,35 @@ test('several net lines take the document\'s VAT only when its tax breakdown has
  const mixed=details=>extractLines(raw({total:187,tax:17,details,items:[['A','',110],['B','',60]]}));
  assert.ok(mixed([{valueObject:{}},{valueObject:{}}]).every(l=>l.gross_amount===null));
  assert.ok(mixed(undefined).every(l=>l.gross_amount===null));
+});
+
+test('a discount on the whole document is shared among its lines, to the cent, before their VAT',()=>{
+ // 36,00 + 30,60 + 53,40 = 120,00 priced before «Dto: 35,00 % S/ 120,00 −42,00», then «Sub Total
+ // 78,00 · 21,00 % IVA S/ 78,00 16,38 · TOTAL 94,38», no VAT on the lines.
+ const items=[[36,'36,00'],[30.6,'30,60'],[53.4,'53,40']];
+ const doc=(content,more={})=>read(invoice({total:94.38,tax:16.38,sub:78,items,content,...more}));
+ const shared=[['23.40','4.91','28.31','document_discount_shared'],['19.89','4.18','24.07','document_discount_shared'],['34.71','7.29','42.00','document_discount_shared']];
+ const box='Total bruto 120,00\nDto: 35,00% S/ 120,00 -42,00\nSub Total 78,00\n21,00 % IVA S/ 78,00 16,38\nTOTAL Euros 94,38';
+ assert.deepEqual(doc(box),shared);
+ // The totals box read as its labels, then its figures.
+ assert.deepEqual(doc('Total bruto\nDto: 35,00% S/ 120,00\nSub Total\n21,00 % IVA S/ 78,00\nTOTAL Euros\n120,00\n-42,00\n78,00\n16,38\n94,38'),shared);
+ // The discount read by the service (TotalDiscount) and the rate in its tax breakdown.
+ assert.deepEqual(doc('Importe bruto 120,00',{discount:42,details:[{valueObject:{}}]}),shared);
+ const lines=extractLines(invoice({total:94.38,tax:16.38,items,content:box}));
+ assert.deepEqual(lines.map(l=>[l.evidence.amount_before_discount,l.evidence.discount_amount,l.evidence.document_discount]),
+  [['36.00','12.60','42.00'],['30.60','10.71','42.00'],['53.40','18.69','42.00']]);
+ // Nothing is inferred without a discount shown, without the sum before it printed, or
+ // without the proof of one tax rate.
+ const none=rows=>rows.every(l=>l[2]===null);
+ assert.ok(none(doc(box.replace('Dto:','Otros:'))));
+ assert.ok(none(doc(box.replace(/120,00/g,'—'))));
+ assert.ok(none(doc(box.replace('21,00 % IVA S/ 78,00','IVA'))));
+});
+
+test('one tax rate printed with the whole net as its base shares the document\'s VAT; one of several rates does not',()=>{
+ // 10,03 + 20,03 = 30,06, «21,00 % IVA S/ 30,06 6,31»: 2,11 + 4,21 line by line, 6,31 on the whole.
+ assert.deepEqual(read(invoice({total:36.37,tax:6.31,items:[[10.03,'10,03'],[20.03,'20,03']],content:'Base 30,06\n21,00 % IVA S/ 30,06 6,31\nTotal 36,37'})).map(l=>l[2]),['12.14','24.23']);
+ // 110 at 4 % and 60 at 21 %: each row has its own base, and 17 is no printed rate of 170.
+ const mixed=read(invoice({total:187,tax:17,items:[[110,'110,00'],[60,'60,00']],content:'IVA 4 % 110,00 4,40\nIVA 21 % 60,00 12,60\nBase imponible 170,00\nTotal 187,00'}));
+ assert.ok(mixed.every(l=>l[2]===null));
 });
