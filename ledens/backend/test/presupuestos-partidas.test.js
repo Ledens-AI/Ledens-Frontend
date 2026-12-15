@@ -92,3 +92,26 @@ test('stale values, read-only fields and bad values are refused; nothing changes
   const same = await svc.update(p.id, { changes: { sale_price_including_vat: { from: '8', to: '8,00' } } });
   assert.equal(same.changed, false);
 });
+
+test('the editor searches the base (admin + jefe): active only, every word, no accents, best first', async () => {
+  const svc = new PartidasService(pool, jefe);
+  await assert.rejects(new PartidasService(pool, { id: admin.id, role: 'client' }).search({ q: 'agua' }), { status: 403 });
+  await assert.rejects(new PartidasService(pool, { id: admin.id, role: 'client' }).categories(), { status: 403 });
+  const codes = async (q) => (await svc.search({ q })).partidas.map((p) => p.code);
+  // Without text: the active ones by code (PA-200 is inactive).
+  assert.deepEqual(await codes(''), ['PA-9', 'PA-026']);
+  assert.deepEqual(await codes('instalacion agua'), ['PA-026'], 'accents folded, every word');
+  assert.deepEqual(await codes('INSTALACIÓN multicapa'), ['PA-026'], 'also the description');
+  assert.deepEqual(await codes('pintura'), [], 'inactive partidas never offered');
+  assert.deepEqual(await codes('pa-9'), ['PA-9']);
+  assert.deepEqual(await codes('fontaneria'), ['PA-026'], 'category');
+  assert.deepEqual(await codes('100%'), [], 'LIKE wildcards are literal');
+  const p = (await svc.search({ q: 'agua fria' })).partidas[0];
+  assert.deepEqual(p, { code: 'PA-026', name: 'Instalación de agua fría', definition: 'Red de agua fría con tubería multicapa.', unit: 'ml', priceExcl: p.priceExcl, category: 'Fontanería', categoryCode: 'CAT-005' });
+  assert.ok(Math.abs(p.priceExcl - 14 / 1.21) < 1e-4, 'net price');
+  // Only the price with VAT: it is taken off.
+  await db.query("UPDATE ledens.work_items SET sale_price_including_vat=12.1, sale_price_excluding_vat=NULL WHERE id_partida='PA-9'");
+  assert.equal((await svc.search({ q: 'nueve' })).partidas[0].priceExcl, 10);
+  assert.equal((await svc.search({ q: '', limit: 1 })).hasMore, true);
+  assert.deepEqual((await svc.categories()).categories, [{ code: 'CAT-005', name: 'Fontanería' }, { code: 'CAT-011', name: 'Pintura' }]);
+});
