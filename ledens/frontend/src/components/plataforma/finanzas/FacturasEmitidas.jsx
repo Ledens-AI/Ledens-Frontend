@@ -9,8 +9,9 @@ const pct = (v) => `${String(v).replace('.', ',')} %`;
 /* Facturas emitidas (admins): the register of the invoices issued from Ledens
  * («Generar factura» on a project's page), like «Movimientos conciliados»: one
  * row per invoice, the last created first, with what the filtered ones add up
- * to. It also shows the last invoice created and the number the next one takes
- * (one more than that one; backend src/facturas/service.js). Each PDF can be
+ * to. It also shows the last invoice of the year and the number the next one
+ * takes (one more than that one; each year starts again at 1; backend
+ * src/facturas/service.js). Each PDF can be
  * downloaded again; an issued invoice is never changed. */
 export default function FacturasEmitidas({ toast }) {
   const [q, setQ] = useState(''), [query, setQuery] = useState('');
@@ -45,8 +46,8 @@ export default function FacturasEmitidas({ toast }) {
           <div>
             <span>{'Siguiente factura: '}<strong>{data.siguiente}</strong></span>
             <span className="fin-muted">{data.ultima
-              ? `La última creada es la ${data.ultima.numero} del ${fecha(data.ultima.fecha)}${data.ultima.proyecto ? ` (${data.ultima.proyecto})` : ''}: la siguiente toma su número más uno.`
-              : 'Aún no hay ninguna: la primera sigue la numeración de las facturas de cobro de la contabilidad. Puedes escribir otro número al generarla y la serie seguirá desde él.'}</span>
+              ? `La última de ${data.anio} es la ${data.ultima.numero} del ${fecha(data.ultima.fecha)}${data.ultima.proyecto ? ` (${data.ultima.proyecto})` : ''}: la siguiente toma su número más uno. Cada año la numeración empieza de nuevo en 1.`
+              : `Aún no hay ninguna factura de ${data.anio}: cada año la numeración empieza de nuevo en 1 (o sigue a las facturas de cobro de ese año que ya tenga la contabilidad). Puedes escribir otro número al generarla y la serie del año seguirá desde él.`}</span>
           </div>
         </div>
       ) : null}

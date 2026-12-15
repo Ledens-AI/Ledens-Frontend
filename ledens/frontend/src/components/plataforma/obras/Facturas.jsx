@@ -189,8 +189,8 @@ export function FacturaDialog({ projectId, pendiente, onClose, onDone }) {
         <label className="fin-field"><span>Nº de factura</span>
           <input value={numero} maxLength={30} onChange={(e) => setNumero(e.target.value)} />
           <span className="fin-muted fin-small obr-fact-hint">{numero.trim() === d.numero
-            ? (d.ultima ? `La última factura creada es la ${d.ultima.numero}: esta es la siguiente.` : 'La primera del registro de facturas emitidas.')
-            : `El siguiente a la última factura creada es ${d.numero}. Si lo cambias, las próximas seguirán desde el que escribas.`}</span>
+            ? (d.ultima ? `La última factura de ${d.anio} es la ${d.ultima.numero}: esta es la siguiente.` : `Primera factura de ${d.anio}: cada año la numeración empieza de nuevo.`)
+            : `El siguiente de ${d.anio} es ${d.numero}. Si lo cambias, las próximas de este año seguirán desde el que escribas.`}</span>
         </label>
         <div className="fin-field"><span>Fecha</span><p className="obr-fact-static">{fecha(d.fecha)}</p></div>
       </div>

@@ -23,13 +23,14 @@ import { facturaPdf } from './pdf.js';
 // in before issuing; it is kept for the next invoice.
 //
 // Numbers: the register of invoices issued here (facturas, «Facturas emitidas»
-// in Gestión financiera) decides them. The next one is one more than the LAST
-// invoice created, like 4T2026-349 → 4T2026-350: the quarter and year follow
-// the invoice date and the count goes on (1T2027-350 in January) until the admin
-// types another start, from which it continues. A number already used, here or
-// by a sales invoice of the accounting (ledens.documents not Pagar), is
-// skipped. With no invoice yet, the series continues the accounting's (the
-// highest n of the year). A typed number must be unique.
+// in Gestión financiera) decides them, one series per year. The next one is one
+// more than the LAST invoice created with a date in the same year, like
+// 4T2026-349 → 4T2026-350 (the quarter follows the date); the first one of a
+// year starts again at 1 (1T2027-1), or after the accounting's own sales
+// invoices of that year when it has some (the highest n of the year). A typed
+// number must be unique and the year's series continues from it. A number
+// already used, here or by a sales invoice of the accounting (ledens.documents
+// not Pagar), is skipped.
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 const cents = (v) => Math.round(Number(v || 0) * 100);
 const money = (c) => (Math.round(c) / 100).toFixed(2);
@@ -132,20 +133,21 @@ export class FacturasService {
   }
 
   // The last invoice created in the register (whatever its number), or null.
-  async last(db = this.pool) {
+  // The last invoice created with a date in `year` (the base of that year's series), or null.
+  async last(db = this.pool, year) {
     return (await db.query(`SELECT id, numero, fecha::text fecha, project_code, project_name, created_at FROM facturas
-      ORDER BY created_at DESC, numero DESC LIMIT 1`)).rows[0] || null;
+      WHERE extract(year FROM fecha) = $1 ORDER BY created_at DESC, numero DESC LIMIT 1`, [Number(year)])).rows[0] || null;
   }
 
   // The number the next invoice dated `fecha` takes: one more than the last one
-  // created (see the head of this file), skipping any already used.
+  // created that year (see the head of this file), skipping any already used.
   async nextNumber(db, fecha) {
     const year = fecha.slice(0, 4), quarter = Math.floor((Number(fecha.slice(5, 7)) - 1) / 3) + 1;
-    const last = await this.last(db);
+    const last = await this.last(db, year);
     let numero;
     if (last) numero = nextAfter(last.numero, quarter, year);
     else {
-      // The register is empty: continue the accounting's sales invoices of the year.
+      // First invoice of the year: 1, or after the accounting's sales invoices of the year.
       let max = 0;
       if (await this.exists(db, 'ledens.documents')) {
         const re = `^[1-4]T${year}-([0-9]{1,9})$`;
@@ -269,7 +271,7 @@ export class FacturasService {
       cliente, origen, faltan,
       // The project's CIF/NIF: entered only in Proyectos (null problema = fine).
       cif: { falta: !cliente.nif, problema: cifProblema, sugerido: sugerido ? { nif: sugerido[0], origen: ORIGIN[sugerido[1]] } : null },
-      fecha, numero: await this.nextNumber(this.pool, fecha), ultima: await this.lastSummary(), ivaPct,
+      fecha, numero: await this.nextNumber(this.pool, fecha), anio: fecha.slice(0, 4), ultima: await this.lastSummary(), ivaPct,
       concepto: work ? `Reforma en ${work}` : `Reforma: ${clean(p.name) || 'obra'}`,
       emisor: EMISOR,
       facturas,
@@ -330,9 +332,10 @@ export class FacturasService {
     return (await this.invoices(projectId)).find((f) => f.id === id);
   }
 
-  // The last invoice created, as the dialog and the register show it.
+  // The last invoice created this year (the one the next number follows), as the
+  // dialog and the register show it; null on the first invoice of the year.
   async lastSummary() {
-    const l = await this.last();
+    const l = await this.last(this.pool, this.today().slice(0, 4));
     return l ? { numero: l.numero, fecha: l.fecha, proyecto: [l.project_code, l.project_name].filter(Boolean).join(' · ') || null } : null;
   }
 
@@ -373,7 +376,7 @@ export class FacturasService {
         porcentaje: f.porcentaje === null ? null : String(Number(f.porcentaje)), creadaPor: f.creada_por, createdAt: f.created_at })),
       total: sum.n, page: p, pageSize: size,
       resumen: { facturas: sum.n, base: sum.base, iva: sum.iva, total: sum.total },
-      siguiente, ultima,
+      siguiente, ultima, anio: this.today().slice(0, 4),
     };
   }
 
