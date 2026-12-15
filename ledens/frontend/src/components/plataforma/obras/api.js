@@ -28,6 +28,29 @@ async function request(method, url, body) {
   return data;
 }
 
+// Fetches a file from the API and hands it to the browser as a download.
+async function download(url, fallbackName, errorText) {
+  let r;
+  try {
+    r = await fetch(url, { headers: viewAsHeaders() });
+  } catch {
+    throw new ApiError(0, MSG[lang()].net);
+  }
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}));
+    throw new ApiError(r.status, data.error || errorText, data);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || fallbackName;
+  const objectUrl = URL.createObjectURL(await r.blob());
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+}
+
 const base = '/api/presupuestos';
 export const api = {
   list: () => request('GET', base),
@@ -141,27 +164,9 @@ export const api = {
   // issuing one { cliente, concepto, total, ivaPct, numero, porcentaje }, and its PDF.
   facturacion: (projectId) => request('GET', `${base}/proyectos/${projectId}/facturacion`),
   emitirFactura: (projectId, body) => request('POST', `${base}/proyectos/${projectId}/facturas`, body),
-  descargarFactura: async (projectId, facturaId) => {
-    let r;
-    try {
-      r = await fetch(`${base}/proyectos/${projectId}/facturas/${facturaId}/pdf`, { headers: viewAsHeaders() });
-    } catch {
-      throw new ApiError(0, MSG[lang()].net);
-    }
-    if (!r.ok) {
-      const data = await r.json().catch(() => ({}));
-      throw new ApiError(r.status, data.error || 'No se pudo descargar la factura.', data);
-    }
-    const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'factura.pdf';
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  },
+  descargarFactura: (projectId, facturaId) => download(`${base}/proyectos/${projectId}/facturas/${facturaId}/pdf`, 'factura.pdf', 'No se pudo descargar la factura.'),
+  // The presupuesto in Ledens' format (team of the presupuesto), to send to the client. A version, or the latest.
+  descargarPresupuesto: (id, versionId) => download(`${base}/${id}/pdf${versionId ? `?version=${encodeURIComponent(versionId)}` : ''}`, 'presupuesto.pdf', 'No se pudo generar el PDF del presupuesto.'),
   // Planificación (Gantt) of a project with an approved presupuesto (backend: presupuestos/gantt.js).
   gantt: (projectId) => request('GET', `${base}/proyectos/${projectId}/gantt`),
   saveGantt: (projectId, partidaId, body) => request('PUT', `${base}/proyectos/${projectId}/gantt/${partidaId}`, body),

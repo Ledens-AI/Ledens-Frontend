@@ -450,6 +450,8 @@ export class PresupuestosService {
         ampliar: team && !p.parent_id && approved,
         assignJefe: this.user.role === 'admin' && !p.parent_id,
         rename: team,
+        // The team downloads the presupuesto as a PDF in Ledens' format to send the client (forPdf).
+        pdf: team,
         // Remove a line of the version on screen when it is the latest one (removeLine).
         removeLine: team && !!latestAll && shown.id === latestAll.id && ['draft', 'sent', 'changes_requested', 'approved'].includes(shown.status),
         // Discount on the latest version (setDiscount): the team while it is being
@@ -464,6 +466,15 @@ export class PresupuestosService {
         joinObra: team && !p.parent_id,
       },
     };
+  }
+
+  // What the team's PDF of a presupuesto is printed from (presupuestoPdf.js): the
+  // version as `get` answers it, only for the team of that presupuesto — the PDF is
+  // what the team sends the client, never a download of the client's own.
+  async forPdf(id, { versionId } = {}) {
+    const p = await this.load(this.pool, id);
+    if (!this.isTeam(p)) fail(403, 'Solo el equipo de la obra descarga el PDF del presupuesto');
+    return this.get(id, { versionId });
   }
 
   // The obra (root presupuesto + approved ampliaciones). Chapters and lines at

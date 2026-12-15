@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, archivos, parseDecimal, withDiscount, sumLines, storedFigures, countedLines } from './api.js';
 import { Badge, Dialog, Empty, ErrorBox, Kpi } from '../finanzas/ui.jsx';
-import Editor from './Editor.jsx';
+import Editor, { pdfNote } from './Editor.jsx';
 import PdfImport from './PdfImport.jsx';
 import BaseMatch from './BaseMatch.jsx';
 import Archivos from './Archivos.jsx';
@@ -67,11 +67,17 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
   if (editing) {
     return <Editor mode={editing} onFromPdf={editing === 'ampliacion' ? () => setEditing('ampliacion-pdf') : undefined} doc={editing === 'edit' ? doc : null} parent={doc}
       onCancel={() => setEditing(null)}
-      onSaved={(d) => { setEditing(null); onChanged?.(); toast?.('Borrador guardado'); if (d.id !== doc.id) onOpen?.(d.id); else { setDoc(d); setVersionId(null); } }} />;
+      onSaved={(d, { pdfError } = {}) => { setEditing(null); onChanged?.(); toast?.(`Borrador guardado${pdfNote(pdfError)}`); if (d.id !== doc.id) onOpen?.(d.id); else { setDoc(d); setVersionId(null); } }} />;
   }
 
   const v = doc.version;
   const can = readOnly ? {} : doc.can;
+  // The presupuesto (the version on screen) as a PDF in Ledens' format, to send the client.
+  const downloadPdf = async () => {
+    setBusy(true);
+    try { await api.descargarPresupuesto(doc.id, doc.version.id); toast?.('PDF del presupuesto generado'); } catch (e) { toast?.(e.message); }
+    setBusy(false);
+  };
   // The editor always starts from the latest version, even when an older one is on screen.
   const editLatest = async () => {
     if (v.id !== doc.versions[0]?.id) {
@@ -119,7 +125,7 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
       {tab === 'presupuesto' ? (
         <>
           <TeamActions doc={doc} can={can} busy={busy} onEdit={editLatest} onSend={() => { setDialogError(''); setDialog('send'); }} onAmpliar={() => setEditing('ampliacion')}
-            onApproveOnBehalf={() => { setDialogError(''); setDialog('behalf'); }} onDiscount={() => { setDialogError(''); setDialog('discount'); }} />
+            onPdf={downloadPdf} onApproveOnBehalf={() => { setDialogError(''); setDialog('behalf'); }} onDiscount={() => { setDialogError(''); setDialog('discount'); }} />
           {can.decide && v.status === 'sent' ? (
             <div className="fin-card obr-decide">
               <div>
@@ -337,8 +343,8 @@ function BackLink({ onBack }) {
 }
 
 // Team only (edit, send, extend): Spanish.
-function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBehalf, onDiscount }) {
-  if (!can.edit && !can.send && !can.ampliar && !can.approveOnBehalf && !can.discount) return null;
+function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBehalf, onDiscount, onPdf }) {
+  if (!can.edit && !can.send && !can.ampliar && !can.approveOnBehalf && !can.discount && !can.pdf) return null;
   const last = doc.versions[0];
   return (
     <div className="fin-card obr-decide">
@@ -350,6 +356,7 @@ function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBeh
         {can.ampliar ? <button type="button" className="fin-btn" onClick={onAmpliar} disabled={busy}><i className="ri-add-line"></i>Nueva ampliación</button> : null}
         {can.edit ? <button type="button" className="fin-btn" onClick={onEdit} disabled={busy}><i className="ri-edit-2-line"></i>{last.status === 'draft' ? 'Editar borrador' : 'Preparar nueva versión'}</button> : null}
         {can.discount ? <button type="button" className="fin-btn" onClick={onDiscount} disabled={busy}><i className="ri-discount-percent-line"></i>{last.discount ? 'Cambiar descuento' : 'Aplicar descuento'}</button> : null}
+        {can.pdf ? <button type="button" className="fin-btn" onClick={onPdf} disabled={busy} title="Descarga este presupuesto en PDF con el formato de Ledens, para enviárselo al cliente"><i className="ri-file-pdf-2-line"></i>Descargar PDF</button> : null}
         {can.send ? <button type="button" className="fin-btn is-primary" onClick={onSend} disabled={busy}><i className="ri-send-plane-line"></i>Enviar al cliente</button> : null}
         {can.approveOnBehalf ? <button type="button" className="fin-btn" onClick={onApproveOnBehalf} disabled={busy}><i className="ri-user-received-2-line"></i>Aprobar en nombre del cliente</button> : null}
       </div>

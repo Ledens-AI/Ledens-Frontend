@@ -18,6 +18,10 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
     materialChoices: i.materialChoices || {} })),
 }));
 
+// What a handler of `onSaved` adds to its message when «Guardar y descargar PDF» could not make the PDF
+// (the draft is saved anyway: the editor reports it through `pdfError`).
+export const pdfNote = (pdfError) => (pdfError ? `. No se pudo generar el PDF: ${pdfError}` : '');
+
 /* Budget editor: chapters with coded lines (unit, quantity, net unit price,
  * kind), one VAT rate, an optional discount on the total, conditions/exclusions. mode: 'new' (admin picks client
  * and jefe), 'ampliacion' (of `parent`) or 'edit' (the presupuesto `doc`). The
@@ -106,7 +110,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const gross = sumLines(chapters.flatMap((c) => c.items).filter(counted).map((it) => ({ quantity: parseDecimal(it.quantity, 3), unitPrice: parseDecimal(it.unitPrice, 6) })));
   const rate = Number(parseDecimal(vatRate, 2) ?? 0);
 
-  const save = async (send) => {
+  // pdf: after saving, download the saved version as a PDF in Ledens' format (to send the client).
+  const save = async (send, { pdf = false } = {}) => {
     setError('');
     const r = parseDecimal(vatRate, 2);
     if (r === null || Number(r) >= 100) return setError('Tipo de IVA no válido');
@@ -133,9 +138,14 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
     if (mode === 'edit') body.version = doc.versions[0]?.number;
     if (sourceFile) body.sourceFile = sourceFile;
     setSaving(true);
+    let saved;
     try {
-      onSaved(mode === 'edit' ? await api.save(doc.id, body) : await api.create(body), { send: send === true });
-    } catch (e) { setError(e.message); setSaving(false); }
+      saved = mode === 'edit' ? await api.save(doc.id, body) : await api.create(body);
+    } catch (e) { setError(e.message); setSaving(false); return; }
+    // The draft is saved: a failed PDF must not leave the editor open (saving again would duplicate it).
+    let pdfError = null;
+    if (pdf) { try { await api.descargarPresupuesto(saved.id); } catch (e) { pdfError = e.message; } }
+    onSaved(saved, { send: send === true, pdfError });
   };
 
   return (
@@ -260,6 +270,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
       </div>
       <div className="obr-actions">
         <button type="button" className="fin-btn" onClick={onCancel} disabled={saving}>Cancelar</button>
+        <button type="button" className="fin-btn" onClick={() => save(false, { pdf: true })} disabled={saving} title="Guarda el borrador y descarga el presupuesto en PDF con el formato de Ledens, para enviárselo al cliente"><i className="ri-file-pdf-2-line"></i>{saving ? 'Guardando…' : 'Guardar y descargar PDF'}</button>
         <button type="button" className={'fin-btn' + (initial ? '' : ' is-primary')} onClick={() => save(false)} disabled={saving}><i className="ri-save-line"></i>{saving ? 'Guardando…' : 'Guardar borrador'}</button>
         {initial ? <button type="button" className="fin-btn is-primary" onClick={() => save(true)} disabled={saving}><i className="ri-send-plane-line"></i>{saving ? 'Guardando…' : 'Guardar y enviar al cliente'}</button> : null}
       </div>

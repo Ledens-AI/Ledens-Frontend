@@ -22,6 +22,7 @@ import { agenteDraft, agenteFromEnv } from '../presupuestos/agente.js';
 import { agenteChat } from '../presupuestos/agenteChat.js';
 import { getStorage } from '../obras/storage.js';
 import { FacturasService, attachment } from '../facturas/service.js';
+import { presupuestoPdf, plain } from '../presupuestos/presupuestoPdf.js';
 
 // Presupuestos para clientes y obras en curso (/api/presupuestos). Every role
 // reaches it; what each one sees and may do is decided per row in
@@ -182,6 +183,22 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   router.post('/proyectos/:projectId/gantt/agente', rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }),
     handle((req) => ganttAgenteDraft(req.user, req.params.projectId, { db: pool || getPool(), anthropic: agent })));
   // Materials and tools its lines need (version on screen, or the whole obra). Team only.
+  // The presupuesto as a PDF in Ledens' format, to download and send to the client (the team of the presupuesto).
+  router.get('/:id/pdf', async (req, res, next) => {
+    try {
+      const doc = await svc(req).forPdf(req.params.id, { versionId: req.query.version || undefined });
+      const bytes = await presupuestoPdf(doc);
+      res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': attachment(`Presupuesto_${plain(doc.ref)}_v${doc.version.number}_${plain(doc.title)}.pdf`),
+        'Cache-Control': 'private, no-store',
+      });
+      res.send(Buffer.from(bytes));
+    } catch (e) {
+      if (e instanceof PresupuestoError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
   router.get('/:id/necesidades', handle((req) => recetas(req).necesidades(req.params.id, { versionId: req.query.version || undefined, ambito: req.query.ambito })));
   router.get('/:id', handle((req) => svc(req).get(req.params.id, { versionId: req.query.version || undefined })));
   router.post('/', handle((req) => svc(req).create(req.body || {})));
