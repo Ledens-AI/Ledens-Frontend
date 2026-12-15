@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api, KIND, parseDecimal, sumLines } from './api.js';
 import { eur } from '../finanzas/format.js';
 import { ErrorBox } from '../finanzas/ui.jsx';
 import BaseMatch from './BaseMatch.jsx';
 import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import AgenteForm from './AgenteForm.jsx';
+import { CapituloInput, PartidaInput } from './Selectores.jsx';
 import { DiscountFields, TotalsRows, discountFromForm, formOf } from './Descuento.jsx';
 
 const blankItem = () => ({ code: '', name: '', description: '', unit: 'ud', quantity: '', unitPrice: '', kind: 'confirmada' });
@@ -48,6 +49,34 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const [agentNotice, setAgentNotice] = useState(null);
 
   useEffect(() => { if (mode === 'new') api.options().then(setOpts, (e) => setError(e.message)); }, [mode]);
+  // Drop-downs: the chapters the obra already has (an ampliación, or a new presupuesto that
+  // joins an obra) and the base's categories as names for new ones. Only a shortcut: if
+  // either cannot be read, the fields stay plain text.
+  const rootId = mode === 'ampliacion' ? parent.id : mode === 'edit' ? doc?.parent?.id : mode === 'new' ? obraId : null;
+  const [obraDocs, setObraDocs] = useState(() => (mode === 'ampliacion' ? { [parent.id]: parent } : {}));
+  const [categories, setCategories] = useState([]);
+  useEffect(() => { api.partidasCategorias().then((d) => setCategories(d.categories), () => {}); }, []);
+  useEffect(() => {
+    if (!rootId || obraDocs[rootId]) return undefined;
+    let off = false;
+    api.get(rootId).then((d) => { if (!off) setObraDocs((m) => ({ ...m, [rootId]: d })); }, () => {});
+    return () => { off = true; };
+  }, [rootId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const obraDoc = rootId ? obraDocs[rootId] : null;
+  const obraChapters = useMemo(() => {
+    // Root + approved ampliaciones when the obra is approved, else the root's own chapters.
+    const src = obraDoc?.obra?.chapters?.length ? obraDoc.obra.chapters : (obraDoc?.version?.chapters || []).map((c) => ({ ...c, presupuesto: { ref: obraDoc.ref, title: obraDoc.title } }));
+    const byName = new Map();
+    for (const c of src) {
+      const k = c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!k) continue;
+      const e = byName.get(k) || { name: c.name, refs: [] };
+      const ref = c.presupuesto?.ref;
+      if (ref && !e.refs.includes(ref)) e.refs.push(ref);
+      byName.set(k, e);
+    }
+    return [...byName.values()];
+  }, [obraDoc]);
   // A second presupuesto of a project whose client already has an approved obra
   // there joins that obra by default (an ampliación), not a new obra.
   const obraOfProject = (cid) => (project?.id && (opts?.obras || []).find((o) => o.clientId === cid && o.projectId === project.id)?.id) || '';
@@ -58,7 +87,19 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
     setAgentOpen(false);
   };
   const setChapter = (ci, patch) => setChapters((cs) => cs.map((c, i) => (i === ci ? { ...c, ...patch } : c)));
-  const setItem = (ci, ii, patch) => setChapters((cs) => cs.map((c, i) => (i === ci ? { ...c, items: c.items.map((it, j) => (j === ii ? { ...it, ...patch } : it)) } : c)));
+  // `patch`: the fields to change, or a function of the line that returns them.
+  const setItem = (ci, ii, patch) => setChapters((cs) => cs.map((c, i) => (i === ci ? { ...c, items: c.items.map((it, j) => (j === ii ? { ...it, ...(typeof patch === 'function' ? patch(it) : patch) } : it)) } : c)));
+  // A partida picked from the base fills the line with the base's values and links it (base_code).
+  // Typing a different name afterwards cuts that link: the line is no longer that partida.
+  const pickPartida = (ci, ii, p) => setItem(ci, ii, (it) => ({
+    code: p.code, name: p.name, unit: p.unit || it.unit,
+    unitPrice: p.priceExcl == null ? it.unitPrice : String(Math.round(p.priceExcl * 1e6) / 1e6).replace('.', ','),
+    description: it.description.trim() ? it.description : (p.definition || '').slice(0, 4000),
+    baseCode: p.code, baseName: p.name, pickedName: p.name, annotations: [], proposal: null, translation: null, check: false,
+  }));
+  const typePartida = (ci, ii, text) => setItem(ci, ii, (it) => (it.pickedName && text !== it.pickedName
+    ? { name: text, code: it.code === it.baseCode ? '' : it.code, baseCode: null, baseName: null, pickedName: null, annotations: [] }
+    : { name: text }));
   const lineAmount = (it) => { const q = parseDecimal(it.quantity, 3), p = parseDecimal(it.unitPrice, 6); return q && p ? Number(q) * Number(p) : 0; };
   const counted = (it) => it.kind === 'confirmada' || it.kind === 'condicionada';
   // Summed exactly, rounded once (as the server does).
@@ -81,7 +122,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
         if (!it.name.trim()) return setError(`Falta el nombre de la ${where}`);
         if (!quantity || Number(quantity) === 0) return setError(`Cantidad no válida en la ${where}`);
         if (unitPrice === null) return setError(`Precio no válido en la ${where}`);
-        const { check, ...line } = it;
+        const { check, pickedName, ...line } = it;
         items.push({ ...line, quantity, unitPrice });
       }
       body.chapters.push({ name: c.name, items });
@@ -178,7 +219,9 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
       {chapters.map((c, ci) => (
         <div className="fin-card" key={ci}>
           <div className="fin-card-head">
-            <label className="fin-field fin-grow"><span>{`Capítulo ${ci + 1}`}</span><input value={c.name} maxLength={200} onChange={(e) => setChapter(ci, { name: e.target.value })} placeholder="Fontanería y saneamiento" /></label>
+            <div className="fin-field fin-grow"><span>{`Capítulo ${ci + 1}`}</span>
+              <CapituloInput ariaLabel={`Capítulo ${ci + 1}`} value={c.name} onChange={(name) => setChapter(ci, { name })} existing={obraChapters} categories={categories} placeholder="Elige un capítulo o escribe uno nuevo" />
+            </div>
             <button type="button" className="fin-btn is-ghost fin-self-end" onClick={() => setChapters((cs) => cs.filter((_, i) => i !== ci))} aria-label={`Quitar capítulo ${ci + 1}`}><i className="ri-delete-bin-line"></i></button>
           </div>
           <div className="fin-table-wrap">
@@ -189,7 +232,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
                   <tr key={ii} className={it.check ? 'obr-check' : undefined} title={it.check ? 'Cantidad × precio no coincide con el importe del PDF: revísala' : undefined}>
                     <td><input aria-label="Código" value={it.code} maxLength={40} onChange={(e) => setItem(ci, ii, { code: e.target.value })} className="obr-in obr-in-code" /></td>
                     <td>
-                      <input aria-label="Partida" value={it.name} maxLength={300} onChange={(e) => setItem(ci, ii, { name: e.target.value })} className="obr-in" placeholder="Nombre de la partida" />
+                      <PartidaInput ariaLabel="Partida" value={it.name} onText={(t) => typePartida(ci, ii, t)} onPick={(p) => pickPartida(ci, ii, p)} placeholder="Buscar partida o escribir nombre" />
                       <textarea aria-label="Descripción" value={it.description} maxLength={4000} rows={2} onChange={(e) => setItem(ci, ii, { description: e.target.value })} className="obr-in obr-in-desc" placeholder="Descripción (opcional)" />
                       <BaseMatch item={it} onDiscardProposal={it.proposal ? () => setItem(ci, ii, { proposal: null }) : undefined} />
                     </td>

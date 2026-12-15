@@ -95,6 +95,9 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
     for (const p of d.partidas) p.receta = r.get(p.values.id_partida) || null;
     return d;
   }));
+  // Search and categories of the base for the budget editor (admin + jefe, read-only).
+  router.get('/partidas/buscar', handle((req) => partidas(req).search({ q: req.query.q, limit: req.query.limite })));
+  router.get('/partidas/categorias', handle((req) => partidas(req).categories()));
   // Agente que crea partidas (admins; src/presupuestos/partidaAgente.js): investiga en segundo plano
   // (materiales del catálogo, herramientas, precio de mercado en Málaga) y deja un borrador que el
   // administrador revisa; solo «crear» lo añade a la base. Antes de '/partidas/:code/…'.

@@ -47,6 +47,8 @@ export class PartidasService {
   constructor(pool, user) { this.pool = pool; this.user = user; }
 
   admin() { if (this.user?.role !== 'admin') fail(403, 'Solo un administrador gestiona las partidas'); }
+  // Reading the base to build a budget: the team (a client never reaches it).
+  team() { if (!['admin', 'jefe'].includes(this.user?.role)) fail(403, 'Solo el equipo consulta la base de partidas'); }
 
   // Columns of ledens.work_items, the important ones first.
   async columns(db = this.pool) {
@@ -94,6 +96,51 @@ export class PartidasService {
       columns: cols, categories, units, total, page: p, pageSize: PAGE,
       partidas: rows.map(({ id, category_code: categoryCode, ...values }) => ({ id, categoryCode, values })),
     };
+  }
+
+  // Picker of the budget editor (admin + jefe, read-only): the active partidas of
+  // the base that match every word of `q` (accent- and case-insensitive, over
+  // code, name, description, keywords and category), best matches first, with
+  // what the editor copies into a line. Without `q`, the first ones by code.
+  async search({ q: search = '', limit = 30 } = {}) {
+    this.team();
+    const has = new Set((await this.columns()).map((c) => c.key));
+    const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ñ/g, 'n');
+    const sql = (e) => `translate(lower(coalesce(${e}, '')), 'áéíóúüñ', 'aeiouun')`;
+    const term = fold(search).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const max = Math.max(1, Math.min(Number.parseInt(limit, 10) || 30, 50));
+    const haystack = sql(`concat_ws(' ', ${['id_partida', 'name', 'definicion_partida', 'palabrasclave', 'subcategoria', 'categoria'].filter((c) => has.has(c)).map((c) => `w.${q(c)}::text`).join(', ') || "''"})`);
+    const where = []; const args = [];
+    if (has.has('activa')) where.push("lower(coalesce(w.activa, 'no')) = 'si'");
+    for (const word of term.split(' ').filter(Boolean).slice(0, 6)) {
+      args.push(`%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+      where.push(`${haystack} LIKE $${args.length}`);
+    }
+    const name = has.has('name') ? sql('w.name::text') : "''";
+    if (term) args.push(term, `${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+    const rank = term ? `CASE WHEN ${sql('w.id_partida::text')} = $${args.length - 1} THEN 0 WHEN ${name} LIKE $${args.length} THEN 1 ELSE 2 END, ` : '';
+    const pick = (c, as) => (has.has(c) ? `w.${q(c)}::text AS ${as}` : `NULL::text AS ${as}`);
+    const rows = (await this.pool.query(`SELECT ${pick('id_partida', 'code')}, ${pick('name', 'name')}, ${pick('definicion_partida', 'definition')}, ${pick('unit_source', 'unit')},
+        ${pick('sale_price_excluding_vat', 'excl')}, ${pick('sale_price_including_vat', 'incl')}, ${pick('categoria', 'category')}, c.id_categoria "categoryCode"
+      FROM ledens.work_items w LEFT JOIN ledens.work_categories c ON c.id = w.category_id
+     WHERE w.id_partida IS NOT NULL ${where.length ? `AND ${where.join(' AND ')}` : ''}
+     ORDER BY ${rank}(regexp_match(w.id_partida, '^PA-(\\d+)$'))[1]::int NULLS LAST, w.id_partida LIMIT ${max + 1}`, args)).rows;
+    const num = (s) => (s == null || s === '' ? null : Number(s));
+    return {
+      hasMore: rows.length > max,
+      partidas: rows.slice(0, max).map((r) => {
+        const incl = num(r.incl);
+        // The editor's prices are net: when the base only has the one with VAT, take the VAT off (21 %).
+        const excl = num(r.excl) ?? (incl == null ? null : Math.round((incl / (1 + VAT)) * 1e6) / 1e6);
+        return { code: r.code, name: r.name || '', definition: r.definition || '', unit: r.unit || '', priceExcl: excl, category: r.category || null, categoryCode: r.categoryCode || null };
+      }),
+    };
+  }
+
+  // Categories of the base, offered as chapter names in the budget editor.
+  async categories() {
+    this.team();
+    return { categories: (await this.pool.query('SELECT id_categoria code, name FROM ledens.work_categories WHERE id_categoria IS NOT NULL AND coalesce(name, \'\') <> \'\' ORDER BY id_categoria')).rows };
   }
 
   // body: { changes: { column: { from, to } } } — `from` is the value the

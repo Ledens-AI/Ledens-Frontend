@@ -89,6 +89,9 @@ export const api = {
   rechazarPropuesta: (id, body) => request('POST', `${base}/propuestas/${id}/rechazar`, body),
   // The base de partidas (admins; backend: presupuestos/partidas.js).
   partidas: (params) => request('GET', `${base}/partidas?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== '' && v != null))}`),
+  // For the budget editor's drop-downs (admin + jefe, read-only): active partidas of the base matching the text, and the base's categories.
+  partidasBuscar: (q) => request('GET', `${base}/partidas/buscar?${new URLSearchParams({ q: q || '' })}`),
+  partidasCategorias: () => request('GET', `${base}/partidas/categorias`),
   guardarPartida: (id, body) => request('PATCH', `${base}/partidas/${id}`, body),
   // Recetas of a partida (by its PA-### code): tools it requires and materials per unit (backend: presupuestos/recetas.js).
   // Agente que crea partidas (backend: presupuestos/partidaAgente.js): empezar, consultar el borrador, crear.
