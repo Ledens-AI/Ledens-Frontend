@@ -118,13 +118,13 @@ export class PartidasService {
     }
     const name = has.has('name') ? sql('w.name::text') : "''";
     if (term) args.push(term, `${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
-    const rank = term ? `CASE WHEN ${sql('w.id_partida::text')} = $${args.length - 1} THEN 0 WHEN ${name} LIKE $${args.length} THEN 1 ELSE 2 END` : '0';
+    const rank = term ? `CASE WHEN ${sql('w.id_partida::text')} = $${args.length - 1} THEN 0 WHEN ${name} LIKE $${args.length} THEN 1 ELSE 2 END, ` : '';
     const pick = (c, as) => (has.has(c) ? `w.${q(c)}::text AS ${as}` : `NULL::text AS ${as}`);
     const rows = (await this.pool.query(`SELECT ${pick('id_partida', 'code')}, ${pick('name', 'name')}, ${pick('definicion_partida', 'definition')}, ${pick('unit_source', 'unit')},
         ${pick('sale_price_excluding_vat', 'excl')}, ${pick('sale_price_including_vat', 'incl')}, ${pick('categoria', 'category')}, c.id_categoria "categoryCode"
       FROM ledens.work_items w LEFT JOIN ledens.work_categories c ON c.id = w.category_id
      WHERE w.id_partida IS NOT NULL ${where.length ? `AND ${where.join(' AND ')}` : ''}
-     ORDER BY ${rank}, (regexp_match(w.id_partida, '^PA-(\\d+)$'))[1]::int NULLS LAST, w.id_partida LIMIT ${max + 1}`, args)).rows;
+     ORDER BY ${rank}(regexp_match(w.id_partida, '^PA-(\\d+)$'))[1]::int NULLS LAST, w.id_partida LIMIT ${max + 1}`, args)).rows;
     const num = (s) => (s == null || s === '' ? null : Number(s));
     return {
       hasMore: rows.length > max,
