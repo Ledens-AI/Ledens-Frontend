@@ -4,6 +4,7 @@ import RecordsView from './RecordsView.jsx';
 import Resumen from './Resumen.jsx';
 import Conciliacion from './Conciliacion.jsx';
 import Conciliados from './Conciliados.jsx';
+import FacturasEmitidas from './FacturasEmitidas.jsx';
 import BridgeMovimientos from './BridgeMovimientos.jsx';
 import PendienteTrabajador from './PendienteTrabajador.jsx';
 import Proyectos from './Proyectos.jsx';
@@ -26,6 +27,7 @@ const INTRO = {
   'documentos-sin-asignar': 'Documentos procesados (facturas recibidas y emitidas) que todavía no tienen ningún movimiento asignado en el Bridge. Las entregas de Obramat ya pagadas con su anticipo no aparecen.',
   concepto: 'Todos los movimientos, bancarios y en efectivo, clasificados como pago de materiales, pago a trabajadores o cobro de clientes. La clasificación sale de los documentos conciliados en el Bridge; si no se puede deducir, el movimiento queda «Pendiente de clasificación». La rentabilidad por proyecto solo es completa cuando no queda ninguno pendiente.',
   conciliados: 'Cada movimiento ya conciliado, en una sola fila: con qué número de documento está conciliado, su clasificación y el proyecto al que está asignado. Todo movimiento conciliado tiene que estar asignado a un proyecto: los que no lo están se marcan como «Sin proyecto». Si no estás de acuerdo con la clasificación, pulsa «Cambiar» e indica el motivo.',
+  facturas: 'Registro de las facturas emitidas desde Ledens («Generar factura» en la página de cada proyecto), una por fila y la última creada primero. La siguiente factura toma el número de la última del año más uno; cada año la numeración empieza de nuevo en 1.',
   conciliacion: 'Movimientos bancarios pendientes de conciliar con sus documentos. Pulsa «Asignar documento» para conciliar un movimiento con una factura existente, o selecciona los pagos de nóminas y pulsa «Pago a trabajadores» para segregarlos.',
   bridge:'Enlaces entre movimientos y documentos existentes, con importes, estado y motivo de conciliación.',
   'pendiente-trabajador': 'Pagos a trabajadores segregados de un movimiento bancario: más de 450 € en pagos de 100 € (Oficial), 450 € o menos en pagos de 60 € (Ayudante). Asigna trabajador y proyecto a cada uno y guárdalo.',
@@ -84,6 +86,7 @@ export default function GestionFinanciera({ tab, go, toast, onPending, onBridgeP
       ) : null}
       {tab === 'conciliacion' ? <Conciliacion toast={toast} onChanged={changed} go={go} /> : null}
       {tab === 'conciliados' ? <Conciliados toast={toast} onChanged={changed} /> : null}
+      {tab === 'facturas' ? <FacturasEmitidas toast={toast} /> : null}
       {tab === 'bridge' ? <BridgeMovimientos go={go} /> : null}
       {tab === 'documentos-sin-asignar' ? <DocumentosSinAsignar go={go} /> : null}
       {tab === 'concepto' ? <ConceptoMovimientos toast={toast} onChanged={changed} /> : null}

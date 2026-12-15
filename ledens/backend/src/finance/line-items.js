@@ -22,6 +22,48 @@ const printed=f=>{
 // Its printed text read as Spanish is offered too, in case the service took «57,413» for 57 413.
 // Only an exact reconciliation with the document's totals chooses among them.
 const readings=f=>[...new Set([toCents(money(f)),printed(f)].filter(n=>n!==null).map(String))].map(BigInt);
+// An amount shared among parts in proportion to them, to the cent: the shares add up to it exactly.
+const share=(parts,whole,amount)=>{
+ const sign=whole<0n?-1n:1n;let cum=0n,given=0n;
+ return parts.map(n=>{cum+=n;const upTo=round(amount*cum*sign,whole*sign),v=upTo-given;given=upTo;return v;});
+};
+// Amounts printed in the reader's text («92,89», «1.234,56», «-32,51» as 32,51), in cents, with where they are.
+const PRINTED_AMOUNT=/(?<![\d.,])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})(?![\d])/g;
+// A percentage («35,00 %», «2%») is not an amount of money: `pct` marks it.
+const printedAmounts=text=>{text=String(text||'');return [...text.matchAll(PRINTED_AMOUNT)]
+ .map(m=>({at:m.index,pct:/^ ?%/.test(text.slice(m.index+m[0].length)),value:toCents(m[1].includes(',')?m[1].replace(/\./g,'').replace(',','.'):m[1])}));};
+const percent=s=>cents(s.replace(',','.'));
+// A VAT rate printed next to its label («21,00 % IVA», «IVA 21 %», «I.V.A. (21%)») with the whole net
+// as its base right after it («21,00 % IVA S/ 60,38»), and that rate on the net is the document's tax:
+// a tax breakdown of one row the reader did not return as TaxDetails. With several rates no row has
+// the whole net as its base. A percentage without the VAT label (a discount: «Dto 10 % · Base
+// imponible 170,00») is not a VAT rate.
+const PRINTED_VAT_RATE=/\b(?:I\.?V\.?A|VAT)\.?\s*[:(]?\s*(\d{1,2}(?:,\d{1,2})?) ?%|(?<![\d.,])(\d{1,2}(?:,\d{1,2})?) ?%\s*(?:DE\s+)?(?:I\.?V\.?A|VAT)\b/gi;
+function printedSingleRate(text,amounts,net,tax){
+ if(net===null||net<=0n||tax<=0n)return false;
+ return [...String(text||'').matchAll(PRINTED_VAT_RATE)].some(m=>{
+  const r=percent(m[1]||m[2]),end=m.index+m[0].length;
+  return VAT_RATES.includes(r)&&round(net*r,10000n)===tax&&amounts.some(a=>!a.pct&&a.value===net&&a.at>=end&&a.at-end<=30);
+ });
+}
+// A discount on the whole document, bound to its label by the text: with the percentage printed
+// right after «Dto»/«Descuento» («Dto: 35,00 % S/ 92,89 … −32,51»), an amount up to 120 characters
+// after it (a totals box may be read as its labels, then its figures) that is exactly that
+// percentage of the net plus itself; with no percentage, the first amount printed on its row
+// («Descuento −32,51»). Another deduction near it (a withholding: «Dto: 0,00 % · IRPF 15 % −15,00»,
+// the VAT) is neither.
+const DISCOUNT_LABEL=/\b(?:DTO|DCTO|DESCTO|DESCUENTOS?)\b/gi;
+const LABEL_PERCENT=/^[\s:.(]*(\d{1,3}(?:,\d{1,2})?) ?%/;
+function documentDiscounts(text,amounts,net){
+ const out=new Set();text=String(text||'');
+ for(const m of text.matchAll(DISCOUNT_LABEL)){
+  const from=m.index+m[0].length,p=LABEL_PERCENT.exec(text.slice(from,from+20));
+  const after=amounts.filter(a=>!a.pct&&a.value!==null&&a.value>0n&&a.at>=from&&a.at-from<=120);
+  if(p){const pct=percent(p[1]);if(pct!==null&&pct>0n&&pct<10000n)for(const a of after)if(round((net+a.value)*pct,10000n)===a.value)out.add(String(a.value));}
+  else if(after[0]&&after[0].at-from<=40)out.add(String(after[0].value));
+ }
+ return [...out].map(BigInt);
+}
 // The one way of taking one value per line that adds up to target; null when there is none or several.
 function uniqueSum(lists,target){
  let states=new Map([['0',{sum:0n,count:1,previous:null,value:null}]]);
@@ -49,7 +91,8 @@ export function extractedLineItems(result){
  // and tried again: they carry no money, so only an exact reconciliation can accept them.
  const bare=rows.map(r=>money(r.fields.Amount)===null);
  const joined=bare.some(Boolean)&&!bare.every(Boolean)?joinTextRows(rows,bare):null;
- return reconcile(rows,fields)??(joined&&reconcile(joined,fields))??rows.map(({fields,...r})=>r);
+ const content=result.analyzeResult?.content||'';
+ return reconcile(rows,fields,content)??(joined&&reconcile(joined,fields,content))??rows.map(({fields,...r})=>r);
 }
 function joinTextRows(rows,bare){
  const text=r=>[r.product_code,r.description].filter(Boolean).join(' ');
@@ -66,7 +109,7 @@ function joinTextRows(rows,bare){
  });
 }
 // The lines reconciled with the document's totals, or null.
-function reconcile(rows,fields){
+function reconcile(rows,fields,content){
  const total=amount(fields.InvoiceTotal),tax=amount(fields.TotalTax);
  if(total===null||!trusted(fields.InvoiceTotal))return null;
  // The document's net: its total less its tax or, without a tax read, its subtotal, only when
@@ -112,17 +155,35 @@ function reconcile(rows,fields){
  // net and the document's tax is theirs. All of it for a single line; shared in proportion
  // to their amounts, to the cent, when the document shows it has one tax rate: every line
  // states the same one, or its tax breakdown («B. Imponible 29,14 · IVA 21 % · 6,12») has one
- // row. A total tax that happens to be one rate on the whole net proves nothing (110 at 4 % and
- // 60 at 21 % are 17, 10 % of 170). Several rates: the tax of each line is unknown.
+ // row, or the document prints that row with the whole net as its base, «21,00 % IVA S/ 60,38»,
+ // and its tax breakdown, if read, has no other). A total tax that happens to be one rate on the
+ // whole net proves nothing (110 at 4 % and 60 at 21 % are 17, 10 % of 170). Several rates: the
+ // tax of each line is unknown.
  const lineRates=rows.map(r=>trusted(r.fields.TaxRate)?rate(r.fields.TaxRate):null),stated=new Set(lineRates.filter(x=>x!==null).map(String));
- const details=fields.TaxDetails?.valueArray;
- const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))||(stated.size<=1&&Array.isArray(details)&&details.length===1);
+ const details=fields.TaxDetails?.valueArray,shown=printedAmounts(content);
+ const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))||(stated.size<=1&&Array.isArray(details)&&details.length===1)
+  ||(stated.size<=1&&!(Array.isArray(details)&&details.length>1)&&net!==null&&printedSingleRate(content,shown,net,total-net));
  const nets=net!==null&&net!==0n&&total!==net&&oneRate?uniqueSum(amounts,net):null;
  if(nets){
-  const docTax=total-net,sign=net<0n?-1n:1n;let cum=0n,given=0n;
-  const vats=nets.map(n=>{cum+=n;const upTo=round(docTax*cum*sign,net*sign),v=upTo-given;given=upTo;return v;});
+  const vats=share(nets,net,total-net);
   const basis=rows.length===1?'document_tax_single_line':'document_tax_single_rate_shared';
   return rows.map(({fields,...r},i)=>({...r,net_amount:decimal(nets[i]),vat_amount:decimal(vats[i]),gross_amount:decimal(nets[i]+vats[i]),evidence:{...r.evidence,amount_basis:basis,document_totals_reconciled:true}}));
+ }
+ // A discount on the whole document («Total bruto 92,89 · Dto: 35,00 % S/ 92,89 −32,51 · Sub Total
+ // 60,38»): the lines, priced before it, add up exactly to the net plus a discount the document
+ // shows (documentDiscounts), a sum it also prints. Only one such discount may add up. It is
+ // shared among the lines in proportion to their amounts, to the cent, and then the tax as above
+ // (one rate). A credit note, or a line of a return, is left alone.
+ if(net!==null&&net>0n&&total>net&&oneRate){
+  const found=documentDiscounts(content,shown,net).flatMap(off=>{
+   const before=net+off,lines=shown.some(a=>!a.pct&&a.value===before)?uniqueSum(amounts,before):null;
+   return lines&&lines.every(n=>n>0n)?[{off,before,lines}]:[];
+  });
+  if(found.length===1){
+   const {off,before,lines}=found[0],offs=share(lines,before,off),discounted=lines.map((n,i)=>n-offs[i]),vats=share(discounted,net,total-net);
+   if(discounted.every(n=>n>0n))return rows.map(({fields,...r},i)=>({...r,net_amount:decimal(discounted[i]),vat_amount:decimal(vats[i]),gross_amount:decimal(discounted[i]+vats[i]),
+    evidence:{...r.evidence,amount_basis:'document_discount_shared',amount_before_discount:decimal(lines[i]),discount_amount:decimal(offs[i]),document_discount:decimal(off),document_totals_reconciled:true}}));
+  }
  }
  return null;
 }

@@ -348,3 +348,12 @@
   .fin-drawer-body { padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); }
   .fin-drawer-amount { font-size: 26px; }
 }
+/* Facturas emitidas (FacturasEmitidas.jsx): the next number of the register, and the project filter with its clear button. */
+.fin-fact-next { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; }
+.fin-fact-next > i { font-size: 20px; color: #5567AE; margin-top: 1px; }
+.fin-fact-next > div { display: flex; flex-direction: column; gap: 2px; font-size: 15px; min-width: 0; }
+.fin-fact-next .fin-muted { font-size: 13px; }
+.fin-fact-projfield { flex: 1 1 200px; min-width: 0; }
+.fin-fact-project { display: flex; gap: 4px; align-items: center; width: 100%; }
+.fin-fact-table .fin-ellipsis { max-width: 170px; }
+.fin-fact-project > :first-child { flex: 1; min-width: 0; }

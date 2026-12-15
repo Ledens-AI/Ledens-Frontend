@@ -37,9 +37,10 @@ const SPANISH_TAX_ID = /\b(?:ES ?)?(?:([A-HJNPQRSUVW]) ?(\d{7}) ?([0-9A-J])|(\d{
 // A supplier's VAT number of another country, as printed: the country code glued to
 // the number («IE4749148U», «FR40303265045», «ATU12345678»), with six digits in a row.
 const FOREIGN_VAT = /\b(?:AT|BE|BG|CY|CZ|DE|DK|EE|EL|FI|FR|GB|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|PT|RO|SE|SI|SK|XI)(?=[0-9A-Z]*\d{6})[0-9A-Z]{8,12}\b/g;
-const BUYER_LABEL = /\b(?:CLIENTE|DATOS DEL CLIENTE|FACTURAR A|FACTURADO A|RECEPTOR|BILL TO|BILLED TO|CUSTOMER|DESTINATARIO)\b/g;
+const BUYER_LABEL = /\b(?:CLIENTE|DATOS DEL CLIENTE|FACTURAR A|FACTURADO A|RECEPTOR|ADQUIRIENTE|ADQUIRENTE|BILL TO|BILLED TO|CUSTOMER|DESTINATARIO)\b/g;
 // When the OCR placed no tax id on either side: our tax id printed shortly
-// (≤160 characters) after a buyer label («CLIENTE», «Facturar a», «Bill to»…)
+// (≤160 characters) after a buyer label («CLIENTE», «Facturar a», «Adquiriente»
+// on fuel station invoices, «Bill to»…)
 // means we are the buyer. One other Spanish tax id in the text is the
 // supplier's; with none, a foreign supplier's VAT number (FOREIGN_VAT). Our own
 // issued invoices print our id as issuer, before the label.

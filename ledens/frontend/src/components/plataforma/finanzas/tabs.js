@@ -5,6 +5,7 @@
 export const FIN_TABS = [
   ['resumen', 'Resumen', 'ri-dashboard-line'],
   ['conciliados', 'Movimientos conciliados', 'ri-checkbox-multiple-line', true],
+  ['facturas', 'Facturas emitidas', 'ri-bill-line', true],
   // Includes «Asignar documento» (formerly «Pendiente de bridge movimientos documentos»).
   ['conciliacion', 'Pendiente de conciliación', 'ri-bank-line'],
   ['bridge', 'Bridge Movimientos Documentos', 'ri-links-line'],
