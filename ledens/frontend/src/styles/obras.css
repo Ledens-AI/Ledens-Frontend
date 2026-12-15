@@ -404,6 +404,14 @@
 .obr-agente-spin { width: 14px; height: 14px; margin-top: 3px; flex: none; border: 2px solid #D9D8D3; border-top-color: #5567AE; border-radius: 50%; animation: obr-spin 0.8s linear infinite; }
 .obr-agente-avisos { list-style: none; margin: 12px 0; padding: 10px 12px; display: grid; gap: 6px; background: #FFF6E5; border-radius: 8px; font-size: 13px; color: #7A4B00; }
 .obr-agente-avisos li { display: flex; gap: 6px; align-items: flex-start; }
+.obr-similares { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.obr-similar { padding: 12px 14px; border: 1px solid #E4E3DE; border-radius: 10px; background: #fff; display: grid; gap: 4px; justify-items: start; }
+.obr-similar-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.obr-similar-name { margin: 0; font-weight: 600; }
+.obr-similar p { margin: 0; }
+.obr-similar .fin-btn { margin-top: 6px; }
+.obr-chip.is-igual { background: #FDECEA; color: #A32A1F; }
+.obr-chip.is-muy { background: #FFF6E5; color: #7A4B00; }
 .obr-agente-mercado { margin-top: 8px; padding: 10px 12px; background: #F7F6F2; border-radius: 8px; }
 .obr-agente-mercado p { margin: 0 0 6px; }
 .obr-agente-fuentes { margin: 0 0 6px; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
@@ -439,3 +447,13 @@
 .obr-matlink.is-missing:hover, .obr-matlink.is-missing:focus-visible { background: #F9D6D2; color: #8A2118; }
 .obr-sinenlace { color: #A42A1E; font-size: 12px; }
 .obr-alert-red { background: #FDECEA; color: #A42A1E; border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; }
+
+/* Material genérico (receta de una partida) y «Materiales por elegir» (necesidades) */
+.obr-chip-generico { margin-left: 6px; background: #E8ECF8; color: #3C4A8A; font-weight: 500; }
+.obr-opciones { margin-top: 6px; display: grid; gap: 4px; }
+.obr-opciones ul, .obr-opciones-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.obr-opciones li, .obr-opciones-lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.obr-top { color: #1E7B34; font-weight: 600; }
+.obr-elegibles { margin-bottom: 16px; }
+.obr-elegibles select { max-width: 100%; }
+.obr-por-elegir td { background: #FFF8E8; }

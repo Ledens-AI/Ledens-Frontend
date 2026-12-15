@@ -39,11 +39,29 @@ const toolOut = (r) => ({ id: r.id, toolTypeId: r.tool_type_id, name: r.type_nam
 const matOut = (r, prices) => {
   const cat = r.cat || null;
   const o = { id: r.id, name: r.name, unit: r.unit, quantity: String(Number(r.quantity)), wastePct: String(Number(r.waste_pct)), notes: r.notes, origin: r.origin,
-    materialId: r.material_id || null, material: cat ? materialOut(cat, { prices }) : null };
+    materialId: r.material_id || null, material: cat ? materialOut(cat, { prices }) : null, generic: !!r.generic };
+  if (r.generic) {
+    // Genérico (migration 057): los modelos entre los que se elige. Cada opción lleva su coste
+    // por unidad de partida (admins); el de la fila es el de la opción más cara.
+    const opciones = (r.opciones || []).map((c) => ({ ...materialOut(c, { prices }), ...(prices ? { coste: costeFila(c, r.quantity, r.waste_pct, r.unit) } : {}) }));
+    o.opciones = opciones;
+    if (prices) o.coste = costeGenerico(opciones);
+    return o;
+  }
   if (prices) o.coste = cat ? costeFila(cat, r.quantity, r.waste_pct, r.unit) : { falta: 'sin_enlace' };
   return o;
 };
 
+// Coste de un material genérico = el de su opción más cara («precio genérico»); el rango va de
+// la compra más barata de la opción más barata a la más cara de la más cara. Sin ninguna
+// opción con precio: falta. `opcionMasCara` es el id de la opción que fija el precio.
+export function costeGenerico(opciones) {
+  const priced = opciones.filter((o) => o.coste && !o.coste.falta);
+  if (!priced.length) return { falta: opciones.find((o) => o.coste?.falta)?.coste.falta || 'sin_compras', generico: true };
+  const top = priced.reduce((a, b) => (b.coste.net > a.coste.net ? b : a));
+  return { net: top.coste.net, min: Math.min(...priced.map((o) => o.coste.min)), max: Math.max(...priced.map((o) => o.coste.max)), unitNet: top.coste.unitNet,
+    basis: top.coste.basis, ivaEstimado: priced.some((o) => o.coste.ivaEstimado), generico: true, opcionMasCara: top.id, sinPrecio: opciones.length - priced.length };
+}
 
 export class RecetasService {
   constructor(pool, user) { this.pool = pool; this.user = user; }
@@ -72,6 +90,12 @@ export class RecetasService {
     const mats = (await db.query(`SELECT pm.*, to_jsonb(m) cat FROM partida_materiales pm LEFT JOIN materiales m ON m.id=pm.material_id
                                   WHERE pm.base_code=ANY($1::text[]) ORDER BY pm.base_code, pm.position, pm.name`, [list])).rows;
     const prices = this.user?.role === 'admin';
+    const gids = mats.filter((m) => m.generic).map((m) => m.id);
+    if (gids.length) {
+      const opts = (await db.query(`SELECT o.partida_material_id pid, to_jsonb(m) cat FROM partida_material_opciones o JOIN materiales m ON m.id=o.material_id
+                                    WHERE o.partida_material_id=ANY($1::uuid[]) AND m.active ORDER BY o.position, m.name`, [gids])).rows;
+      for (const m of mats) if (m.generic) m.opciones = opts.filter((x) => x.pid === m.id).map((x) => x.cat);
+    }
     for (const t of tools) out.get(t.base_code).herramientas.push(toolOut(t));
     for (const m of mats) out.get(m.base_code).materiales.push(matOut(m, prices));
     if (prices) for (const r of out.values()) r.coste = resumenCoste(r.materiales);
@@ -179,9 +203,44 @@ export class RecetasService {
     if (!ok.some((u) => canonUnit(u) === canonUnit(unit))) fail(400, `La unidad de «${(cat.display_name || cat.name).slice(0, 60)}» tiene que ser ${ok.join(' o ')}, para poder calcular su coste`);
   }
 
+  // The models of a generic material: 2 to 12 distinct materials of the catálogo, each one
+  // measurable in the row's unit (a door in «ud»).
+  async opciones(db, ids, unit) {
+    if (!Array.isArray(ids)) fail(400, 'Elige los modelos entre los que se podrá escoger');
+    const uniq = [...new Set(ids)];
+    if (uniq.length < 2) fail(400, 'Un material genérico necesita al menos dos modelos entre los que elegir');
+    if (uniq.length > 12) fail(400, 'Un material genérico admite como máximo 12 modelos');
+    const cats = [];
+    for (const id of uniq) { const cat = await this.catalogo(db, id); this.unitOfCatalog(cat, unit); cats.push(cat); }
+    return cats;
+  }
+
+  async saveOpciones(db, rowId, cats) {
+    await db.query('DELETE FROM partida_material_opciones WHERE partida_material_id=$1', [rowId]);
+    for (const [i, c] of cats.entries()) await db.query('INSERT INTO partida_material_opciones (partida_material_id, material_id, position) VALUES ($1,$2,$3)', [rowId, c.id, i]);
+  }
+
+  // «Puerta (genérico: Menorca, Toledo, Sevilla)» for the audit.
+  genericLabel(name, cats) { return `${name} [genérico: ${cats.map((c) => (c.display_name || c.name).slice(0, 40)).join(', ')}]`; }
+
   async addMaterial(code, body = {}) {
     this.admin();
     return this.tx(async (db) => {
+      if (body.generico) {
+        const m = this.material(body);
+        if (!m.name) fail(400, 'Falta Material');
+        if (!m.unit) fail(400, 'Falta Unidad del material');
+        if (!(m.quantity > 0)) fail(400, 'Falta Cantidad por unidad');
+        const cats = await this.opciones(db, body.opciones, m.unit);
+        const p = await this.partida(db, code);
+        const pos = (await db.query('SELECT coalesce(max(position),0)+1 n FROM partida_materiales WHERE base_code=$1', [code])).rows[0].n;
+        const r = (await db.query(`INSERT INTO partida_materiales (base_code, name, unit, quantity, waste_pct, notes, position, created_by, material_id, generic) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,true)
+                                   ON CONFLICT DO NOTHING RETURNING id`, [code, m.name, m.unit, m.quantity, m.wastePct, m.notes, pos, this.user.id])).rows[0];
+        if (!r) fail(409, `${m.name} ya está en los materiales de esta partida`);
+        await this.saveOpciones(db, r.id, cats);
+        await this.log(db, code, `material genérico añadido: ${this.genericLabel(m.name, cats)} ${m.quantity} ${m.unit} por ${p.unit || 'unidad'}${m.wastePct ? ` + ${m.wastePct} % de merma` : ''}`);
+        return { ...(await this.forCodes([code], db)).get(code) };
+      }
       const cat = body.materialId ? await this.catalogo(db, body.materialId) : null;
       const m = this.material(cat ? { ...body, name: body.name || (cat.display_name || cat.name).slice(0, 160), unit: body.unit || (cat.content_qty != null ? cat.content_unit : cat.purchase_unit) } : body);
       if (!m.name) fail(400, 'Falta Material');
@@ -205,16 +264,32 @@ export class RecetasService {
       const cur = (await db.query('SELECT * FROM partida_materiales WHERE id=$1 AND base_code=$2 FOR UPDATE', [id, code])).rows[0];
       if (!cur) fail(404, 'Material no encontrado');
       const m = this.material(body, cur);
-      const relink = body.materialId !== undefined;
-      const materialId = relink ? body.materialId || null : cur.material_id;
-      const cat = materialId ? await this.catalogo(db, materialId) : null;
-      if (cat && (relink || m.unit !== cur.unit)) this.unitOfCatalog(cat, m.unit);
+      const generic = body.generico === undefined ? cur.generic : !!body.generico;
       if (m.name.toLowerCase() !== cur.name.toLowerCase()
         && (await db.query('SELECT 1 FROM partida_materiales WHERE base_code=$1 AND lower(btrim(name))=lower(btrim($2)) AND id<>$3', [code, m.name, id])).rows.length) fail(409, `${m.name} ya está en los materiales de esta partida`);
+      if (generic) {
+        // Generic: the models are the given ones, or (same row, only fields changed) the ones it has.
+        let cats;
+        if (body.opciones !== undefined) cats = await this.opciones(db, body.opciones, m.unit);
+        else if (!cur.generic) fail(400, 'Elige los modelos entre los que se podrá escoger');
+        else {
+          const have = (await db.query('SELECT o.material_id FROM partida_material_opciones o WHERE o.partida_material_id=$1 ORDER BY o.position', [id])).rows.map((r) => r.material_id);
+          cats = m.unit !== cur.unit ? await this.opciones(db, have, m.unit) : null;
+        }
+        await db.query('UPDATE partida_materiales SET name=$2, unit=$3, quantity=$4, waste_pct=$5, notes=$6, material_id=NULL, generic=true WHERE id=$1', [id, m.name, m.unit, m.quantity, m.wastePct, m.notes]);
+        if (body.opciones !== undefined) await this.saveOpciones(db, id, cats);
+        await this.log(db, code, `material genérico ${cur.name}: ${Number(cur.quantity)} ${cur.unit} (+${Number(cur.waste_pct)} %) → ${cats && body.opciones !== undefined ? this.genericLabel(m.name, cats) : m.name} ${m.quantity} ${m.unit} (+${m.wastePct} %)`);
+        return { ...(await this.forCodes([code], db)).get(code) };
+      }
+      const relink = body.materialId !== undefined;
+      const materialId = relink ? body.materialId || null : cur.generic ? null : cur.material_id;
+      const cat = materialId ? await this.catalogo(db, materialId) : null;
+      if (cat && (relink || m.unit !== cur.unit)) this.unitOfCatalog(cat, m.unit);
       try {
-        await db.query('UPDATE partida_materiales SET name=$2, unit=$3, quantity=$4, waste_pct=$5, notes=$6, material_id=$7 WHERE id=$1', [id, m.name, m.unit, m.quantity, m.wastePct, m.notes, materialId]);
+        await db.query('UPDATE partida_materiales SET name=$2, unit=$3, quantity=$4, waste_pct=$5, notes=$6, material_id=$7, generic=false WHERE id=$1', [id, m.name, m.unit, m.quantity, m.wastePct, m.notes, materialId]);
       } catch (e) { if (e.code === '23505') fail(409, 'Ese material del catálogo ya está en esta partida'); throw e; }
-      await this.log(db, code, `material ${cur.name}: ${Number(cur.quantity)} ${cur.unit} (+${Number(cur.waste_pct)} %) → ${m.name}${cat ? ` [${cat.supplier_name} ${cat.supplier_code || 'sin código'}]` : relink ? ' [sin enlace al catálogo]' : ''} ${m.quantity} ${m.unit} (+${m.wastePct} %)`);
+      if (cur.generic) await db.query('DELETE FROM partida_material_opciones WHERE partida_material_id=$1', [id]);
+      await this.log(db, code, `material ${cur.name}${cur.generic ? ' (genérico)' : ''}: ${Number(cur.quantity)} ${cur.unit} (+${Number(cur.waste_pct)} %) → ${m.name}${cat ? ` [${cat.supplier_name} ${cat.supplier_code || 'sin código'}]` : relink || cur.generic ? ' [sin enlace al catálogo]' : ''} ${m.quantity} ${m.unit} (+${m.wastePct} %)`);
       return { ...(await this.forCodes([code], db)).get(code) };
     });
   }
@@ -227,6 +302,44 @@ export class RecetasService {
       if (!cur) fail(404, 'Material no encontrado');
       await this.log(db, code, `material quitado: ${cur.name}`);
       return { ...(await this.forCodes([code], db)).get(code) };
+    });
+  }
+
+  // The team chooses, for a line of a presupuesto, which model each generic material of its
+  // partida is: { elecciones: { <partida_materiales.id>: <materiales.id> | null } } (null
+  // undoes the choice). It does not change the line's price nor what the client sees, so it
+  // can be made at any point, also once approved; it is copied to the next version.
+  async elegirMaterial(id, partidaId, body = {}) {
+    if (!isUuid(partidaId)) fail(404, 'Partida no encontrada');
+    const el = body.elecciones;
+    if (!el || typeof el !== 'object' || Array.isArray(el) || !Object.keys(el).length) fail(400, 'Indica el material que eliges');
+    const svc = new PresupuestosService(this.pool, this.user);
+    return this.tx(async (db) => {
+      const p = await svc.load(db, id, { lock: true });
+      if (!svc.isTeam(p)) fail(403, 'No tienes permiso para cambiar este presupuesto');
+      const l = (await db.query(`SELECT l.*, v.status, v.number FROM presupuesto_partidas l JOIN presupuesto_versiones v ON v.id=l.version_id
+                                 WHERE l.id=$1 AND v.presupuesto_id=$2 FOR UPDATE OF l`, [partidaId, p.id])).rows[0];
+      if (!l) fail(404, 'Partida no encontrada');
+      if (l.removed_at) fail(409, 'Esta partida está eliminada del presupuesto');
+      const last = await svc.latest(db, p.id);
+      if (l.version_id !== last.id) fail(409, 'Esta partida es de una versión anterior: elige el material en la última versión del presupuesto');
+      const code = l.base_code || (CODE.test(l.code || '') ? l.code : null);
+      const rows = code ? (await db.query('SELECT id, name FROM partida_materiales WHERE base_code=$1 AND generic', [code])).rows : [];
+      const choices = { ...(l.material_choices || {}) };
+      const done = [];
+      for (const [rowId, mid] of Object.entries(el)) {
+        const row = rows.find((r) => r.id === rowId);
+        if (!row) fail(400, 'Esa partida no tiene ese material genérico');
+        if (mid === null || mid === '') { delete choices[rowId]; done.push(`${row.name}: sin elegir`); continue; }
+        if (!isUuid(mid)) fail(400, 'Material no válido');
+        const opt = (await db.query(`SELECT coalesce(m.display_name, m.name) name FROM partida_material_opciones o JOIN materiales m ON m.id=o.material_id
+                                     WHERE o.partida_material_id=$1 AND o.material_id=$2 AND m.active`, [rowId, mid])).rows[0];
+        if (!opt) fail(400, `Ese modelo no es una de las opciones de «${row.name}»`);
+        choices[rowId] = mid; done.push(`${row.name}: ${opt.name}`);
+      }
+      await db.query('UPDATE presupuesto_partidas SET material_choices=$2::jsonb WHERE id=$1', [l.id, JSON.stringify(choices)]);
+      await audit({ actor: this.actor(), action: 'Material genérico elegido', target: { id: p.client_id, label: p.ref }, detail: `${p.ref} v${l.number} · ${l.name}${code ? ` (${code})` : ''} · ${done.join(' · ')}`.slice(0, 4000) }, db);
+      return { ok: true, elecciones: choices };
     });
   }
 
@@ -249,7 +362,7 @@ export class RecetasService {
         versionId ? [p.id, versionId] : [p.id])).rows[0];
       if (!v) fail(404, 'Versión no encontrada');
       version = { id: v.id, number: v.number, status: v.status };
-      const all = (await this.pool.query(`SELECT l.id, l.code, l.base_code, l.name, l.unit, l.quantity::text, ${COUNTED} counted, l.removed_at IS NOT NULL removed FROM presupuesto_partidas l
+      const all = (await this.pool.query(`SELECT l.id, l.code, l.base_code, l.name, l.unit, l.quantity::text, l.material_choices, ${COUNTED} counted, l.removed_at IS NOT NULL removed FROM presupuesto_partidas l
                                            JOIN presupuesto_capitulos ch ON ch.id=l.capitulo_id WHERE l.version_id=$1 ORDER BY ch.position, l.position`, [v.id])).rows;
       lines = all.filter((l) => l.counted);
       optional = all.filter((l) => !l.removed).length - lines.length;
@@ -258,7 +371,7 @@ export class RecetasService {
     const codes = [...new Set(lines.map(codeOf).filter(Boolean))];
     const recetas = await this.forCodes(codes);
     const base = new Map(codes.length ? (await this.pool.query('SELECT DISTINCT ON (id_partida) id_partida, name, unit_source FROM ledens.work_items WHERE id_partida=ANY($1::text[]) ORDER BY id_partida, id', [codes])).rows.map((r) => [r.id_partida, r]) : []);
-    const materiales = new Map(); const herramientas = new Map(); const sinReceta = [];
+    const materiales = new Map(); const herramientas = new Map(); const sinReceta = []; const elegibles = [];
     for (const l of lines) {
       const code = codeOf(l);
       const r = code && recetas.get(code);
@@ -274,10 +387,20 @@ export class RecetasService {
       const fl = unitFamily(l.unit), fb = unitFamily(base.get(code).unit_source);
       if (fl && fb && fl !== fb) { sinReceta.push({ name: l.name, code, reason: `Unidad distinta: la línea va en ${l.unit} y la receta por ${base.get(code).unit_source}` }); continue; }
       const qty = Number(l.quantity);
-      for (const m of r.materiales) {
+      for (const row of r.materiales) {
+        // A generic material counts as the model the team chose for this line; until then, as
+        // the generic one at the highest price of its options (flagged «por elegir»).
+        let m = row; let porElegir = false;
+        if (row.generic) {
+          const choice = row.opciones.find((o) => o.id === (l.material_choices || {})[row.id]);
+          if (choice) m = { ...row, materialId: choice.id, name: choice.name, generic: false, ...(choice.coste ? { coste: choice.coste } : {}) };
+          else { porElegir = true; m = { ...row, name: `${row.name} (por elegir)` }; }
+          elegibles.push({ lineId: l.id, presupuestoId: l.presupuesto_id || p.id, linea: l.name, code, rowId: row.id, name: row.name, unit: row.unit, elegido: choice?.id || null,
+            opciones: row.opciones.map((o) => ({ id: o.id, name: o.name, supplier: o.supplier.name, code: o.code, ...(o.coste ? { coste: o.coste.falta ? null : o.coste.net } : {}) })) });
+        }
         const need = qty * Number(m.quantity) * (1 + Number(m.wastePct) / 100);
         const key = `${m.materialId || m.name.toLowerCase()}|${m.unit.toLowerCase()}`;
-        const t = materiales.get(key) || { name: m.name, unit: m.unit, quantity: 0, partidas: [], materialId: m.materialId };
+        const t = materiales.get(key) || { name: m.name, unit: m.unit, quantity: 0, partidas: [], materialId: m.materialId, ...(porElegir ? { porElegir: true } : {}) };
         t.quantity += need;
         // Cost (admins): the receta's cost per unit of the partida × the line's quantity.
         if (m.coste) {
@@ -290,7 +413,7 @@ export class RecetasService {
     }
     return {
       ambito: ambito === 'obra' ? 'obra' : 'version', version, obra: { id: p.parent_id || p.id, projectId: p.parent_id ? null : p.project_id },
-      lineas: lines.length, opcionalesExcluidas: optional,
+      lineas: lines.length, opcionalesExcluidas: optional, elegibles, porElegir: elegibles.filter((e) => !e.elegido).length,
       materiales: [...materiales.values()].map(({ coste, min, max, sinPrecio, ...m }) => ({ ...m, quantity: String(round(m.quantity)),
         ...(this.user.role === 'admin' ? { coste: coste == null ? null : { net: round(coste, 2), min: round(min, 2), max: round(max, 2) }, sinPrecio: !!sinPrecio } : {}) })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
       ...(this.user.role === 'admin' ? { costeMateriales: (() => {

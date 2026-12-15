@@ -69,6 +69,14 @@ function vectorize(terms, idf) {
 }
 const cosine = (a, b) => { let s = 0; const [x, y] = a.size < b.size ? [a, b] : [b, a]; for (const [t, w] of x) s += w * (y.get(t) || 0); return s; };
 
+// The partidas of the base closest to a free text (a job described by a person, not a PDF
+// line): same weighted vectors as matchLines, best first. `min` drops the unrelated ones.
+export function rankSimilar(catalog, text, { limit = 12, min = 0.08 } = {}) {
+  const q = vectorize(weigh([[text, 1]]), catalog.idf);
+  return catalog.items.map((item) => ({ item, score: cosine(q, item.vec) })).filter((x) => x.score >= min)
+    .sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
 const MATCH = 0.22;      // minimum similarity to accept a partida by text
 const MARGIN = 0.03;     // and clearly better than the next one…
 const CLEAR = 0.4;       // …unless it is clearly similar anyway

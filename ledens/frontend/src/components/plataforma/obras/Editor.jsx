@@ -13,7 +13,9 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
   name: c.name,
   items: c.items.map((i) => ({ code: i.code || '', name: i.name, description: i.description || '', unit: i.unit, quantity: String(Number(i.quantity)).replace('.', ','), unitPrice: String(Number(i.unitPrice)).replace('.', ','), kind: i.kind, check: !!i.check,
     // Match with the base de partidas (PDF import), kept through edits.
-    baseCode: i.baseCode || null, baseName: i.baseName || null, annotations: i.annotations || [], proposal: i.proposal || null, translation: i.translation || null })),
+    baseCode: i.baseCode || null, baseName: i.baseName || null, annotations: i.annotations || [], proposal: i.proposal || null, translation: i.translation || null,
+    // Model chosen for the generic materials of the partida (made from «Materiales y herramientas necesarios»), kept through edits.
+    materialChoices: i.materialChoices || {} })),
 }));
 
 /* Budget editor: chapters with coded lines (unit, quantity, net unit price,

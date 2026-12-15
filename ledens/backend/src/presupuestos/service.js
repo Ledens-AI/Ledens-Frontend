@@ -102,6 +102,7 @@ export function parseContent(body) {
           unitPrice: decimal(i.unitPrice, `Precio de la ${where}`, 6, { allowZero: true }),
           kind,
           baseCode: text(i.baseCode, `Partida de la base de la ${where}`, { max: 40 }),
+          materialChoices: parseChoices(i.materialChoices),
           annotations: parseAnnotations(i.annotations, where),
           proposal: parseProposal(i.proposal, where),
         };
@@ -116,6 +117,15 @@ export function parseContent(body) {
     checkDiscountAmount(discount, base);
   }
   return { vatRate, notes, discount, chapters: parsed, sourceFile: text(body.sourceFile, 'Archivo de origen', { max: 200 }) };
+}
+
+// { <partida_materiales.id>: <materiales.id> } of a line (migration 057); anything else is dropped.
+// Whether each choice is one of the material's options is checked when it is used.
+export function parseChoices(v) {
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v).slice(0, 30)) if (isUuid(k) && isUuid(x)) out[k] = x;
+  return out;
 }
 
 // { type: 'porcentaje' | 'importe', value, concept? } or null (no discount).
@@ -315,7 +325,7 @@ export class PresupuestosService {
       SELECT coalesce(p.parent_id,p.id) obra_id, p.id presupuesto_id, p.ref, p.title, p.parent_id, v.id version_id, v.vat_rate,
              v.discount_type, v.discount_value::text discount_value, v.discount_concept,
              ch.id capitulo_id, ch.position chapter_position, ch.name chapter_name,
-             l.id, l.position, l.code, l.base_code, l.name, l.description, l.unit, l.quantity::text, l.unit_price::text, l.kind, l.selected,
+             l.id, l.position, l.code, l.base_code, l.name, l.description, l.unit, l.quantity::text, l.unit_price::text, l.kind, l.selected, l.material_choices,
              ${LINE} amount, coalesce(${LAST_EXECUTED},0)::text executed,
              (SELECT jsonb_build_object('at',pr.declared_at,'by',u.name,'note',pr.note) FROM presupuesto_produccion pr
                 LEFT JOIN users u ON u.id=pr.declared_by WHERE pr.partida_id=l.id ORDER BY pr.id DESC LIMIT 1) last
@@ -383,7 +393,7 @@ export class PresupuestosService {
     if (!shown) fail(404, 'Versión no encontrada');
     const lines = (await this.pool.query(`
       SELECT ch.id capitulo_id, ch.position chapter_position, ch.name chapter_name, l.id, l.position, l.code, l.name, l.description,
-             l.unit, l.quantity::text, l.unit_price::text, l.kind, l.selected, ${LINE} amount, ${COUNTED} counted, l.base_code, l.annotations,
+             l.unit, l.quantity::text, l.unit_price::text, l.kind, l.selected, ${LINE} amount, ${COUNTED} counted, l.base_code, l.annotations, l.material_choices,
              l.removed_at, l.removed_reason, (SELECT u.name FROM users u WHERE u.id=l.removed_by) removed_by,
              (SELECT to_jsonb(x) FROM (SELECT pp.id, pp.status, pp.name, pp.definition, pp.unit, pp.price_incl_vat::text "priceInclVat", pp.category_code "categoryCode",
                      pp.category_name "categoryName", pp.nearest_code "nearestCode", pp.reason, pp.created_code "createdCode"
@@ -400,7 +410,7 @@ export class PresupuestosService {
         // Removed from the approved presupuesto: shown struck through; why and by whom only to the team.
         removed: l.removed_at ? { at: l.removed_at, ...(team ? { by: l.removed_by, reason: l.removed_reason } : {}) } : null,
         // How the line relates to the base de partidas: internal, team only.
-        ...(team ? { baseCode: l.base_code, annotations: l.annotations || [], proposal: l.proposal && l.proposal.status === 'pending' ? l.proposal : null } : {}) });
+        ...(team ? { baseCode: l.base_code, annotations: l.annotations || [], materialChoices: l.material_choices || {}, proposal: l.proposal && l.proposal.status === 'pending' ? l.proposal : null } : {}) });
     }
     chapters.forEach((c) => { c.base = money(c.base); });
     const comments = (await this.pool.query(`
@@ -541,9 +551,9 @@ export class PresupuestosService {
     for (const [ci, c] of content.chapters.entries()) {
       const chId = (await db.query('INSERT INTO presupuesto_capitulos (version_id, position, name) VALUES ($1,$2,$3) RETURNING id', [versionId, ci + 1, c.name])).rows[0].id;
       for (const [ii, i] of c.items.entries()) {
-        const line = (await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-        [versionId, chId, ii + 1, i.code, i.name, i.description, i.unit, i.quantity, i.unitPrice, i.kind, i.baseCode || null, JSON.stringify(i.annotations || [])])).rows[0];
+        const line = (await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations, material_choices)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        [versionId, chId, ii + 1, i.code, i.name, i.description, i.unit, i.quantity, i.unitPrice, i.kind, i.baseCode || null, JSON.stringify(i.annotations || []), JSON.stringify(i.materialChoices || {})])).rows[0];
         if (i.proposal && !i.baseCode) await this.propose(db, line.id, p, i.proposal, content.sourceFile);
       }
     }
@@ -678,8 +688,8 @@ export class PresupuestosService {
     const chs = (await db.query('SELECT id, position, name FROM presupuesto_capitulos WHERE version_id=$1 ORDER BY position', [last.id])).rows;
     for (const ch of chs) {
       const nc = (await db.query('INSERT INTO presupuesto_capitulos (version_id, position, name) VALUES ($1,$2,$3) RETURNING id', [v.id, ch.position, ch.name])).rows[0];
-      await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations)
-                      SELECT $2, $3, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations
+      await db.query(`INSERT INTO presupuesto_partidas (version_id, capitulo_id, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations, material_choices)
+                      SELECT $2, $3, position, code, name, description, unit, quantity, unit_price, kind, base_code, annotations, material_choices
                         FROM presupuesto_partidas WHERE capitulo_id=$1 AND ($4::uuid IS NULL OR id<>$4) AND removed_at IS NULL ORDER BY position`, [ch.id, v.id, nc.id, without]);
     }
     return v.id;

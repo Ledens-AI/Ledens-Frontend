@@ -184,6 +184,9 @@ export class CostesService {
       herramientas: toolRows.map((t) => { const r = tarifas.get(t.tool_type_id); return { name: t.name, quantity: t.quantity, rate: r?.rate ?? null, basis: r?.basis ?? null }; }),
       incluyeMateriales: incluye, marginPct: own?.margin_pct ?? null,
     });
+    // A generic material (migration 058) counts at its dearest model until a presupuesto picks one.
+    const genericos = receta.materiales.filter((m) => m.generic).length;
+    if (genericos && incluye) est.avisos.push(`${genericos} ${genericos === 1 ? 'material genérico cuenta' : 'materiales genéricos cuentan'} con el precio de su modelo más caro: el coste real depende del modelo que se elija en cada presupuesto.`);
     const cur = { ex: num(j.sale_price_excluding_vat), inc: num(j.sale_price_including_vat) };
     const actual = cur.ex ?? (cur.inc == null ? null : round(cur.inc / VAT, 2));
     return {

@@ -7,13 +7,16 @@ import { contentText, dimsText, eur4 } from './Materiales.jsx';
  * The admin describes a job; the agent researches in the background (materials of the catálogo de
  * Materiales, tools of Ledens Tools, the market price in Málaga) and leaves a DRAFT of the whole
  * partida with its receta. Nothing reaches the base until the admin reviews it here — every field
- * is editable — and presses «Crear partida». Spanish only. */
+ * is editable — and presses «Crear partida». Before researching, the agent checks whether the base
+ * already has an equal or similar partida: if so it stops (fase «similares») and the admin chooses
+ * between using one of them or creating a new one anyway. Spanish only. */
 const VAT = 1.21;
 const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const toNum = (v) => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return null; const n = Number(/,/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s); return Number.isFinite(n) ? n : null; };
 const toInput = (v) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
 const POLL_MS = 3000;
 const CONF = { alta: 'Alta', media: 'Media', baja: 'Baja' };
+const PARECIDO = { igual: ['Igual', 'is-igual'], muy_parecida: ['Muy parecida', 'is-muy'], parecida: ['Parecida', ''] };
 
 // The draft as editable text fields.
 function toForm(d) {
@@ -28,10 +31,11 @@ function toForm(d) {
   };
 }
 
-export default function AgentePartida({ categories, units, onClose, onCreated }) {
+export default function AgentePartida({ categories, units, onClose, onCreated, onUseExisting }) {
   const [texto, setTexto] = useState('');
   const [unidad, setUnidad] = useState('');
-  const [fase, setFase] = useState('form'); // form · trabajando · revision
+  const [fase, setFase] = useState('form'); // form · trabajando · similares · revision
+  const [similares, setSimilares] = useState([]);
   const [id, setId] = useState(null);
   const [pasos, setPasos] = useState([]);
   const [draft, setDraft] = useState(null);
@@ -50,7 +54,8 @@ export default function AgentePartida({ categories, units, onClose, onCreated })
         if (!live) return;
         failures.current = 0;
         setPasos(r.pasos || []);
-        if (r.estado === 'lista') { setDraft(r.borrador); setF(toForm(r.borrador)); setFase('revision'); }
+        if (r.estado === 'similares') { setSimilares(r.similares || []); setFase('similares'); }
+        else if (r.estado === 'lista') { setDraft(r.borrador); setF(toForm(r.borrador)); setFase('revision'); }
         else if (r.estado === 'error') { setError(r.error || 'El agente no ha podido terminar.'); setFase('form'); }
       } catch (e) {
         if (!live) return;
@@ -67,6 +72,16 @@ export default function AgentePartida({ categories, units, onClose, onCreated })
       const r = await api.partidaAgente({ texto: texto.trim(), unidad: unidad.trim() || undefined });
       failures.current = 0; setId(r.id); setPasos([]); setFase('trabajando');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  // The admin's answer to «ya existen partidas parecidas».
+  const usar = async (code) => {
+    setBusy(true); setError('');
+    try { await api.partidaAgenteDecidir(id, { accion: 'existente', code }); onUseExisting?.(code); } catch (e) { setError(e.message); setBusy(false); }
+  };
+  const nueva = async () => {
+    setBusy(true); setError('');
+    try { await api.partidaAgenteDecidir(id, { accion: 'nueva' }); setPasos([]); setFase('trabajando'); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -112,7 +127,7 @@ export default function AgentePartida({ categories, units, onClose, onCreated })
           <button type="button" className="fin-btn" onClick={onClose} disabled={busy}>Cancelar</button>
           <button type="button" className="fin-btn is-primary" onClick={start} disabled={busy || texto.trim().length < 5}><i className="ri-magic-line"></i>{busy ? 'Empezando…' : 'Investigar y proponer partida'}</button>
         </>}>
-        <p className="fin-muted fin-small">Describe el trabajo con el detalle que tengas (qué se hace, dónde, con qué material o acabado). El agente buscará los materiales en el catálogo de Materiales, elegirá las herramientas del inventario, investigará un precio competitivo en el mercado de Málaga y te dejará la partida completa para revisar. No se guarda nada hasta que pulses «Crear partida».</p>
+        <p className="fin-muted fin-small">Describe el trabajo con el detalle que tengas (qué se hace, dónde, con qué material o acabado). Primero comprobará si la base ya tiene una partida igual o parecida (y te dejará elegir entre usarla o crear una nueva). Después buscará los materiales en el catálogo de Materiales, elegirá las herramientas del inventario, investigará un precio competitivo en el mercado de Málaga y te dejará la partida completa para revisar. No se guarda nada hasta que pulses «Crear partida».</p>
         {error ? <span className="fin-error-inline">{error}</span> : null}
         <div className="obr-grid">
           <label className="fin-field obr-span2"><span>Trabajo que quieres convertir en partida</span>
@@ -132,6 +147,39 @@ export default function AgentePartida({ categories, units, onClose, onCreated })
         <ul className="obr-agente-steps" aria-live="polite">
           {pasos.map((p, i) => <li key={i}><i className={p.tipo === 'web' ? 'ri-search-eye-line' : p.tipo === 'final' ? 'ri-edit-2-line' : 'ri-database-2-line'}></i>{p.texto}</li>)}
           <li className="is-current"><span className="obr-agente-spin" aria-hidden="true"></span>{pasos.length ? 'Trabajando…' : 'Empezando…'}</li>
+        </ul>
+      </Dialog>
+    );
+  }
+
+  if (fase === 'similares') {
+    return (
+      <Dialog wide title="Ya existen partidas parecidas" onClose={busy ? undefined : onClose}
+        actions={<>
+          <button type="button" className="fin-btn" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button type="button" className="fin-btn is-primary" onClick={nueva} disabled={busy}><i className="ri-magic-line"></i>{busy ? 'Un momento…' : 'Crear una nueva de todas formas'}</button>
+        </>}>
+        <p className="fin-muted fin-small">Antes de investigar, el agente ha comprobado la base de partidas y ha encontrado {similares.length === 1 ? 'esta partida' : 'estas partidas'} que cubren un trabajo parecido al que pides. Si te sirve alguna, úsala y no se crea nada. Si ninguna encaja, el agente investiga y prepara una nueva que se distinga de ellas.</p>
+        {error ? <span className="fin-error-inline">{error}</span> : null}
+        <ul className="obr-similares">
+          {similares.map((x) => {
+            const [label, cls] = PARECIDO[x.parecido] || PARECIDO.parecida;
+            return (
+              <li key={x.code} className="obr-similar">
+                <div className="obr-similar-head">
+                  <strong>{x.code}</strong>
+                  <span className={`obr-chip ${cls}`}>{label}</span>
+                  {x.active ? null : <span className="obr-chip is-missing" title="Está inactiva en la base: no se puede presupuestar hasta activarla">inactiva</span>}
+                  {x.mismaUnidad === false ? <span className="obr-chip is-missing" title="La unidad no es la que has indicado">otra unidad</span> : null}
+                </div>
+                <p className="obr-similar-name">{x.name}</p>
+                <p className="fin-muted fin-small">{[x.categoryName, x.unit ? `por ${x.unit}` : null, x.priceIncl != null ? `${NUM.format(x.priceIncl)} € IVA incl.` : 'sin precio'].filter(Boolean).join(' · ')}</p>
+                {x.motivo ? <p className="fin-small">{x.motivo}</p> : null}
+                {x.definition ? <details className="obr-agente-razon"><summary>Descripción</summary><p className="fin-small">{x.definition}</p></details> : null}
+                <button type="button" className="fin-btn" onClick={() => usar(x.code)} disabled={busy}><i className="ri-check-line"></i>{`Usar ${x.code}`}</button>
+              </li>
+            );
+          })}
         </ul>
       </Dialog>
     );
