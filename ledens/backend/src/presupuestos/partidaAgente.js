@@ -44,7 +44,12 @@ const CHECK_ROUNDS = 5;
 const MAX_SIMILARES = 6;
 const MAX_PAUSES = 8;
 const TIME_BUDGET_MS = 12 * 60 * 1000;
-const STALE_MS = 15 * 60 * 1000;
+// The research runs inside the process that took the request, so a deploy or a crash kills it
+// and nothing would ever finish the row. While it lives it touches `updated_at` every
+// HEARTBEAT_MS; a «trabajando» row nobody has touched for STALE_MS is a dead run.
+const HEARTBEAT_MS = 15 * 1000;
+const STALE_MS = 2 * 60 * 1000;
+const CHECK_TIMEOUT_MS = 90 * 1000; // the duplicate check is short: if it drags on, the text similarity answers
 const MAX_TEXT = 4000;
 const VAT = 1.21;
 
@@ -242,7 +247,7 @@ export class PartidaAgenteService {
     // A run that died with its replica (deploy, crash) would be «trabajando» forever.
     if (r.status === 'trabajando' && Date.now() - new Date(r.updated_at).getTime() > STALE_MS) {
       r = (await this.pool.query("UPDATE partida_agente_borradores SET status='error', error=$2, updated_at=now() WHERE id=$1 AND status='trabajando' RETURNING *",
-        [id, 'El agente se ha interrumpido antes de terminar. Vuelve a intentarlo.'])).rows[0] || await this.load(id);
+        [id, 'El agente se ha interrumpido antes de terminar (por ejemplo, por una actualización del servidor). Vuelve a intentarlo.'])).rows[0] || await this.load(id);
     }
     return this.out(r);
   }
@@ -254,7 +259,7 @@ export class PartidaAgenteService {
     const request = clip(texto, MAX_TEXT);
     if (request.length < 5) fail(400, 'Describe el trabajo que quieres convertir en partida');
     const hint = unidad ? text(unidad, 'La unidad', 20, false) : null;
-    const busy = (await this.pool.query("SELECT count(*)::int n FROM partida_agente_borradores WHERE user_id=$1 AND status='trabajando' AND updated_at > now() - interval '15 minutes'", [this.user.id])).rows[0].n;
+    const busy = (await this.pool.query("SELECT count(*)::int n FROM partida_agente_borradores WHERE user_id=$1 AND status='trabajando' AND updated_at > now() - interval '2 minutes'", [this.user.id])).rows[0].n;
     if (busy >= 3) fail(429, 'Ya tienes varios borradores en marcha. Espera a que terminen.');
     const model = partidaAgenteModel();
     const row = (await this.pool.query('INSERT INTO partida_agente_borradores (user_id, request, unit_hint, model) VALUES ($1,$2,$3,$4) RETURNING *', [this.user.id, request, hint, model])).rows[0];
@@ -269,6 +274,8 @@ export class PartidaAgenteService {
   }
 
   async run(id, input) {
+    const beat = setInterval(() => { this.pool.query("UPDATE partida_agente_borradores SET updated_at=now() WHERE id=$1 AND status='trabajando'", [id]).catch(() => {}); }, HEARTBEAT_MS);
+    beat.unref?.();
     try {
       if (!input.omitirComprobacion) {
         const similares = await this.comprobar(input, (p) => this.step(id, p));
@@ -283,7 +290,7 @@ export class PartidaAgenteService {
       console.error('[partida-agente]', e?.status || '', e?.message || e);
       const message = e instanceof PresupuestoError ? e.message : apiFailure(e);
       await this.pool.query("UPDATE partida_agente_borradores SET status='error', error=$2, updated_at=now() WHERE id=$1", [id, message]).catch(() => {});
-    }
+    } finally { clearInterval(beat); }
   }
 
   // ── Comprobación de duplicados ────────────────────────────────────────────
@@ -381,7 +388,7 @@ export class PartidaAgenteService {
         if (!found) fail(400, 'Elige una de las partidas parecidas que se te han mostrado');
         row = (await c.query("UPDATE partida_agente_borradores SET status='existente', existing_code=$2, updated_at=now() WHERE id=$1 RETURNING *", [id, found.code])).rows[0];
       } else {
-        const busy = (await c.query("SELECT count(*)::int n FROM partida_agente_borradores WHERE user_id=$1 AND status='trabajando' AND updated_at > now() - interval '15 minutes'", [this.user.id])).rows[0].n;
+        const busy = (await c.query("SELECT count(*)::int n FROM partida_agente_borradores WHERE user_id=$1 AND status='trabajando' AND updated_at > now() - interval '2 minutes'", [this.user.id])).rows[0].n;
         if (busy >= 3) fail(429, 'Ya tienes varios borradores en marcha. Espera a que terminen.');
         row = (await c.query("UPDATE partida_agente_borradores SET status='trabajando', error=NULL, updated_at=now() WHERE id=$1 RETURNING *", [id])).rows[0];
       }
@@ -433,7 +440,7 @@ export class PartidaAgenteService {
     if (EFFORT.test(model)) body.output_config = { effort: check ? 'low' : 'high' };
     if (FALLBACKS.test(model)) { body.betas = ['server-side-fallback-2026-07-01']; body.fallbacks = 'default'; }
     if (container) body.container = container;
-    return this.anthropic.beta.messages.create(body, { timeout: 5 * 60 * 1000, maxRetries: 1 });
+    return this.anthropic.beta.messages.create(body, check ? { timeout: CHECK_TIMEOUT_MS, maxRetries: 0 } : { timeout: 5 * 60 * 1000, maxRetries: 1 });
   }
 
   async research(input, onStep = async () => {}) {

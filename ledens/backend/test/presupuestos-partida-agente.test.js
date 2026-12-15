@@ -14,12 +14,13 @@ const svc = (user, anthropic) => new PartidaAgenteService(pool, user, { anthropi
 
 // A fake client that answers with the given responses in order and records every request body.
 function fake(responses) {
-  const calls = [];
+  const calls = []; const opts = [];
   const queue = [...responses];
   return {
     calls,
-    beta: { messages: { create: async (body) => {
-      calls.push(JSON.parse(JSON.stringify(body)));
+    opts,
+    beta: { messages: { create: async (body, o) => {
+      calls.push(JSON.parse(JSON.stringify(body))); opts.push(o);
       const next = queue.shift();
       if (!next) throw new Error('no more scripted responses');
       if (next instanceof Error) throw next;
@@ -121,6 +122,8 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   // The check came first: cheap (low effort), no web search, and it saw the closest partidas of the base.
   const check = client.calls[0];
   assert.deepEqual(check.output_config, { effort: 'low' });
+  assert.deepEqual(client.opts[0], { timeout: 90000, maxRetries: 0 }, 'the check is short and never retried');
+  assert.equal(client.opts[1].timeout, 300000, 'the research keeps its long timeout');
   assert.deepEqual(check.tools.map((t) => t.name), ['buscar_partidas_base', 'informar_similares']);
   assert.match(check.messages[0].content[0].text, /PA-001 · Alicatado de paredes con azulejo cerámico · m²/);
 
@@ -226,6 +229,12 @@ test('a run that died with its replica stops showing as working', async () => {
   const r = await s.get(id);
   assert.equal(r.estado, 'error');
   assert.match(r.error, /interrumpido/);
+  // A run that is alive keeps touching its row (the heartbeat), so only a silent one is declared dead.
+  const recent = (await db.query("INSERT INTO partida_agente_borradores(user_id, request, status, updated_at) VALUES ($1,'x trabajo en marcha','trabajando', now() - interval '60 seconds') RETURNING id", [admin.id])).rows[0].id;
+  assert.equal((await s.get(recent)).estado, 'trabajando');
+  const silent = (await db.query("INSERT INTO partida_agente_borradores(user_id, request, status, updated_at) VALUES ($1,'x trabajo parado','trabajando', now() - interval '3 minutes') RETURNING id", [admin.id])).rows[0].id;
+  assert.equal((await s.get(silent)).estado, 'error');
+  await db.query('DELETE FROM partida_agente_borradores WHERE id=$1', [recent]);
 });
 
 test('create: re-validates, adds the partida with its recipe and rendimiento in one transaction', async () => {
