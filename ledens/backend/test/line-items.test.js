@@ -90,15 +90,18 @@ test('a discount on the whole document is shared among its lines, to the cent, b
  assert.deepEqual(doc(box),shared);
  // The totals box read as its labels, then its figures.
  assert.deepEqual(doc('Total bruto\nDto: 35,00% S/ 120,00\nSub Total\n21,00 % IVA S/ 78,00\nTOTAL Euros\n120,00\n-42,00\n78,00\n16,38\n94,38'),shared);
- // The discount read by the service (TotalDiscount) and the rate in its tax breakdown.
- assert.deepEqual(doc('Importe bruto 120,00',{discount:42,details:[{valueObject:{}}]}),shared);
+ // A discount with no percentage: the amount on its row; the rate in its tax breakdown.
+ assert.deepEqual(doc('Importe bruto 120,00\nDescuento -42,00\nBase 78,00',{details:[{valueObject:{}}]}),shared);
  const lines=extractLines(invoice({total:94.38,tax:16.38,items,content:box}));
  assert.deepEqual(lines.map(l=>[l.evidence.amount_before_discount,l.evidence.discount_amount,l.evidence.document_discount]),
   [['36.00','12.60','42.00'],['30.60','10.71','42.00'],['53.40','18.69','42.00']]);
- // Nothing is inferred without a discount shown, without the sum before it printed, or
- // without the proof of one tax rate.
+ // Nothing is inferred without a discount bound to its label (the service's TotalDiscount alone
+ // is not, nor an amount that is not its printed percentage), without the sum before it
+ // printed, or without the proof of one tax rate.
  const none=rows=>rows.every(l=>l[2]===null);
  assert.ok(none(doc(box.replace('Dto:','Otros:'))));
+ assert.ok(none(doc('Importe bruto 120,00',{discount:42,details:[{valueObject:{}}]})));
+ assert.ok(none(doc(box.replace('35,00%','30,00%'))));
  assert.ok(none(doc(box.replace(/120,00/g,'—'))));
  assert.ok(none(doc(box.replace('21,00 % IVA S/ 78,00','IVA'))));
 });
@@ -109,4 +112,15 @@ test('one tax rate printed with the whole net as its base shares the document\'s
  // 110 at 4 % and 60 at 21 %: each row has its own base, and 17 is no printed rate of 170.
  const mixed=read(invoice({total:187,tax:17,items:[[110,'110,00'],[60,'60,00']],content:'IVA 4 % 110,00 4,40\nIVA 21 % 60,00 12,60\nBase imponible 170,00\nTotal 187,00'}));
  assert.ok(mixed.every(l=>l[2]===null));
+});
+
+test('a withholding or a discount percentage near the totals is taken neither for a discount nor for a VAT rate',()=>{
+ // 100 + 21 % VAT − 15 % IRPF = 106, with «Dto: 0,00 %» printed above: no discount of 15.
+ assert.equal(read(invoice({total:106,tax:21,items:[[100,'100,00']],content:'Dto: 0,00 %\nSubtotal 100,00\nIVA 21 % 21,00\nIRPF 15 % -15,00\nTOTAL 106,00'}))[0][2],null);
+ // 110 at 4 % and 60 at 21 % (17 of VAT, 10 % of 170) with «Dto 10 %» before the base: not one rate,
+ // whether the reader returned the two rows of its tax breakdown or none.
+ const mixed=details=>read(invoice({total:187,tax:17,details,items:[[110,'110,00'],[60,'60,00']],
+  content:'Dto 10 %\nBase imponible 170,00\nIVA 4 % 110,00 4,40\nIVA 21 % 60,00 12,60\nTotal 187,00'}));
+ assert.ok(mixed([{valueObject:{}},{valueObject:{}}]).every(l=>l[2]===null));
+ assert.ok(mixed(undefined).every(l=>l[2]===null));
 });

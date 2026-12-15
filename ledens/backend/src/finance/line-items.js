@@ -29,30 +29,40 @@ const share=(parts,whole,amount)=>{
 };
 // Amounts printed in the reader's text («92,89», «1.234,56», «-32,51» as 32,51), in cents, with where they are.
 const PRINTED_AMOUNT=/(?<![\d.,])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})(?![\d])/g;
-const printedAmounts=text=>[...String(text||'').matchAll(PRINTED_AMOUNT)]
- .map(m=>({at:m.index,value:toCents(m[1].includes(',')?m[1].replace(/\./g,'').replace(',','.'):m[1])}));
-// A VAT rate printed with the whole net as its base right after it («21,00 % IVA S/ 60,38», «IVA 21 %
-// 60,38»), and that rate on the net is the document's tax: a tax breakdown of one row the reader did
-// not return as TaxDetails. With several rates no row has the whole net as its base.
-const PRINTED_RATE=/(?<![\d.,])(\d{1,2}(?:,\d{1,2})?) ?%/g;
+// A percentage («35,00 %», «2%») is not an amount of money: `pct` marks it.
+const printedAmounts=text=>{text=String(text||'');return [...text.matchAll(PRINTED_AMOUNT)]
+ .map(m=>({at:m.index,pct:/^ ?%/.test(text.slice(m.index+m[0].length)),value:toCents(m[1].includes(',')?m[1].replace(/\./g,'').replace(',','.'):m[1])}));};
+const percent=s=>cents(s.replace(',','.'));
+// A VAT rate printed next to its label («21,00 % IVA», «IVA 21 %», «I.V.A. (21%)») with the whole net
+// as its base right after it («21,00 % IVA S/ 60,38»), and that rate on the net is the document's tax:
+// a tax breakdown of one row the reader did not return as TaxDetails. With several rates no row has
+// the whole net as its base. A percentage without the VAT label (a discount: «Dto 10 % · Base
+// imponible 170,00») is not a VAT rate.
+const PRINTED_VAT_RATE=/\b(?:I\.?V\.?A|VAT)\.?\s*[:(]?\s*(\d{1,2}(?:,\d{1,2})?) ?%|(?<![\d.,])(\d{1,2}(?:,\d{1,2})?) ?%\s*(?:DE\s+)?(?:I\.?V\.?A|VAT)\b/gi;
 function printedSingleRate(text,amounts,net,tax){
  if(net===null||net<=0n||tax<=0n)return false;
- return [...String(text||'').matchAll(PRINTED_RATE)].some(m=>{
-  const r=cents(m[1].replace(',','.')),end=m.index+m[0].length;
-  return VAT_RATES.includes(r)&&round(net*r,10000n)===tax&&amounts.some(a=>a.value===net&&a.at>=end&&a.at-end<=30);
+ return [...String(text||'').matchAll(PRINTED_VAT_RATE)].some(m=>{
+  const r=percent(m[1]||m[2]),end=m.index+m[0].length;
+  return VAT_RATES.includes(r)&&round(net*r,10000n)===tax&&amounts.some(a=>!a.pct&&a.value===net&&a.at>=end&&a.at-end<=30);
  });
 }
-// A discount on the whole document: the trusted TotalDiscount field, or an amount printed shortly
-// (≤120 characters: a totals box may be read as its labels, then its figures) after its label.
+// A discount on the whole document, bound to its label by the text: with the percentage printed
+// right after «Dto»/«Descuento» («Dto: 35,00 % S/ 92,89 … −32,51»), an amount up to 120 characters
+// after it (a totals box may be read as its labels, then its figures) that is exactly that
+// percentage of the net plus itself; with no percentage, the first amount printed on its row
+// («Descuento −32,51»). Another deduction near it (a withholding: «Dto: 0,00 % · IRPF 15 % −15,00»,
+// the VAT) is neither.
 const DISCOUNT_LABEL=/\b(?:DTO|DCTO|DESCTO|DESCUENTOS?)\b/gi;
-function documentDiscounts(fields,text,amounts){
- const out=new Set(),field=amount(fields.TotalDiscount);
- if(field!==null&&trusted(fields.TotalDiscount))out.add(String(field<0n?-field:field));
- for(const m of String(text||'').matchAll(DISCOUNT_LABEL)){
-  const from=m.index+m[0].length;
-  for(const a of amounts)if(a.value!==null&&a.at>=from&&a.at-from<=120)out.add(String(a.value));
+const LABEL_PERCENT=/^[\s:.(]*(\d{1,3}(?:,\d{1,2})?) ?%/;
+function documentDiscounts(text,amounts,net){
+ const out=new Set();text=String(text||'');
+ for(const m of text.matchAll(DISCOUNT_LABEL)){
+  const from=m.index+m[0].length,p=LABEL_PERCENT.exec(text.slice(from,from+20));
+  const after=amounts.filter(a=>!a.pct&&a.value!==null&&a.value>0n&&a.at>=from&&a.at-from<=120);
+  if(p){const pct=percent(p[1]);if(pct!==null&&pct>0n&&pct<10000n)for(const a of after)if(round((net+a.value)*pct,10000n)===a.value)out.add(String(a.value));}
+  else if(after[0]&&after[0].at-from<=40)out.add(String(after[0].value));
  }
- return [...out].map(BigInt).filter(n=>n>0n);
+ return [...out].map(BigInt);
 }
 // The one way of taking one value per line that adds up to target; null when there is none or several.
 function uniqueSum(lists,target){
@@ -145,13 +155,14 @@ function reconcile(rows,fields,content){
  // net and the document's tax is theirs. All of it for a single line; shared in proportion
  // to their amounts, to the cent, when the document shows it has one tax rate: every line
  // states the same one, or its tax breakdown («B. Imponible 29,14 · IVA 21 % · 6,12») has one
- // row, or the document prints that row with the whole net as its base («21,00 % IVA S/ 60,38»). A
- // total tax that happens to be one rate on the whole net proves nothing (110 at 4 % and 60 at
- // 21 % are 17, 10 % of 170). Several rates: the tax of each line is unknown.
+ // row, or the document prints that row with the whole net as its base, «21,00 % IVA S/ 60,38»,
+ // and its tax breakdown, if read, has no other). A total tax that happens to be one rate on the
+ // whole net proves nothing (110 at 4 % and 60 at 21 % are 17, 10 % of 170). Several rates: the
+ // tax of each line is unknown.
  const lineRates=rows.map(r=>trusted(r.fields.TaxRate)?rate(r.fields.TaxRate):null),stated=new Set(lineRates.filter(x=>x!==null).map(String));
  const details=fields.TaxDetails?.valueArray,shown=printedAmounts(content);
  const oneRate=rows.length===1||(stated.size===1&&lineRates.every(x=>x!==null))||(stated.size<=1&&Array.isArray(details)&&details.length===1)
-  ||(stated.size<=1&&net!==null&&printedSingleRate(content,shown,net,total-net));
+  ||(stated.size<=1&&!(Array.isArray(details)&&details.length>1)&&net!==null&&printedSingleRate(content,shown,net,total-net));
  const nets=net!==null&&net!==0n&&total!==net&&oneRate?uniqueSum(amounts,net):null;
  if(nets){
   const vats=share(nets,net,total-net);
@@ -164,8 +175,8 @@ function reconcile(rows,fields,content){
  // shared among the lines in proportion to their amounts, to the cent, and then the tax as above
  // (one rate). A credit note, or a line of a return, is left alone.
  if(net!==null&&net>0n&&total>net&&oneRate){
-  const found=documentDiscounts(fields,content,shown).flatMap(off=>{
-   const before=net+off,lines=shown.some(a=>a.value===before)?uniqueSum(amounts,before):null;
+  const found=documentDiscounts(content,shown,net).flatMap(off=>{
+   const before=net+off,lines=shown.some(a=>!a.pct&&a.value===before)?uniqueSum(amounts,before):null;
    return lines&&lines.every(n=>n>0n)?[{off,before,lines}]:[];
   });
   if(found.length===1){
