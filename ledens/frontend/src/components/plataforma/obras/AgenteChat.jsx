@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { ErrorBox } from '../finanzas/ui.jsx';
-import Editor from './Editor.jsx';
+import Editor, { pdfNote } from './Editor.jsx';
 
 // Admin-only: a chat with the presupuestos agent, which can search projects
 // and read their already-uploaded visita files itself (agenteChat.js) before
@@ -31,10 +31,10 @@ export default function AgenteChat({ onCancel, onDone, toast }) {
   };
 
   if (draft) {
-    return <Editor mode="new" initial={draft} onCancel={onCancel} onSaved={async (d, { send: enviar }) => {
+    return <Editor mode="new" initial={draft} onCancel={onCancel} onSaved={async (d, { send: enviar, pdfError }) => {
       let msg = 'Borrador guardado';
       if (enviar) { try { await api.send(d.id); msg = 'Presupuesto enviado: queda pendiente de que el cliente lo apruebe'; } catch (e) { msg = `Guardado como borrador; no se ha podido enviar (${e.message})`; } }
-      toast?.(msg);
+      toast?.(msg + pdfNote(pdfError));
       onDone(d.id);
     }} />;
   }

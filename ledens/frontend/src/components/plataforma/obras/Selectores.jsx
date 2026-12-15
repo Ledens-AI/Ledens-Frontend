@@ -51,7 +51,7 @@ export function PartidaInput({ value, onText, onPick, placeholder, ariaLabel }) 
     setState((s) => ({ ...s, loading: true, error: '' }));
     const t = setTimeout(() => {
       api.partidasBuscar(query).then(
-        (d) => { if (n === seq.current) setState({ items: d.partidas, hasMore: d.hasMore, loading: false, error: '' }); },
+        (d) => { if (n === seq.current) setState({ items: d.partidas || [], hasMore: !!d.hasMore, loading: false, error: '' }); },
         (e) => { if (n === seq.current) setState({ items: [], hasMore: false, loading: false, error: e.message }); },
       );
     }, query ? 250 : 0);

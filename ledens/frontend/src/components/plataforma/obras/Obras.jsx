@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, archivos } from './api.js';
 import { Empty, ErrorBox, Kpi } from '../finanzas/ui.jsx';
 import Detalle, { PhaseBadge, Progress } from './Detalle.jsx';
-import Editor from './Editor.jsx';
+import Editor, { pdfNote } from './Editor.jsx';
 import PdfImport from './PdfImport.jsx';
 import Propuestas from './Propuestas.jsx';
 import Partidas from './Partidas.jsx';
@@ -50,7 +50,7 @@ export default function Obras({ panel, screen, readOnly, toast, firstName, onCou
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setOpen(null); setCreating(false); setImporting(null); setAgentando(null); setChatting(false); setProject(null); }, [screen]);
 
-  if (creating) return <div className="fin obr"><Editor mode="new" project={creating?.id ? creating : undefined} onCancel={() => setCreating(false)} onSaved={(d) => { setCreating(false); load(); toast?.('Borrador guardado'); setOpen({ id: d.id }); }} /></div>;
+  if (creating) return <div className="fin obr"><Editor mode="new" project={creating?.id ? creating : undefined} onCancel={() => setCreating(false)} onSaved={(d, { pdfError } = {}) => { setCreating(false); load(); toast?.(`Borrador guardado${pdfNote(pdfError)}`); setOpen({ id: d.id }); }} /></div>;
   if (importing) return <div className="fin obr"><PdfImport project={importing} toast={toast} onCancel={() => setImporting(null)} onDone={(id) => { setImporting(null); load(); setOpen({ id }); }} /></div>;
   if (agentando) return <div className="fin obr"><AgenteImport project={agentando} toast={toast} onCancel={() => setAgentando(null)} onDone={(id) => { setAgentando(null); load(); setOpen({ id }); }} /></div>;
   if (chatting) return <div className="fin obr"><AgenteChat toast={toast} onCancel={() => setChatting(false)} onDone={(id) => { setChatting(false); load(); setOpen({ id }); }} /></div>;
@@ -213,10 +213,10 @@ function Section({ title, hint, rows, onOpen }) {
 function AgenteImport({ project, onCancel, onDone, toast }) {
   const [draft, setDraft] = useState(null);
   if (draft) {
-    return <Editor mode="new" initial={draft} project={project} onCancel={onCancel} onSaved={async (d, { send }) => {
+    return <Editor mode="new" initial={draft} project={project} onCancel={onCancel} onSaved={async (d, { send, pdfError }) => {
       let msg = 'Borrador guardado';
       if (send) { try { await api.send(d.id); msg = 'Presupuesto enviado: queda pendiente de que el cliente lo apruebe'; } catch (e) { msg = `Guardado como borrador; no se ha podido enviar (${e.message})`; } }
-      toast?.(msg);
+      toast?.(msg + pdfNote(pdfError));
       onDone(d.id);
     }} />;
   }
