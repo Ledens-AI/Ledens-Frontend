@@ -94,6 +94,14 @@ test('stale values, read-only fields and bad values are refused; nothing changes
 });
 
 test('the editor searches the base (admin + jefe): active only, every word, no accents, best first', async () => {
+  // The earlier tests edit the shared base: start from a base of its own.
+  await db.exec(`DELETE FROM ledens.work_items; DELETE FROM ledens.work_categories;
+    INSERT INTO ledens.work_categories(id_categoria,name) VALUES ('CAT-005','Fontanería'),('CAT-011','Pintura');
+    INSERT INTO ledens.work_items(id_partida,category_id,categoria,name,definicion_partida,unit_source,sale_price_including_vat,sale_price_excluding_vat,activa)
+      SELECT 'PA-026',id,name,'Instalación de agua fría','Red de agua fría con tubería multicapa.','ml',14,14/1.21,'SI' FROM ledens.work_categories WHERE id_categoria='CAT-005';
+    INSERT INTO ledens.work_items(id_partida,category_id,categoria,name,unit_source,sale_price_including_vat,activa)
+      SELECT 'PA-200',id,name,'Pintura plástica lisa en paredes','m²',8,'NO' FROM ledens.work_categories WHERE id_categoria='CAT-011';
+    INSERT INTO ledens.work_items(id_partida,name,unit_source,activa) VALUES ('PA-9','Partida nueve','ud','SI');`);
   const svc = new PartidasService(pool, jefe);
   await assert.rejects(new PartidasService(pool, { id: admin.id, role: 'client' }).search({ q: 'agua' }), { status: 403 });
   await assert.rejects(new PartidasService(pool, { id: admin.id, role: 'client' }).categories(), { status: 403 });
