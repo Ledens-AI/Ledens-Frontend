@@ -104,7 +104,8 @@ export default function Partidas({ toast, readOnly, onOpenMaterial }) {
         {readOnly || apartado !== 'partidas' ? null : <button className="fin-btn is-primary" type="button" onClick={() => setAgente(true)} title="Un agente prepara la partida completa: receta con materiales del catálogo, herramientas, precio de mercado en Málaga y rendimiento"><i className="ri-magic-line"></i>Crear con el agente</button>}
       </div>
       {agente && data ? <AgentePartida categories={data.categories} units={data.units} onClose={() => setAgente(false)}
-        onCreated={(r) => { setAgente(false); toast?.(`Partida ${r.code} creada`); setReload((n) => n + 1); }} /> : null}
+        onCreated={(r) => { setAgente(false); toast?.(`Partida ${r.code} creada`); setReload((n) => n + 1); }}
+        onUseExisting={(code) => { setAgente(false); setQ(code); setQuery(code); setPage(1); toast?.(`Usa la partida ${code}: no se ha creado ninguna`); }} /> : null}
       {receta ? <RecetaDialog partida={receta} kind={apartado} readOnly={readOnly} onClose={() => (enlace ? null : setReceta(null))} onMaterial={onMaterial(receta)}
         onChange={(r) => setData((d) => ({ ...d, partidas: d.partidas.map((x) => (x.id === receta.id ? { ...x, receta: r } : x)) }))} /> : null}
       {ficha ? <PartidaFicha partida={ficha} data={data} readOnly={readOnly} onClose={() => (enlace ? null : setFichaId(null))} onStep={stepFicha} onMaterial={onMaterial(ficha)}

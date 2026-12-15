@@ -101,6 +101,7 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   const partidaAgente = (req) => new PartidaAgenteService(pool || getPool(), req.user, { anthropic: agent });
   router.post('/partidas/agente', rateLimit({ windowMs: 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).start(req.body || {})));
   router.get('/partidas/agente/:bid', handle((req) => partidaAgente(req).get(req.params.bid)));
+  router.post('/partidas/agente/:bid/decidir', rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).decide(req.params.bid, req.body || {})));
   router.post('/partidas/agente/:bid/crear', rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), handle((req) => partidaAgente(req).create(req.params.bid, req.body || {})));
   // Recetas de las partidas: tools each one requires and materials per unit (admins edit; team reads).
   router.get('/partidas/herramientas-tipos', handle((req) => recetas(req).toolTypes()));
@@ -185,6 +186,7 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
   // «Analizar existentes»: a PDF draft against the obra's approved lines (saves nothing).
   router.post('/:id/comparar', handle((req) => svc(req).compareWithObra(req.params.id, req.body || {})));
   // Remove a line of the latest version (draft: deleted; sent: new draft version without it; approved: marked removed).
+  router.put('/:id/partidas/:partidaId/materiales', handle((req) => recetas(req).elegirMaterial(req.params.id, req.params.partidaId, req.body || {})));
   router.post('/:id/partidas/:partidaId/eliminar', handle((req) => svc(req).removeLine(req.params.id, req.params.partidaId, req.body || {})));
   // Discount on the total of the latest version (draft: in place; sent: new draft version; approved: admins, with a reason).
   router.put('/:id/descuento', handle((req) => svc(req).setDiscount(req.params.id, req.body || {})));

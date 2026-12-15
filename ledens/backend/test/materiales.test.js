@@ -42,7 +42,7 @@ before(async () => {
       description text, quantity numeric, net_amount numeric, vat_amount numeric, gross_amount numeric, evidence jsonb NOT NULL DEFAULT '{}');
     CREATE TABLE ledens.financial_records (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), invoice_line_id uuid UNIQUE, document_id uuid, category text NOT NULL DEFAULT 'unclassified',
       status text NOT NULL DEFAULT 'pending', source_valid boolean NOT NULL DEFAULT true, gross_amount numeric, net_amount numeric, vat_amount numeric);`);
-  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql', '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql']) await db.exec(await migration(m));
+  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '041_mantenimientos.sql', '044_herramientas.sql', '046_partida_recetas.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '054_materiales.sql', '058_material_generico.sql']) await db.exec(await migration(m));
   [admin, jefe] = (await db.query("INSERT INTO users(email,name,role) VALUES ('a@m.test','Admin','admin'),('j@m.test','Jefe','jefe') RETURNING id,email,name,role")).rows;
   obramatDoc = await doc('OB-1', '2026-10-01', 'Pagar', 'BRICOLAJE BRICOMAN, S.L.U.', 'ES-B19753805');
   leroyDoc = await doc('LM-1', '2026-10-05', 'Pagar', 'LEROY MERLIN ESPAÑA S.L.U.', 'B84818442');
