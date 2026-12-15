@@ -43,6 +43,15 @@ export default function AgentePartida({ categories, units, onClose, onCreated, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const failures = useRef(0);
+  const since = useRef(Date.now());
+  const [secs, setSecs] = useState(0); // time the agent has been working, shown so a long run does not look stuck
+
+  useEffect(() => {
+    if (fase !== 'trabajando') return undefined;
+    since.current = Date.now(); setSecs(0);
+    const t = setInterval(() => setSecs(Math.round((Date.now() - since.current) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [fase]);
 
   // While it works, ask for the draft every few seconds.
   useEffect(() => {
@@ -143,10 +152,10 @@ export default function AgentePartida({ categories, units, onClose, onCreated, o
   if (fase === 'trabajando') {
     return (
       <Dialog title="El agente está trabajando" onClose={onClose} actions={<button type="button" className="fin-btn" onClick={onClose}>Cerrar</button>}>
-        <p className="fin-muted fin-small">Puede tardar unos minutos: busca en el catálogo, compara con la base y consulta precios de mercado en Málaga. Si cierras esta ventana, el trabajo se pierde.</p>
+        <p className="fin-muted fin-small">Puede tardar varios minutos: comprueba si la partida ya existe, busca en el catálogo y consulta precios de mercado en Málaga (la búsqueda web no deja pasos intermedios). Si el servidor se actualiza mientras trabaja, te avisará en un par de minutos y podrás volver a empezar. Si cierras esta ventana, el trabajo se pierde.</p>
         <ul className="obr-agente-steps" aria-live="polite">
           {pasos.map((p, i) => <li key={i}><i className={p.tipo === 'web' ? 'ri-search-eye-line' : p.tipo === 'final' ? 'ri-edit-2-line' : 'ri-database-2-line'}></i>{p.texto}</li>)}
-          <li className="is-current"><span className="obr-agente-spin" aria-hidden="true"></span>{pasos.length ? 'Trabajando…' : 'Empezando…'}</li>
+          <li className="is-current"><span className="obr-agente-spin" aria-hidden="true"></span>{`${pasos.length ? 'Trabajando…' : 'Empezando…'} ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`}</li>
         </ul>
       </Dialog>
     );
