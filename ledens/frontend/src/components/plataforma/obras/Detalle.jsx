@@ -604,7 +604,7 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
                         ) : <Progress value={i.executionPct} color={i.executionPct >= 100 ? '#55A89D' : '#5567AE'} compact />}
                       </td>
                       <td className="fin-num fin-nowrap" data-label={t.hPrice}>{eur(i.unitPrice)}</td>
-                      <td className="fin-num fin-nowrap" data-label={t.hConsumed}>{eur(i.consumed)}</td>
+                      <td className="fin-num fin-nowrap" data-label={t.hConsumed}>{editing && p !== null ? eur((Math.round(Number(i.quantity) * Number(p) / 100 * 10000) / 10000) * Number(i.unitPrice)) : eur(i.consumed)}</td>
                     </tr>
                   );
                 })}
