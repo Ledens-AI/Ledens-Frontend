@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
+import Header from '../Header.jsx';
 import Footer from '../Footer.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { useProperty } from '../../lib/inmueblesApi.js';
@@ -37,12 +38,12 @@ export default function InmueblePage({ onOpenLead }) {
       <>
         <Seo property={st.property} />
         <PropertyView property={st.property} onOpenLead={onOpenLead} />
-        <Footer />
       </>
     );
   }
   return (
     <>
+      <Header />
       <main className="inm-page inm-notfound" aria-busy={st.state === 'loading'}>
         {st.state === 'loading' && <p role="status">{t.loading}</p>}
         {st.state === 'notfound' && (<><h1>{t.notFoundTitle}</h1><p>{t.notFoundText}</p><Link className="btn btn-md btn-blue" to="/inmuebles">{t.seeAll}</Link></>)}

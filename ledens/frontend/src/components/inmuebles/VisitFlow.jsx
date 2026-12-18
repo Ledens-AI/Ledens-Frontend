@@ -337,7 +337,7 @@ export default function VisitFlow({ property, preview = false }) {
           <fieldset className="inm-group">
             <legend>{t.contact}</legend>
             <Field id="f-fullName" label={t.fullName} error={e('fullName')}>
-              <input id="f-fullName" name="fullName" autoComplete="name" value={form.fullName} onChange={set('fullName')} maxLength={120}
+              <input id="f-fullName" name="fullName" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} maxLength={120}
                 aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'f-fullName-err' : undefined} />
             </Field>
             <Field id="f-email" label={t.email} error={e('email')}>

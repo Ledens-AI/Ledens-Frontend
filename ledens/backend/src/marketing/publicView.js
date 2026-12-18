@@ -33,6 +33,15 @@ export function publicLocation(row) {
 
 export function areaOf(f) { return f.builtAreaM2 ?? f.usableAreaM2 ?? f.declaredAreaM2 ?? (f.propertyType === 'land' ? f.plotAreaM2 : null); }
 
+/** Una línea por elemento (se descartan las vacías y se recorta a `max`). */
+const lines = (s, max) => (s ? s.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, max) : []);
+const biLines = (es, en, max) => ({ es: lines(es || en, max), en: lines(en || es, max) });
+
+/** «Lugar | distancia» → { label, distance }; una línea sin «|» es solo el lugar. */
+function nearbyOf(s) {
+  return lines(s, 8).map((l) => { const [label, ...rest] = l.split('|'); return { label: label.trim(), distance: rest.join('|').trim() || null }; }).filter((n) => n.label);
+}
+
 function publicEnergy(f, today) {
   if (!f.energyStatus) return null;
   if (f.energyStatus === 'certificate') {
@@ -73,6 +82,12 @@ export function publicDetail(row, ctx) {
     id: d.id, type: d.doc_type, title: bi(d.title, d.title_en), description: bi(d.description, d.description_en),
     external: !!d.external_url, url: d.external_url || ctx.docUrl(d.id), mime: d.mime || null, sizeBytes: d.size_bytes ?? null,
   }));
+  // Reforma: solo si el administrador la activó (la reforma la ha hecho Ledens) y hay algo que mostrar.
+  const before = photos.find((p) => p.room === 'before_renovation') || null;
+  const after = photos.find((p) => p.room === 'after_renovation') || null;
+  const works = biLines(f.renovationWorksEs, f.renovationWorksEn, 8);
+  const materials = biLines(f.renovationMaterialsEs, f.renovationMaterialsEn, 8);
+  const hasReno = f.renovationShowcase === true && ((before && after) || works.es.length || materials.es.length);
   const pub = {
     slug: f.slug,
     status: row.status,
@@ -91,6 +106,9 @@ export function publicDetail(row, ctx) {
     yearBuilt: f.yearBuilt, yearRenovated: f.yearRenovated, condition: f.condition, orientation: f.orientation,
     exterior: f.exterior, furnished: f.furnished, equippedKitchen: f.equippedKitchen, accessible: f.accessible,
     location: publicLocation(row),
+    highlights: biLines(f.highlightsEs, f.highlightsEn, 6),
+    nearby: { es: nearbyOf(f.nearbyEs || f.nearbyEn), en: nearbyOf(f.nearbyEn || f.nearbyEs) },
+    renovation: hasReno ? { by: 'ledens', before: before && after ? before : null, after: before && after ? after : null, works, materials } : null,
     features: ctx.features.map((c) => ({ key: c.key, icon: c.icon || null, label: { es: c.label_es, en: c.label_en } })),
     photos,
     documents,

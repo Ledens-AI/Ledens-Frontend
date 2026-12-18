@@ -5,9 +5,10 @@ export const NUM = ['price', 'previousPrice', 'builtAreaM2', 'usableAreaM2', 'de
 export const INT = ['depositMonths', 'bedrooms', 'bathrooms', 'toilets', 'floorLevel', 'buildingFloors', 'yearBuilt', 'yearRenovated', 'parkingSpaces', 'visitDurationMinutes'];
 // Yes / No / Unknown (unknown is NOT «no»).
 export const TRI = ['exterior', 'equippedKitchen', 'accessible', 'pendingAssessments', 'garageIncludedInPrice', 'storageIncludedInPrice'];
-export const BOOL = ['featured', 'expensesPublic', 'bookingEnabled'];
+export const BOOL = ['featured', 'expensesPublic', 'bookingEnabled', 'renovationShowcase'];
 export const ARR = ['orientation'];
 export const KEYS = ['reference', 'internalTitle', 'slug', 'titleEs', 'titleEn', 'operation', 'propertyType', 'price', 'previousPrice', 'descriptionEs', 'descriptionEn', 'featured', 'depositMonths',
+  'highlightsEs', 'highlightsEn', 'nearbyEs', 'nearbyEn', 'renovationShowcase', 'renovationWorksEs', 'renovationWorksEn', 'renovationMaterialsEs', 'renovationMaterialsEn',
   'country', 'region', 'province', 'municipality', 'area', 'urbanization', 'street', 'streetNumber', 'block', 'portal', 'floor', 'door', 'postalCode', 'latitude', 'longitude', 'locationPrecision',
   'builtAreaM2', 'usableAreaM2', 'declaredAreaM2', 'terraceAreaM2', 'plotAreaM2', 'bedrooms', 'bathrooms', 'toilets', 'floorLevel', 'buildingFloors', 'yearBuilt', 'yearRenovated', 'condition',
   'orientation', 'exterior', 'furnished', 'equippedKitchen', 'accessible',

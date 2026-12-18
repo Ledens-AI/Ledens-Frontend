@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './apiPropiedades.js';
 import { ACTION, KEYS, STATUS, TRANSITIONS, diff, toForm } from './schema.js';
-import { Caracteristicas, Energia, Equipamiento, Gastos, General, Privado, Reservas, Ubicacion, privateDirty } from './Secciones.jsx';
+import { Caracteristicas, Energia, Equipamiento, Gastos, General, Privado, Reforma, Reservas, Ubicacion, privateDirty } from './Secciones.jsx';
 import Fotos from './Fotos.jsx';
 import Documentos from './Documentos.jsx';
 import Seo from './Seo.jsx';
@@ -12,15 +12,16 @@ import { Badge, ErrorBox } from '../finanzas/ui.jsx';
 
 export const TABS = [
   ['general', 'General', 'ri-file-text-line'], ['ubicacion', 'Ubicación', 'ri-map-pin-line'], ['caracteristicas', 'Características', 'ri-ruler-line'],
-  ['equipamiento', 'Equipamiento', 'ri-list-check-2'], ['gastos', 'Gastos', 'ri-money-euro-circle-line'], ['energia', 'Energía', 'ri-leaf-line'],
+  ['equipamiento', 'Equipamiento', 'ri-list-check-2'], ['reforma', 'Reforma', 'ri-hammer-line'], ['gastos', 'Gastos', 'ri-money-euro-circle-line'], ['energia', 'Energía', 'ri-leaf-line'],
   ['fotos', 'Fotografías', 'ri-image-line'], ['documentos', 'Documentos', 'ri-attachment-2'], ['reservas', 'Reservas', 'ri-calendar-check-line'],
   ['seo', 'SEO y enlaces', 'ri-megaphone-line'], ['privado', 'Privado', 'ri-lock-2-line'],
 ];
 // Dónde vive cada campo: para llevar a la pestaña con el error y para el «Falta…» del indicador.
 const TAB_OF_FIELD = {};
 const put = (tab, keys) => keys.forEach((k) => { TAB_OF_FIELD[k] = tab; });
-put('general', ['reference', 'internalTitle', 'slug', 'titleEs', 'titleEn', 'operation', 'propertyType', 'price', 'previousPrice', 'descriptionEs', 'descriptionEn', 'featured', 'depositMonths']);
-put('ubicacion', ['country', 'region', 'province', 'municipality', 'area', 'urbanization', 'street', 'streetNumber', 'block', 'portal', 'floor', 'door', 'postalCode', 'latitude', 'longitude', 'locationPrecision']);
+put('general', ['reference', 'internalTitle', 'slug', 'titleEs', 'titleEn', 'operation', 'propertyType', 'price', 'previousPrice', 'descriptionEs', 'descriptionEn', 'featured', 'depositMonths', 'highlightsEs', 'highlightsEn']);
+put('reforma', ['renovationShowcase', 'renovationWorksEs', 'renovationWorksEn', 'renovationMaterialsEs', 'renovationMaterialsEn']);
+put('ubicacion', ['country', 'region', 'province', 'municipality', 'area', 'urbanization', 'street', 'streetNumber', 'block', 'portal', 'floor', 'door', 'postalCode', 'latitude', 'longitude', 'locationPrecision', 'nearbyEs', 'nearbyEn']);
 put('caracteristicas', ['builtAreaM2', 'usableAreaM2', 'declaredAreaM2', 'terraceAreaM2', 'plotAreaM2', 'bedrooms', 'bathrooms', 'toilets', 'floorLevel', 'buildingFloors', 'yearBuilt', 'yearRenovated', 'condition', 'orientation', 'exterior', 'furnished', 'equippedKitchen', 'accessible']);
 put('equipamiento', ['featureKeys']);
 put('gastos', ['ibiAnnual', 'communityFeeMonthly', 'wasteFeeAnnual', 'pendingAssessments', 'pendingAssessmentsAmount', 'additionalExpenses', 'garageIncludedInPrice', 'storageIncludedInPrice', 'parkingSpaces', 'economicNotesEs', 'economicNotesEn', 'expensesPublic']);
@@ -152,6 +153,7 @@ export default function Editor({ id, onBack, onDirty, toast, readOnly, initialPr
             {tab === 'ubicacion' && <Ubicacion f={f} set={set} errors={errors} />}
             {tab === 'caracteristicas' && <Caracteristicas f={f} set={set} errors={errors} />}
             {tab === 'equipamiento' && <Equipamiento keys={featureKeys} setKeys={setFeatureKeys} readOnly={readOnly} toast={toast} />}
+            {tab === 'reforma' && <Reforma f={f} set={set} errors={errors} photos={data.photos} />}
             {tab === 'gastos' && <Gastos f={f} set={set} errors={errors} />}
             {tab === 'energia' && <Energia f={f} set={set} errors={errors} documents={data.documents} />}
             {tab === 'fotos' && <Fotos pid={id} photos={data.photos} onChange={refreshAssets} toast={toast} readOnly={readOnly} />}

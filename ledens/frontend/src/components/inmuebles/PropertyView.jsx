@@ -1,247 +1,201 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
-import Gallery from './Gallery.jsx';
 import Icon from './Icons.jsx';
-import VisitFlow from './VisitFlow.jsx';
-import { CONDITION, DOC_TYPE, FURNISHED, STATUS_BADGE, TYPE, pick } from './labels.js';
-
-const TXT = {
-  es: {
-    crumbHome: 'Inicio', crumbList: 'Inmuebles', price: 'Precio', rent: '/mes', cta: 'Concertar visita', ctaSub: (m) => `Visitas de ${m} minutos · gratis y sin compromiso`, ctaOff: 'Pide información sin compromiso',
-    area: 'Superficie', beds: 'Habitaciones', baths: 'Baños', about: 'Sobre el inmueble', equipment: 'Características y equipamiento', details: 'Datos del inmueble',
-    location: 'Ubicación', locationNote: 'Ubicación aproximada. Te confirmamos la dirección exacta al concertar la visita.', map: 'Ver la zona en el mapa',
-    energy: 'Certificado energético', energyRating: 'Consumo', emissionsRating: 'Emisiones', energyInProcess: 'Certificado energético en trámite.', energyExempt: 'Inmueble exento de certificado energético.', expired: 'caducado',
-    expenses: 'Gastos', ibi: 'IBI (anual)', community: 'Comunidad (mensual)', waste: 'Basuras (anual)', pendingAssessments: 'Derramas pendientes', yes: 'Sí', no: 'No', extra: 'Otros gastos', garageIn: 'Garaje incluido en el precio', storageIn: 'Trastero incluido en el precio', parkingSpaces: 'Plazas de aparcamiento',
-    documents: 'Documentación', open: 'Abrir', deposit: 'Fianza', months: (n) => `${n} ${n === 1 ? 'mes' : 'meses'}`, was: 'Antes',
-    built: 'Superficie construida', usable: 'Superficie útil', terrace: 'Terraza', plot: 'Parcela', toilets: 'Aseos', floor: 'Planta', year: 'Año de construcción', renovated: 'Reformado en', condition: 'Estado', furnished: 'Mobiliario', orientation: 'Orientación', exterior: 'Exterior', kitchen: 'Cocina equipada', accessible: 'Accesible',
-    whoTitle: 'Presenta Ledens', who: 'Proptech malagueña que identifica buenas oportunidades de inversión inmobiliaria y ejecuta reformas con presupuesto cerrado y plazos por contrato.',
-    trust: ['Presupuesto cerrado', 'Plazos por contrato', 'Un único interlocutor'],
-    reformTitle: '¿Quieres reformar tu vivienda?', reformText: 'Cuéntanos tu proyecto y te preparamos un presupuesto cerrado.', reformCta: 'Pide tu presupuesto de reforma',
-    legal: 'La información es orientativa y no tiene carácter contractual.', previewBanner: 'Vista previa — así se verá en la web. No es público.',
-    visitInstructions: 'Instrucciones para la visita',
-  },
-  en: {
-    crumbHome: 'Home', crumbList: 'Properties', price: 'Price', rent: '/month', cta: 'Book a viewing', ctaSub: (m) => `${m}-minute viewings · free, no obligation`, ctaOff: 'Request information, no obligation',
-    area: 'Floor area', beds: 'Bedrooms', baths: 'Bathrooms', about: 'About the property', equipment: 'Features and equipment', details: 'Property details',
-    location: 'Location', locationNote: 'Approximate location. We confirm the exact address when you book a viewing.', map: 'See the area on the map',
-    energy: 'Energy certificate', energyRating: 'Consumption', emissionsRating: 'Emissions', energyInProcess: 'Energy certificate in progress.', energyExempt: 'Property exempt from an energy certificate.', expired: 'expired',
-    expenses: 'Costs', ibi: 'Property tax (yearly)', community: 'Community fees (monthly)', waste: 'Waste fee (yearly)', pendingAssessments: 'Pending assessments', yes: 'Yes', no: 'No', extra: 'Other costs', garageIn: 'Garage included in the price', storageIn: 'Storage room included in the price', parkingSpaces: 'Parking spaces',
-    documents: 'Documents', open: 'Open', deposit: 'Deposit', months: (n) => `${n} ${n === 1 ? 'month' : 'months'}`, was: 'Was',
-    built: 'Built area', usable: 'Usable area', terrace: 'Terrace', plot: 'Plot', toilets: 'Toilets', floor: 'Floor', year: 'Year built', renovated: 'Renovated in', condition: 'Condition', furnished: 'Furnishing', orientation: 'Orientation', exterior: 'Exterior', kitchen: 'Fitted kitchen', accessible: 'Accessible',
-    whoTitle: 'Presented by Ledens', who: 'Málaga-based proptech that spots good property investment opportunities and carries out renovations with fixed-price quotes and deadlines by contract.',
-    trust: ['Fixed-price quote', 'Deadlines by contract', 'A single point of contact'],
-    reformTitle: 'Thinking of renovating your home?', reformText: 'Tell us about your project and we will prepare a fixed-price quote.', reformCta: 'Get your renovation quote',
-    legal: 'The information is indicative and has no contractual value.', previewBanner: 'Preview — this is how it will look on the website. It is not public.',
-    visitInstructions: 'Viewing instructions',
-  },
-};
+import FichaGallery from './ficha/FichaGallery.jsx';
+import VisitDialog from './ficha/VisitDialog.jsx';
+import { Costs, EnergyCertificate, FeatureItem, KeyFacts, MediaTabs, PriceCard, PropertyFooter, PropertyHeader, RenoCta, RenovationShowcase, StickyBar } from './ficha/FichaParts.jsx';
+import { TXT } from './ficha/texts.js';
+import { CONDITION, FURNISHED, STATUS_BADGE, pick } from './labels.js';
+import '../../styles/ficha.css';
 
 const has = (v) => v !== null && v !== undefined && v !== '';
+const NBSP = '\u00a0';
 
 /**
- * Ficha pública de un inmueble. Presentacional: la usan la web (con datos de
- * /api/inmuebles/catalogo/:slug) y la vista previa del panel (con datos de la ficha
- * guardada, `preview`: el formulario de visita no envía nada). Todos los datos son
- * opcionales: lo que no consta no se muestra, nunca se rellena.
+ * Ficha pública de un inmueble (diseño «Ledens · Ficha de inmueble»). Presentacional: la usan la web
+ * (datos de /api/inmuebles/catalogo/:slug) y la vista previa del panel (datos de la ficha guardada,
+ * `preview`: el flujo de visita no envía nada y no hay cabecera ni pie del sitio).
+ *
+ * Cada módulo decide por sí mismo si se muestra: un dato no publicado no ocupa espacio y nunca se
+ * sustituye por «0», «—» ni texto de relleno. Los contenidos llegan ya localizados ({ es, en }).
  */
 export default function PropertyView({ property: p, onOpenLead, preview = false }) {
   const t = useT(TXT);
   const { lang, fmtMoney, fmtNumber } = useI18n();
-  const [barVisible, setBarVisible] = useState(true);
-
-  useEffect(() => {
-    const el = document.getElementById('visita');
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver(([e]) => setBarVisible(!e.isIntersecting), { threshold: 0.05 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [p.slug]);
-
+  const [visit, setVisit] = useState(() => !preview && typeof window !== 'undefined' && window.location.hash === '#visita');
   const money = (n) => fmtMoney(n, { maximumFractionDigits: 0 });
-  const priceText = has(p.price) ? `${money(p.price)}${p.operation === 'rent' ? t.rent : ''}` : null;
-  const scrollToVisit = () => document.getElementById('visita')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const rent = p.operation === 'rent';
   const loc = p.location || {};
   const title = pick(p.title, lang);
+  const bookingOn = p.booking?.enabled !== false;
+  const priceText = has(p.price) ? `${money(p.price)}${rent ? t.rent : ''}` : null;
+  const perM2 = !rent && has(p.price) && has(p.areaM2) && p.areaM2 > 0 ? Math.round(p.price / p.areaM2) : null;
+  const openVisit = useCallback(() => setVisit(true), []);
+  const closeVisit = useCallback(() => { setVisit(false); if (window.location.hash === '#visita') window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
+
+  const reno = p.renovation || null;
+  // Las fotos de antes/después se enseñan en el comparador, no repetidas en la galería.
+  const photos = useMemo(() => {
+    const all = p.photos || [];
+    return reno?.before && reno?.after ? all.filter((x) => x.id !== reno.before.id && x.id !== reno.after.id) : all;
+  }, [p.photos, reno]);
+
   const badge = STATUS_BADGE[lang][p.status] || (p.condition === 'recently_renovated' ? CONDITION[lang].recently_renovated : null);
   const paragraphs = p.description?.[lang]?.length ? p.description[lang] : p.description?.es || [];
-  const mapQuery = [loc.street && `${loc.street}${loc.streetNumber ? ` ${loc.streetNumber}` : ''}`, loc.municipality, loc.province].filter(Boolean).join(', ');
-  const mapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+  const highlights = p.highlights?.[lang]?.length ? p.highlights[lang] : p.highlights?.es || [];
+  const nearbyList = p.nearby?.[lang]?.length ? p.nearby[lang] : p.nearby?.es || [];
+
   const facts = [
-    has(p.areaM2) && { icon: 'area', value: `${fmtNumber(p.areaM2)} m²`, label: t.area },
-    has(p.bedrooms) && { icon: 'bed', value: p.bedrooms, label: t.beds },
-    has(p.bathrooms) && { icon: 'bath', value: p.bathrooms, label: t.baths },
+    has(p.areaM2) && { icon: 'area', label: t.area, value: <>{fmtNumber(p.areaM2)}{NBSP}m²</> },
+    has(p.bedrooms) && { icon: 'bed', label: t.beds, value: p.bedrooms },
+    has(p.bathrooms) && { icon: 'bath', label: t.baths, value: p.bathrooms },
+    p.condition && { icon: 'spark', label: t.state, value: CONDITION[lang][p.condition] },
   ].filter(Boolean);
+
+  const m2 = (v) => <>{fmtNumber(v)}{NBSP}m²</>;
+  const yn = (v) => (v === true ? t.yes : v === false ? t.no : null);
   const details = [
-    [t.built, has(p.builtAreaM2) && `${fmtNumber(p.builtAreaM2)} m²`],
-    [t.usable, has(p.usableAreaM2) && `${fmtNumber(p.usableAreaM2)} m²`],
-    [t.terrace, has(p.terraceAreaM2) && `${fmtNumber(p.terraceAreaM2)} m²`],
-    [t.plot, has(p.plotAreaM2) && `${fmtNumber(p.plotAreaM2)} m²`],
-    [t.toilets, has(p.toilets) && p.toilets],
-    [t.floor, has(p.floorLevel) && p.floorLevel],
-    [t.year, has(p.yearBuilt) && p.yearBuilt],
-    [t.renovated, has(p.yearRenovated) && p.yearRenovated],
-    [t.condition, p.condition && CONDITION[lang][p.condition]],
-    [t.furnished, p.furnished && FURNISHED[lang][p.furnished]],
-    [t.orientation, p.orientation?.length ? p.orientation.join(', ') : null],
-    [t.exterior, p.exterior === true ? t.yes : p.exterior === false ? t.no : null],
-    [t.kitchen, p.equippedKitchen === true ? t.yes : p.equippedKitchen === false ? t.no : null],
-    [t.accessible, p.accessible === true ? t.yes : p.accessible === false ? t.no : null],
+    [t.built, has(p.builtAreaM2) && m2(p.builtAreaM2)], [t.usable, has(p.usableAreaM2) && m2(p.usableAreaM2)],
+    [t.terrace, has(p.terraceAreaM2) && m2(p.terraceAreaM2)], [t.plot, has(p.plotAreaM2) && m2(p.plotAreaM2)],
+    [t.toilets, has(p.toilets) && p.toilets], [t.floor, has(p.floorLevel) && p.floorLevel],
+    [t.year, has(p.yearBuilt) && p.yearBuilt], [t.renovated, has(p.yearRenovated) && p.yearRenovated],
+    [t.furnished, p.furnished && FURNISHED[lang][p.furnished]], [t.orientation, p.orientation?.length ? p.orientation.join(', ') : null],
+    [t.exterior, yn(p.exterior)], [t.kitchen, yn(p.equippedKitchen)], [t.accessible, yn(p.accessible)],
     [t.deposit, has(p.depositMonths) && t.months(p.depositMonths)],
   ].filter(([, v]) => v !== false && v !== null && v !== undefined);
-  const e = p.energy;
+
   const x = p.expenses;
   const expenseRows = x ? [
-    [t.ibi, has(x.ibiAnnual) && money(x.ibiAnnual)],
-    [t.community, has(x.communityFeeMonthly) && money(x.communityFeeMonthly)],
-    [t.waste, has(x.wasteFeeAnnual) && money(x.wasteFeeAnnual)],
+    [t.ibi, has(x.ibiAnnual) && money(x.ibiAnnual)], [t.community, has(x.communityFeeMonthly) && money(x.communityFeeMonthly)], [t.waste, has(x.wasteFeeAnnual) && money(x.wasteFeeAnnual)],
     [t.pendingAssessments, x.pendingAssessments === true ? `${t.yes}${has(x.pendingAssessmentsAmount) ? ` · ${money(x.pendingAssessmentsAmount)}` : ''}` : x.pendingAssessments === false ? t.no : null],
-    [t.extra, has(x.additionalExpenses) && money(x.additionalExpenses)],
-    [t.parkingSpaces, has(x.parkingSpaces) && x.parkingSpaces],
-    [t.garageIn, x.garageIncludedInPrice === true ? t.yes : x.garageIncludedInPrice === false ? t.no : null],
-    [t.storageIn, x.storageIncludedInPrice === true ? t.yes : x.storageIncludedInPrice === false ? t.no : null],
+    [t.extra, has(x.additionalExpenses) && money(x.additionalExpenses)], [t.parkingSpaces, has(x.parkingSpaces) && x.parkingSpaces],
+    [t.garageIn, yn(x.garageIncludedInPrice)], [t.storageIn, yn(x.storageIncludedInPrice)],
   ].filter(([, v]) => v !== false && v !== null && v !== undefined) : [];
+  const costNote = x ? pick(x.notes, lang) : '';
+
   const docs = p.documents || [];
-  const bookingOn = p.booking?.enabled !== false;
+  const mediaDocs = docs.filter((d) => ['floor_plan', 'video', 'virtual_tour', 'quality_report', 'brochure', 'renovation', 'other_public'].includes(d.type));
+  const certDoc = docs.find((d) => d.type === 'energy_certificate' || d.type === 'energy_label') || null;
+  const e = p.energy;
+
+  const mapQuery = [loc.street && `${loc.street}${loc.streetNumber ? ` ${loc.streetNumber}` : ''}`, loc.municipality, loc.province].filter(Boolean).join(', ');
+  const mapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+
+  const hasFeatures = p.features?.length > 0 || details.length > 0;
+  const showCosts = expenseRows.length > 0 || !!costNote;
+  const hasLocation = !!loc.label || nearbyList.length > 0;
+  // Solo las secciones con contenido publicado entran en la navegación.
+  const sections = [
+    (paragraphs.length > 0 || highlights.length > 0) && { id: 'descripcion', label: t.nav.description },
+    hasFeatures && { id: 'caracteristicas', label: t.nav.features },
+    showCosts && { id: 'economica', label: t.nav.costs },
+    mediaDocs.length > 0 && { id: 'medios', label: t.nav.media },
+    e && { id: 'certificado', label: t.nav.energy },
+    hasLocation && { id: 'ubicacion', label: t.nav.location },
+    reno && { id: 'reforma', label: t.nav.renovation },
+  ].filter(Boolean);
+
+  // Con el diálogo abierto no hay barra inferior.
+  useEffect(() => { if (visit && !preview) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#visita`); }, [visit, preview]);
+  const bookLabel = bookingOn ? t.book : t.bookOff;
+  const thumb = photos[0]?.thumb || photos[0]?.src || null;
 
   return (
-    <>
-      <main className="inm-page">
-        {preview && <div className="inm-preview-banner" role="note">{t.previewBanner}</div>}
-        <nav className="inm-crumbs" aria-label="breadcrumb">
-          {preview ? <span>{t.crumbHome}</span> : <Link to="/">{t.crumbHome}</Link>}<span>/</span>
-          {preview ? <span>{t.crumbList}</span> : <Link to="/inmuebles">{t.crumbList}</Link>}<span>/</span>
-          <span aria-current="page">{loc.municipality || title}</span>
-        </nav>
+    <div className="fch" lang={lang}>
+      {preview ? <div className="fch-preview" role="note">{t.previewBanner}</div>
+        : <PropertyHeader nav={sections} onBook={openVisit} bookLabel={bookLabel} />}
 
-        <div className="inm-layout">
-          <div className="inm-main">
-            <Gallery photos={p.photos || []} lang={lang} />
+      <div className="fch-wrap fch-main">
+        <div className="fch-intro">
+          <div>
+            {badge && <span className="chip chip-teal fch-badge"><Icon name="spark" size={16} /> {badge}</span>}
+            {loc.label && <div className="eyebrow">{loc.label}</div>}
+            <h1 className="t-h1">{title}</h1>
+          </div>
+          <KeyFacts items={facts} />
+          <FichaGallery photos={photos} lang={lang} title={title} />
+        </div>
 
-            <header className="inm-title">
-              {badge && <span className="inm-badge"><Icon name="spark" size={16} /> {badge}</span>}
-              <h1>{title}</h1>
-              {loc.label && <p className="inm-place"><Icon name="pin" size={18} /> {loc.label}</p>}
-            </header>
+        <aside className="fch-panel-col" aria-label={t.price}>
+          <PriceCard p={p} onBook={openVisit} bookingOn={bookingOn} money={money} perM2={perM2} />
+        </aside>
 
-            {facts.length > 0 && (
-              <ul className="inm-facts" aria-label={title}>
-                {facts.map((f) => <li key={f.icon}><Icon name={f.icon} /><strong>{f.value}</strong><span>{f.label}</span></li>)}
-              </ul>
-            )}
+        <div className="fch-body">
+          {(paragraphs.length > 0 || highlights.length > 0) && (
+            <section id="descripcion" className="fch-sec" aria-labelledby="desc-t" data-component="PropertyDescription">
+              <div className="eyebrow">{t.descEyebrow}</div>
+              <h2 className="t-sec" id="desc-t">{t.descTitle}</h2>
+              {paragraphs.map((para, i) => <p key={i} className={i === 0 ? 'lead' : 'sec-p'}>{para}</p>)}
+              {highlights.length > 0 && <ul className="fch-hl">{highlights.map((h) => <li key={h}><Icon name="check" />{h}</li>)}</ul>}
+            </section>
+          )}
 
-            {paragraphs.length > 0 && (
-              <section className="inm-section" aria-labelledby="about-t">
-                <h2 id="about-t">{t.about}</h2>
-                {paragraphs.map((para, i) => <p key={i}>{para}</p>)}
-              </section>
-            )}
+          {hasFeatures && (
+            <section id="caracteristicas" className="fch-sec" aria-labelledby="feat-t" data-component="PropertyFeatures">
+              <div className="eyebrow">{t.featEyebrow}</div>
+              <h2 className="t-sec" id="feat-t">{t.featTitle}</h2>
+              {details.length > 0 && <><h3 className="grp-t">{t.detailsTitle}</h3><ul className="fch-feat">{details.map(([k, v]) => <FeatureItem key={k} icon="check" label={k} value={v} />)}</ul></>}
+              {p.features?.length > 0 && <><h3 className="grp-t">{t.equipmentTitle}</h3><ul className="fch-feat">{p.features.map((f) => <FeatureItem key={f.key} icon={f.icon} label={pick(f.label, lang)} />)}</ul></>}
+            </section>
+          )}
 
-            {details.length > 0 && (
-              <section className="inm-section" aria-labelledby="det-t">
-                <h2 id="det-t">{t.details}</h2>
-                <dl className="inm-details">{details.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-              </section>
-            )}
+          {showCosts && (
+            <section id="economica" className="fch-sec" aria-labelledby="cost-t" data-component="PropertyCosts">
+              <div className="eyebrow">{t.costEyebrow}</div>
+              <h2 className="t-sec" id="cost-t">{t.costTitle}</h2>
+              <Costs rows={expenseRows} price={p.price} perM2={perM2} money={money} rent={rent} />
+              {costNote && <p className="sec-p">{costNote}</p>}
+            </section>
+          )}
 
-            {p.features?.length > 0 && (
-              <section className="inm-section" aria-labelledby="eq-t">
-                <h2 id="eq-t">{t.equipment}</h2>
-                <ul className="inm-features">
-                  {p.features.map((f) => (
-                    <li key={f.key}><span className="inm-feature-icon"><Icon name={f.icon || 'check'} /></span>{pick(f.label, lang)}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
+          {mediaDocs.length > 0 && (
+            <section id="medios" className="fch-sec" aria-labelledby="med-t" data-component="PropertyFloorPlans">
+              <div className="eyebrow">{t.mediaEyebrow}</div>
+              <h2 className="t-sec" id="med-t">{t.mediaTitle}</h2>
+              <MediaTabs docs={mediaDocs} lang={lang} />
+            </section>
+          )}
 
-            {e && (
-              <section className="inm-section" aria-labelledby="en-t">
-                <h2 id="en-t">{t.energy}</h2>
-                {e.status === 'certificate' ? (
-                  <dl className="inm-details">
-                    {e.rating && <div><dt>{t.energyRating}</dt><dd><span className={`inm-energy r-${e.rating}`}>{e.rating}</span>{has(e.consumption) && ` ${fmtNumber(e.consumption)} kWh/m²·año`}</dd></div>}
-                    {e.emissionsRating && <div><dt>{t.emissionsRating}</dt><dd><span className={`inm-energy r-${e.emissionsRating}`}>{e.emissionsRating}</span>{has(e.emissions) && ` ${fmtNumber(e.emissions)} kg CO₂/m²·año`}</dd></div>}
-                    {e.expired && <div><dt /><dd>{t.expired}</dd></div>}
-                  </dl>
-                ) : <p>{e.status === 'exempt' ? (e.exemptReason || t.energyExempt) : t.energyInProcess}</p>}
-              </section>
-            )}
+          {e && (
+            <section id="certificado" className="fch-sec" aria-labelledby="en-t" data-component="PropertyEnergyCertificate">
+              <div className="eyebrow">{t.enEyebrow}</div>
+              <h2 className="t-sec" id="en-t">{t.enTitle}</h2>
+              <EnergyCertificate e={e} certDoc={certDoc} lang={lang} fmtNumber={fmtNumber} />
+            </section>
+          )}
 
-            {expenseRows.length > 0 && (
-              <section className="inm-section" aria-labelledby="ex-t">
-                <h2 id="ex-t">{t.expenses}</h2>
-                <dl className="inm-details">{expenseRows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-                {pick(x.notes, lang) && <p>{pick(x.notes, lang)}</p>}
-              </section>
-            )}
-
-            {docs.length > 0 && (
-              <section className="inm-section" aria-labelledby="doc-t">
-                <h2 id="doc-t">{t.documents}</h2>
-                <ul className="inm-docs">
-                  {docs.map((d) => (
-                    <li key={d.id}>
-                      <a href={d.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={16} /> {pick(d.title, lang)}</a>
-                      <small>{DOC_TYPE[lang][d.type] || ''}</small>
-                      {pick(d.description, lang) && <p>{pick(d.description, lang)}</p>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {loc.label && (
-              <section className="inm-section" aria-labelledby="loc-t">
-                <h2 id="loc-t">{t.location}</h2>
-                <div className="inm-location">
+          {hasLocation && (
+            <section id="ubicacion" className="fch-sec" aria-labelledby="loc-t" data-component="PropertyLocation">
+              <div className="eyebrow">{t.locEyebrow}</div>
+              <h2 className="t-sec" id="loc-t">{t.locTitle}</h2>
+              {loc.label && (
+                <div className="fch-loc">
                   <Icon name="pin" size={26} />
                   <div>
                     <strong>{loc.label}</strong>
-                    {loc.precision !== 'full' && <p>{t.locationNote}</p>}
+                    {loc.precision !== 'full' && <p>{t.locNote}</p>}
                     {mapUrl && <a href={mapUrl} target="_blank" rel="noopener noreferrer">{t.map} <Icon name="external" size={14} /></a>}
                   </div>
                 </div>
-              </section>
-            )}
-          </div>
-
-          <aside className="inm-aside" aria-label={t.price}>
-            <div className="inm-pricecard">
-              {priceText && <><span className="inm-price-label">{t.price}</span>
-                {has(p.previousPrice) && <s className="inm-price-was" aria-label={t.was}>{money(p.previousPrice)}</s>}
-                <strong className="inm-price">{priceText}</strong></>}
-              <button type="button" className="btn btn-lg btn-pink" onClick={scrollToVisit}>{bookingOn ? t.cta : t.ctaOff} <Icon name="calendar" size={18} /></button>
-              {bookingOn && has(p.booking?.durationMinutes) && <small>{t.ctaSub(p.booking.durationMinutes)}</small>}
-              {pick(p.booking?.instructions, lang) && <small title={t.visitInstructions}>{pick(p.booking.instructions, lang)}</small>}
-            </div>
-          </aside>
+              )}
+              {nearbyList.length > 0 && (
+                <>
+                  <h3 className="grp-t">{t.nearby}</h3>
+                  <ul className="fch-feat near">{nearbyList.map((n) => <FeatureItem key={n.label} icon="pin" label={n.label} value={n.distance || undefined} />)}</ul>
+                </>
+              )}
+            </section>
+          )}
         </div>
+      </div>
 
-        <VisitFlow property={p} preview={preview} />
+      {reno ? <RenovationShowcase r={reno} lang={lang} onLead={onOpenLead} />
+        : <div className="fch-reno-slim"><div className="fch-wrap"><RenoCta onLead={onOpenLead} /></div></div>}
 
-        <section className="inm-who" aria-labelledby="who-t">
-          <div>
-            <h2 id="who-t">{t.whoTitle}</h2>
-            <p>{t.who}</p>
-            <ul>{t.trust.map((s) => <li key={s}><Icon name="check" size={16} /> {s}</li>)}</ul>
-          </div>
-          <div className="inm-reform">
-            <Icon name="wrench" size={28} />
-            <h3>{t.reformTitle}</h3>
-            <p>{t.reformText}</p>
-            <button type="button" className="btn btn-md btn-outline" onClick={onOpenLead}>{t.reformCta}</button>
-          </div>
-        </section>
-        <p className="inm-disclaimer">{t.legal}</p>
-      </main>
-
-      {!preview && (
-        <div className={`inm-sticky${barVisible ? '' : ' hidden'}`}>
-          <div>{priceText && <><span>{t.price}</span><strong>{priceText}</strong></>}</div>
-          <button type="button" className="btn btn-md btn-pink" onClick={scrollToVisit}>{bookingOn ? t.cta : t.ctaOff}</button>
-        </div>
-      )}
-    </>
+      <p className="fch-disclaimer fch-wrap">{t.legal}</p>
+      {!preview && <PropertyFooter contact={p.contact} onLead={onOpenLead} />}
+      {!preview && <StickyBar priceText={priceText} label={bookLabel} onBook={openVisit} hidden={visit} />}
+      <VisitDialog open={visit} onClose={closeVisit} property={p} preview={preview} priceText={priceText} thumb={thumb} />
+    </div>
   );
 }

@@ -43,6 +43,16 @@ export const FIELDS = [
   ['descriptionEn', 'description_en', multi(8000)],
   ['featured', 'featured', bool({ req: true })],
   ['depositMonths', 'deposit_months', int(0, 12)],
+  // Contenido editorial de la ficha (064): todo opcional; ausente ⇒ el módulo no se muestra.
+  ['highlightsEs', 'highlights_es', multi(600)],
+  ['highlightsEn', 'highlights_en', multi(600)],
+  ['nearbyEs', 'nearby_es', multi(900)],
+  ['nearbyEn', 'nearby_en', multi(900)],
+  ['renovationShowcase', 'renovation_showcase', bool()],
+  ['renovationWorksEs', 'renovation_works_es', multi(1200)],
+  ['renovationWorksEn', 'renovation_works_en', multi(1200)],
+  ['renovationMaterialsEs', 'renovation_materials_es', multi(900)],
+  ['renovationMaterialsEn', 'renovation_materials_en', multi(900)],
   // B. Ubicación
   ['country', 'country', { t: 'country', req: true }],
   ['region', 'region', text(100)],

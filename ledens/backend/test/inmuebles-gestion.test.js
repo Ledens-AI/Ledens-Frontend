@@ -88,6 +88,7 @@ before(async () => {
       appts: (await q('SELECT count(*)::int n FROM marketing.appointments'))[0].n, contacts: (await q('SELECT count(*)::int n FROM marketing.contacts'))[0].n },
   };
   await db.exec(await mig('063_marketing_gestion_inmuebles.sql'));
+  await db.exec(await mig('064_marketing_ficha_contenido.sql'));
 
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'inmuebles-'));
   store = createInmueblesStorage({ INMUEBLES_DIR: tmp });
@@ -486,6 +487,51 @@ test('publishing: requirements are enforced server-side, then the public page fo
   assert.equal((await fetch(`${base}${r.body.property.photos[0].src}`)).status, 404, 'las fotos de un inmueble no publicado no se sirven');
   assert.ok(!(await pub('/catalogo')).body.propiedades.some((p) => p.slug === cur.property.slug));
   assert.equal((await A('POST', `/admin/propiedades/${id}/estado`, { to: 'sold' })).body.code, 'transition_invalid');
+});
+
+test('ficha content: highlights, nearby and the renovation showcase are optional, validated, and only public when provided', async () => {
+  const d = await newDraft({ titleEs: 'Ático con contenido', municipality: 'Mijas' });
+  const id = d.property.id; const slug = d.property.slug;
+  await A('POST', `/admin/propiedades/${id}/estado`, { to: 'published', confirmPhotos: true }); // refused (not ready) — we only need the shape below
+  // Un borrador no es público: se fuerza el estado en base de datos para probar la vista pública.
+  await db.query(`UPDATE marketing.properties SET status = 'published', published_at = now() WHERE id = $1`, [id]);
+  let r = (await pub(`/catalogo/${slug}`)).body.property;
+  assert.deepEqual(r.highlights, { es: [], en: [] }, 'sin destacados no se inventa ninguno');
+  assert.deepEqual(r.nearby, { es: [], en: [] });
+  assert.equal(r.renovation, null, 'sin activar, no hay módulo de reforma');
+
+  let cur = (await A('GET', `/admin/propiedades/${id}`)).body;
+  const ok = await save(cur, {
+    highlightsEs: 'Recién reformada\n\n  Piscina comunitaria  ', highlightsEn: 'Newly renovated\nCommunity pool',
+    nearbyEs: 'Colegio | 8 min a pie\nPlaya', nearbyEn: 'School | 8 min walk\nBeach',
+    renovationShowcase: true, renovationWorksEs: 'Cocina nueva\nBaños completos', renovationWorksEn: 'New kitchen\nFull bathrooms',
+    renovationMaterialsEs: 'Porcelánico de gran formato',
+  });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  r = (await pub(`/catalogo/${slug}`)).body.property;
+  assert.deepEqual(r.highlights.es, ['Recién reformada', 'Piscina comunitaria']);
+  assert.deepEqual(r.nearby.en, [{ label: 'School', distance: '8 min walk' }, { label: 'Beach', distance: null }]);
+  assert.equal(r.renovation.by, 'ledens');
+  assert.deepEqual(r.renovation.works.es, ['Cocina nueva', 'Baños completos']);
+  assert.deepEqual(r.renovation.materials.en, ['Porcelánico de gran formato'], 'sin inglés se usa el español');
+  assert.equal(r.renovation.before, null, 'antes/después solo con las dos fotografías');
+
+  // Con fotos de antes y después, el comparador las recibe.
+  await upload(id, await photo(1200, 900, '#775544'), 'antes.jpg', 'before_renovation');
+  await upload(id, await photo(1200, 900, '#447755'), 'despues.jpg', 'after_renovation');
+  r = (await pub(`/catalogo/${slug}`)).body.property;
+  assert.ok(r.renovation.before.src && r.renovation.after.src);
+  assert.notEqual(r.renovation.before.id, r.renovation.after.id);
+
+  // Desactivarlo lo oculta aunque queden los textos; los límites se validan en el servidor.
+  cur = (await A('GET', `/admin/propiedades/${id}`)).body;
+  assert.equal((await save(cur, { renovationShowcase: false })).status, 200);
+  assert.equal((await pub(`/catalogo/${slug}`)).body.property.renovation, null);
+  cur = (await A('GET', `/admin/propiedades/${id}`)).body;
+  const tooLong = await save(cur, { highlightsEs: 'x'.repeat(601) });
+  assert.equal(tooLong.status, 400); assert.equal(tooLong.body.field ?? tooLong.body.errors?.[0]?.field, 'highlightsEs');
+  // Ninguno de estos textos es información privada: el privado sigue fuera de la respuesta pública.
+  assert.ok(!JSON.stringify((await pub(`/catalogo/${slug}`)).body).includes('owner'));
 });
 
 test('status machine: archived only restores to draft; drafts cannot jump to reserved or sold', async () => {

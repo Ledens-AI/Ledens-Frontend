@@ -39,6 +39,12 @@ export function General({ f, set, errors, p, readOnly }) {
           <Check f={f} k="featured" set={set} label="Destacado" hint="Aparece primero en el listado público." />
         </Grid>
       </Section>
+      <Section title="Destacados de la ficha" hint="Frases breves bajo la descripción (hasta 6). Solo se muestra lo que escribas; sin destacados, el bloque no aparece.">
+        <Grid>
+          <Text f={f} k="highlightsEs" set={set} errors={errors} label="Destacados (ES)" multiline rows={4} max={600} hint="Uno por línea. Ej.: Recién reformada." />
+          <Text f={f} k="highlightsEn" set={set} errors={errors} label="Destacados (EN)" multiline rows={4} max={600} hint="One per line. Si lo dejas vacío se usa el español." />
+        </Grid>
+      </Section>
     </>
   );
 }
@@ -65,6 +71,12 @@ export function Ubicacion({ f, set, errors }) {
           <Text f={f} k="postalCode" set={set} errors={errors} label="Código postal" />
           <Num f={f} k="latitude" set={set} errors={errors} label="Latitud" min={-90} />
           <Num f={f} k="longitude" set={set} errors={errors} label="Longitud" min={-180} />
+        </Grid>
+      </Section>
+      <Section title="Entorno cercano" hint="Colegios, comercios, transporte… (hasta 8). Un lugar por línea con el formato «Lugar | distancia». Solo se publica lo que escribas.">
+        <Grid>
+          <Text f={f} k="nearbyEs" set={set} errors={errors} label="Entorno (ES)" multiline rows={5} max={900} hint="Ej.: Colegio público | 8 min a pie" />
+          <Text f={f} k="nearbyEn" set={set} errors={errors} label="Entorno (EN)" multiline rows={5} max={900} hint="Ex.: Primary school | 8 min walk" />
         </Grid>
       </Section>
       <Section title="Qué se muestra en la web">
@@ -320,6 +332,28 @@ export function Reservas({ f, set, errors, p, bookingFallback }) {
         <Text f={f} k="contactEmail" set={set} errors={errors} label="Correo comercial" type="email" />
       </Grid>
       {p.status !== 'published' && f.bookingEnabled ? <p className="fin-muted inma-sub">Las reservas solo se ofrecen mientras la ficha está <strong>publicada</strong>.</p> : null}
+    </Section>
+  );
+}
+
+/** Reforma: módulo opcional de la ficha. El antes/después sale de las fotografías de esas estancias. */
+export function Reforma({ f, set, errors, photos = [] }) {
+  const before = photos.some((x) => x.room === 'before_renovation');
+  const after = photos.some((x) => x.room === 'after_renovation');
+  return (
+    <Section title="Reforma realizada por Ledens" hint="Muestra en la ficha el antes/después, los trabajos y los materiales. Actívalo solo si la reforma la ha realizado Ledens: si no, el módulo permanece oculto.">
+      <Grid>
+        <Check f={f} k="renovationShowcase" set={set} label="Mostrar el módulo de reforma en la web" hint="Se publica únicamente lo que completes aquí y las fotografías de antes y después." />
+        <Text f={f} k="renovationWorksEs" set={set} errors={errors} label="Trabajos realizados (ES)" multiline rows={5} max={1200} hint="Uno por línea (hasta 8)." />
+        <Text f={f} k="renovationWorksEn" set={set} errors={errors} label="Trabajos realizados (EN)" multiline rows={5} max={1200} />
+        <Text f={f} k="renovationMaterialsEs" set={set} errors={errors} label="Materiales (ES)" multiline rows={4} max={900} hint="Uno por línea (hasta 8)." />
+        <Text f={f} k="renovationMaterialsEn" set={set} errors={errors} label="Materiales (EN)" multiline rows={4} max={900} />
+      </Grid>
+      <p className={'inma-sub ' + (before && after ? 'fin-ok' : 'fin-muted')}>
+        <i className={before && after ? 'ri-check-line' : 'ri-information-line'} aria-hidden="true"></i>{' '}
+        {before && after ? 'El comparador antes/después se mostrará con las fotografías de las estancias «Antes de la reforma» y «Después de la reforma».'
+          : 'Para el comparador antes/después, sube en «Fotografías» una imagen de la estancia «Antes de la reforma» y otra de «Después de la reforma».'}
+      </p>
     </Section>
   );
 }

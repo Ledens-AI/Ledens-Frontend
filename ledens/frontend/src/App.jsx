@@ -82,7 +82,7 @@ export default function App() {
   // in, with no client-side callback step needed.
   return (
     <>
-      {!NO_HEADER.includes(pathname) && !pathname.startsWith('/h/') && <Header />}
+      {!NO_HEADER.includes(pathname) && !pathname.startsWith('/h/') && !/^\/inmuebles\/[^/]+/.test(pathname) && <Header />}
       <Routes>
         <Route path="/" element={<LandingPage onOpenLead={openLead} />} />
         <Route path="/auth" element={<AuthPage />} />

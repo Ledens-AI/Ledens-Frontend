@@ -24,3 +24,9 @@ export const ORIENTATION = { N: 'N', NE: 'NE', E: 'E', SE: 'SE', S: 'S', SO: 'SO
 
 /** El texto en el idioma de la web (con respaldo al otro). */
 export const pick = (bi, lang) => (bi ? bi[lang] || bi.es || bi.en || '' : '');
+
+// Estancia de una fotografía (filtro de la galería ampliada).
+export const ROOM = {
+  es: { living_room: 'Salón', kitchen: 'Cocina', bedroom: 'Dormitorios', bathroom: 'Baños', terrace: 'Terraza', facade: 'Fachada', garage: 'Garaje', storage: 'Trastero', common_areas: 'Zonas comunes', pool: 'Piscina', before_renovation: 'Antes de la reforma', after_renovation: 'Después de la reforma', other: 'Otras' },
+  en: { living_room: 'Living room', kitchen: 'Kitchen', bedroom: 'Bedrooms', bathroom: 'Bathrooms', terrace: 'Terrace', facade: 'Façade', garage: 'Garage', storage: 'Storage room', common_areas: 'Common areas', pool: 'Pool', before_renovation: 'Before renovation', after_renovation: 'After renovation', other: 'Other' },
+};
