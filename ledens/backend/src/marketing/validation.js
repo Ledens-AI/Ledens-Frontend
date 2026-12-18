@@ -32,6 +32,22 @@ export function cleanText(value, max) {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+export const NOTE_MAX = 2000;
+/** Medios por los que un interesado puede pedir la retirada de un consentimiento (se registra cuál, nunca texto libre). */
+export const WITHDRAWAL_VIAS = ['email', 'telefono', 'whatsapp', 'presencial', 'otro'];
+
+/**
+ * Nota interna de varias líneas: NFC, sin caracteres de control (salvo el salto de línea), espacios
+ * de cada línea colapsados, como mucho una línea en blanco seguida, recortada. Vacía ⇒ ''.
+ */
+export function cleanNote(value) {
+  if (typeof value !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  const s = value.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return s;
+}
+
 const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}\p{N} '’.\-]*$/u;
 export function validateName(raw) {
   const name = cleanText(raw, 121);
