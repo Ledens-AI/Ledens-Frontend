@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import PropertyView from '../../inmuebles/PropertyView.jsx';
 import { LangOverride } from '../../../i18n/I18nContext.jsx';
 import { ErrorBox } from '../finanzas/ui.jsx';

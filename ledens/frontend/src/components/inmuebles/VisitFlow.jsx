@@ -3,18 +3,19 @@ import { Link } from 'react-router-dom';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { CONSENT_VERSION, consents as consentTexts } from '../../data/inmuebles.js';
 import {
-  MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, asksMortgage, asksSavings, buildPayload, emptyForm, validateForm,
+  MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction,
 } from '../../lib/inmuebleForm.js';
 import { getAttribution } from '../../lib/attribution.js';
 import Icon from './Icons.jsx';
 
-const FLOW_KEY = 'ledens.inmueble.flow.v1'; // { slug, token }: el código de la consulta, sin datos personales
+const FLOW_KEY = 'ledens.inmueble.flow.v1'; // { slug, token }: el código de la consulta ya verificada, sin datos personales
+// El identificador de la verificación pendiente vive solo en memoria: recargar la página la descarta.
 const POLL_MS = 5000;
 
 const TXT = {
   es: {
-    kicker: 'Concertar visita', title: 'Reserva tu visita en dos pasos',
-    steps: ['Tus datos', 'Elige día y hora'],
+    kicker: 'Concertar visita', title: 'Reserva tu visita en tres pasos',
+    steps: ['Tus datos', 'Verifica tu correo', 'Elige fecha y hora'],
     intro: 'Cuéntanos brevemente cómo piensas comprar para preparar mejor la visita. No pedimos documentación ni datos bancarios, y tus respuestas no descartan a nadie.',
     contact: 'Datos de contacto', fullName: 'Nombre y apellidos', email: 'Correo electrónico', phone: 'Teléfono (con prefijo si es extranjero)',
     mode: '¿Cómo piensas comprar?', modes: { contado: 'Compra al contado', hipoteca: 'Compra mediante financiación hipotecaria', condicionada_venta: 'Compra condicionada a la venta de otra vivienda', valorando: 'Todavía estoy valorando mis opciones' },
@@ -27,16 +28,28 @@ const TXT = {
     privacyLink: 'Política de privacidad',
     optionalConsents: 'Comunicaciones comerciales (opcionales)',
     consentNote: 'Marcar estas casillas no es necesario para reservar la visita. Puedes retirar tu consentimiento cuando quieras.',
-    submit: 'Continuar y elegir hora', submitting: 'Enviando…',
+    submit: 'Continuar y verificar mi correo', submitting: 'Enviando…',
+    verifyTitle: 'Verifica tu correo', verifyIntro: (mail) => <>Te hemos enviado un código de 6 cifras a <strong>{mail}</strong>. Escríbelo aquí para continuar. Tus datos solo se guardan cuando lo verificas.</>,
+    verifyLate: 'El correo puede tardar unos minutos en llegar. Mira también en la carpeta de spam o correo no deseado.',
+    codeLabel: 'Código de verificación', codeHint: (m) => `Es válido durante ${m} minutos.`, verifyBtn: 'Verificar y continuar', verifying: 'Verificando…',
+    resend: 'Enviar un código nuevo', resendIn: (n) => `Podrás pedir otro código en ${n} s`, resending: 'Enviando…', resent: 'Te hemos enviado un código nuevo. Solo vale el más reciente.',
+    fixEmail: 'Corregir mi correo o mis datos', verifyNote: 'Verificar el correo no supone aceptar comunicaciones comerciales.',
     errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', email: 'El correo electrónico no es válido', phone: 'El teléfono no es válido' },
     fix: 'Revisa los campos marcados.',
     previewOnly: 'Vista previa: el formulario no envía consultas desde aquí.',
     server: {
       rate_limited: 'Demasiados intentos. Espera unos minutos y vuelve a probar.', too_many_submissions: 'Has enviado el formulario varias veces seguidas. Inténtalo más tarde o escríbenos por WhatsApp.',
       property_unavailable: 'Este inmueble ya no admite nuevas consultas.', db_unavailable: 'El servicio no está disponible ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.',
+      verification_unavailable: 'No podemos enviar el código de verificación ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.',
+      too_many_codes: 'Has pedido demasiados códigos para este correo. Espera unos 15 minutos y vuelve a empezar.',
+      verification_expired: 'La verificación ha caducado o ya se ha usado. Vuelve a empezar para recibir un código nuevo.',
+      code_expired: 'El código ha caducado. Pide uno nuevo.', too_many_attempts: 'Demasiados intentos con este código. Pide uno nuevo.',
+      code_not_sent: 'Todavía no te hemos enviado el código; puede tardar unos minutos. Espera un poco y vuelve a intentarlo.',
+      resend_too_soon: 'Espera unos segundos antes de pedir otro código.',
+      code_invalid: (left) => (left > 0 ? `El código no es correcto. Te quedan ${left} ${left === 1 ? 'intento' : 'intentos'}.` : 'El código no es correcto.'),
       network: 'No hemos podido enviar tus datos. Comprueba tu conexión e inténtalo de nuevo, o escríbenos por WhatsApp.', internal: 'No hemos podido guardar tu solicitud. Inténtalo de nuevo o escríbenos por WhatsApp.',
     },
-    bookingTitle: 'Elige día y hora', bookingIntro: 'Visitas de 30 minutos. Estos son los huecos realmente disponibles:',
+    bookingTitle: 'Elige fecha y hora', bookingIntro: 'Correo verificado. Visitas de 30 minutos. Estos son los huecos realmente disponibles:',
     hours: 'Lunes a viernes, 17:00–19:00 · Sábados, 10:00–14:00 (hora de Madrid)',
     calTitle: 'Calendario de visitas', openCal: 'Abrir el calendario en una pestaña nueva', calHint: '¿No se ve el calendario? Ábrelo en otra pestaña; aquí se actualizará solo cuando reserves.',
     edit: 'Editar mis datos',
@@ -48,8 +61,8 @@ const TXT = {
     whatsapp: 'Escríbenos por WhatsApp',
   },
   en: {
-    kicker: 'Book a viewing', title: 'Book your viewing in two steps',
-    steps: ['Your details', 'Pick a day and time'],
+    kicker: 'Book a viewing', title: 'Book your viewing in three steps',
+    steps: ['Your details', 'Verify your email', 'Pick a date and time'],
     intro: 'Tell us briefly how you plan to buy so we can prepare the viewing. We do not ask for documents or bank details, and your answers do not rule anyone out.',
     contact: 'Contact details', fullName: 'Full name', email: 'Email', phone: 'Phone (with country code if abroad)',
     mode: 'How do you plan to buy?', modes: { contado: 'Cash purchase', hipoteca: 'Purchase with a mortgage', condicionada_venta: 'Purchase subject to selling another property', valorando: 'I am still weighing my options' },
@@ -62,16 +75,28 @@ const TXT = {
     privacyLink: 'Privacy policy',
     optionalConsents: 'Marketing communications (optional)',
     consentNote: 'You do not need to tick these boxes to book a viewing. You can withdraw your consent at any time.',
-    submit: 'Continue and choose a time', submitting: 'Sending…',
+    submit: 'Continue and verify my email', submitting: 'Sending…',
+    verifyTitle: 'Verify your email', verifyIntro: (mail) => <>We have sent a 6-digit code to <strong>{mail}</strong>. Enter it here to continue. Your details are only saved once you verify it.</>,
+    verifyLate: 'The email can take a few minutes to arrive. Please also check your spam or junk folder.',
+    codeLabel: 'Verification code', codeHint: (m) => `It is valid for ${m} minutes.`, verifyBtn: 'Verify and continue', verifying: 'Verifying…',
+    resend: 'Send a new code', resendIn: (n) => `You can ask for another code in ${n} s`, resending: 'Sending…', resent: 'We have sent you a new code. Only the latest one works.',
+    fixEmail: 'Correct my email or details', verifyNote: 'Verifying your email does not mean accepting marketing communications.',
     errors: { required: 'This field is required', name: 'Please enter your first name and surname', email: 'The email address is not valid', phone: 'The phone number is not valid' },
     fix: 'Please check the highlighted fields.',
     previewOnly: 'Preview: the form does not send enquiries from here.',
     server: {
       rate_limited: 'Too many attempts. Please wait a few minutes and try again.', too_many_submissions: 'You have submitted the form several times in a row. Please try later or message us on WhatsApp.',
       property_unavailable: 'This property no longer accepts new enquiries.', db_unavailable: 'The service is not available right now. Please try again in a few minutes or message us on WhatsApp.',
+      verification_unavailable: 'We cannot send the verification code right now. Please try again in a few minutes or message us on WhatsApp.',
+      too_many_codes: 'You have asked for too many codes for this email. Please wait about 15 minutes and start again.',
+      verification_expired: 'The verification has expired or was already used. Start again to get a new code.',
+      code_expired: 'The code has expired. Please ask for a new one.', too_many_attempts: 'Too many attempts with this code. Please ask for a new one.',
+      code_not_sent: 'We have not sent the code yet; it can take a few minutes. Wait a little and try again.',
+      resend_too_soon: 'Please wait a few seconds before asking for another code.',
+      code_invalid: (left) => (left > 0 ? `The code is not correct. You have ${left} ${left === 1 ? 'attempt' : 'attempts'} left.` : 'The code is not correct.'),
       network: 'We could not send your details. Check your connection and try again, or message us on WhatsApp.', internal: 'We could not save your request. Please try again or message us on WhatsApp.',
     },
-    bookingTitle: 'Pick a day and time', bookingIntro: 'Viewings last 30 minutes. These are the slots that are actually available:',
+    bookingTitle: 'Pick a date and time', bookingIntro: 'Email verified. Viewings last 30 minutes. These are the slots that are actually available:',
     hours: 'Monday to Friday, 5:00–7:00 pm · Saturdays, 10:00 am–2:00 pm (Madrid time)',
     calTitle: 'Viewing calendar', openCal: 'Open the calendar in a new tab', calHint: 'Calendar not showing? Open it in another tab; this page updates by itself once you book.',
     edit: 'Edit my details',
@@ -123,7 +148,7 @@ function RadioGroup({ name, legend, options, labels, value, onChange, error }) {
 export default function VisitFlow({ property, preview = false }) {
   const t = useT(TXT);
   const { lang, locale } = useI18n();
-  const [step, setStep] = useState('form'); // form | booking | received | confirmed
+  const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -131,7 +156,16 @@ export default function VisitFlow({ property, preview = false }) {
   const [token, setToken] = useState(null);
   const [bookingUrl, setBookingUrl] = useState(null);
   const [appointment, setAppointment] = useState(null);
+  const [verification, setVerification] = useState(null); // { id, email }: la solicitud pendiente, solo en memoria
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState(null); // { message, action }
+  const [info, setInfo] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendAt, setResendAt] = useState(0); // marca de tiempo (ms) desde la que se puede pedir otro código
+  const [now, setNow] = useState(() => Date.now());
   const sectionRef = useRef(null);
+  const codeRef = useRef(null);
   const clearError = (k) => setErrors((er) => (er[k] ? { ...er, [k]: undefined } : er));
   const set = (k) => (e) => { clearError(k); setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })); };
 
@@ -167,6 +201,18 @@ export default function VisitFlow({ property, preview = false }) {
     return () => { stop = true; clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [step, token, apply]);
 
+  // Cuenta atrás para poder pedir otro código.
+  useEffect(() => {
+    if (step !== 'verify' || resendAt <= Date.now()) return undefined;
+    setNow(Date.now());
+    const id = setInterval(() => { const n = Date.now(); setNow(n); if (n >= resendAt) clearInterval(id); }, 500);
+    return () => clearInterval(id);
+  }, [step, resendAt]);
+
+  useEffect(() => {
+    if (step === 'verify') codeRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
   useEffect(() => {
     if (step !== 'form') sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [step]);
@@ -195,12 +241,66 @@ export default function VisitFlow({ property, preview = false }) {
         }
         return;
       }
-      if (data.token) { setToken(data.token); writeFlow({ slug: property.slug, token: data.token }); }
-      apply(data);
+      if (!data?.verificationId) { setServerError(t.server.internal); return; }
+      // Todavía no hay acceso a nada: el servidor solo ha enviado un código al correo.
+      setVerification({ id: data.verificationId, email: form.email.trim() });
+      setCode(''); setCodeError(null); setInfo('');
+      setResendAt(Date.now() + (data.resendAfterSeconds || 60) * 1000);
+      setStep('verify');
     } catch {
       setServerError(t.server.network);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const failMessage = (data, status) => {
+    const c = data?.code;
+    if (c === 'code_invalid') return t.server.code_invalid(data.attemptsLeft);
+    return t.server[c] || (status === 503 ? t.server.db_unavailable : t.server.internal);
+  };
+
+  const startOver = () => { setVerification(null); setCode(''); setCodeError(null); setInfo(''); setStep('form'); };
+
+  const onVerify = async (ev) => {
+    ev.preventDefault();
+    if (verifying || !verification || !isCodeComplete(code)) return;
+    setVerifying(true); setCodeError(null); setInfo('');
+    try {
+      const { ok, status, data } = await api('/api/inmuebles/consultas/verificar-email', { verificationId: verification.id, code });
+      if (!ok) {
+        const c = data?.code || (status === 429 ? 'rate_limited' : 'internal');
+        setCodeError({ message: failMessage({ ...data, code: c }, status), action: verifyErrorAction(c) });
+        if (c === 'code_invalid') { setCode(''); codeRef.current?.focus(); }
+        return;
+      }
+      if (data.token) { setToken(data.token); writeFlow({ slug: property.slug, token: data.token }); }
+      setVerification(null); setCode('');
+      apply(data);
+    } catch {
+      setCodeError({ message: t.server.network, action: 'retry' });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const onResend = async () => {
+    if (resending || !verification || secondsLeft(resendAt, now) > 0) return;
+    setResending(true); setCodeError(null); setInfo('');
+    try {
+      const { ok, status, data } = await api('/api/inmuebles/consultas/reenviar-codigo', { verificationId: verification.id });
+      if (ok) {
+        setResendAt(Date.now() + (data.resendAfterSeconds || 60) * 1000); setNow(Date.now());
+        setCode(''); setInfo(t.resent); codeRef.current?.focus();
+      } else {
+        const c = data?.code || (status === 429 ? 'rate_limited' : 'internal');
+        if (c === 'resend_too_soon' && data?.retryAfterSeconds) setResendAt(Date.now() + data.retryAfterSeconds * 1000);
+        setCodeError({ message: failMessage({ ...data, code: c }, status), action: verifyErrorAction(c) });
+      }
+    } catch {
+      setCodeError({ message: t.server.network, action: 'retry' });
+    } finally {
+      setResending(false);
     }
   };
 
@@ -210,14 +310,15 @@ export default function VisitFlow({ property, preview = false }) {
   };
   const privacyLink = <Link to="/privacidad" target="_blank" rel="noopener">{t.privacyLink}</Link>;
   const e = (k) => (errors[k] ? t.errors[errors[k]] || t.errors.required : null);
-  const stepIndex = { form: 0, booking: 1, received: 1, confirmed: 1 }[step];
+  const stepIndex = { form: 0, verify: 1, booking: 2, received: 2, confirmed: 2 }[step];
+  const wait = secondsLeft(resendAt, now);
 
   return (
     <section id="visita" className="inm-visit" ref={sectionRef} aria-labelledby="visita-title">
       <div className="inm-visit-head">
         <span className="inm-kicker">{t.kicker}</span>
-        <h2 id="visita-title">{step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : t.title}</h2>
-        {(step === 'form' || step === 'booking') && (
+        <h2 id="visita-title">{step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : step === 'verify' ? t.verifyTitle : t.title}</h2>
+        {(step === 'form' || step === 'verify' || step === 'booking') && (
           <ol className="inm-steps" aria-label={t.title}>
             {t.steps.map((s, i) => (
               <li key={s} className={i === stepIndex ? 'on' : i < stepIndex ? 'done' : ''} aria-current={i === stepIndex ? 'step' : undefined}>
@@ -299,6 +400,36 @@ export default function VisitFlow({ property, preview = false }) {
           <button type="submit" className="btn btn-lg btn-pink inm-submit" disabled={busy}>
             {busy ? t.submitting : t.submit} {!busy && <Icon name="arrow" size={18} />}
           </button>
+        </form>
+      )}
+
+      {step === 'verify' && verification && (
+        <form className="inm-form inm-verify" onSubmit={onVerify} noValidate>
+          <p className="inm-intro" id="otp-intro">{t.verifyIntro(maskEmail(verification.email))}</p>
+          <p className="inm-hint">{t.verifyLate}</p>
+          {codeError && <div className="inm-alert" role="alert">{codeError.message}</div>}
+          {info && !codeError && <div className="inm-info" role="status">{info}</div>}
+
+          <div className={`inm-field${codeError?.action === 'retry' ? ' has-error' : ''}`}>
+            <label htmlFor="f-code">{t.codeLabel}</label>
+            <input id="f-code" name="code" ref={codeRef} className="inm-otp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code"
+              maxLength={14} value={code} onChange={(ev) => { setCodeError(null); setCode(normalizeCode(ev.target.value)); }}
+              aria-describedby="otp-intro f-code-hint" aria-invalid={codeError?.action === 'retry' ? true : undefined}
+              autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="······" disabled={verifying} />
+            <small id="f-code-hint" className="inm-hint">{t.codeHint(10)}</small>
+          </div>
+
+          <button type="submit" className="btn btn-lg btn-pink inm-submit" disabled={verifying || !isCodeComplete(code) || codeError?.action === 'restart'}>
+            {verifying ? t.verifying : t.verifyBtn} {!verifying && <Icon name="arrow" size={18} />}
+          </button>
+
+          <div className="inm-actions inm-verify-actions">
+            <button type="button" className="btn btn-md btn-outline" onClick={onResend} disabled={resending || wait > 0 || codeError?.action === 'restart'} aria-live="polite">
+              {resending ? t.resending : wait > 0 ? t.resendIn(wait) : t.resend}
+            </button>
+            <button type="button" className="btn btn-md btn-outline" onClick={startOver}>{t.fixEmail}</button>
+          </div>
+          <p className="inm-fine">{t.verifyNote}</p>
         </form>
       )}
 

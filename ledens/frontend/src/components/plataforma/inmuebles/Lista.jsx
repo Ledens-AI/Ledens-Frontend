@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import { ACTION, OPTIONS, STATUS, TRANSITIONS, label } from './schema.js';
 import { Field, fmtDate, fmtEur } from './ui.jsx';
 import Estado from './Estado.jsx';

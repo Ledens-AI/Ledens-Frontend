@@ -1,23 +1,23 @@
-import { audit } from '../db/audit.js';
+import { randomUUID } from 'node:crypto';
+import { HttpError } from './errors.js';
+import * as admin from './admin.js';
 import {
-  INQUIRY_METADATA_KEY, buildAnonymousBookingUrl, buildBookingUrl, isBookingEnabled, isToken, manageUrl,
+  INQUIRY_METADATA_KEY, buildBookingUrl, eventTypeSlug, isBookingEnabled, isToken, manageUrl,
   bookingBaseUrl, newToken, sha256, verifyCalSignature,
 } from './cal.js';
+import {
+  ACCESS_TTL_MS, CODES_WINDOW_MS, MAX_ATTEMPTS, MAX_CODES_PER_WINDOW, OTP_TTL_MS, REQUEST_TTL_MS, RESEND_MIN_MS,
+  correlationToken, emailHash, open, otpHash, safeEqualHex, seal, serverKey,
+} from './verificacion.js';
 import { isWithinVisitHours } from './schedule.js';
-import { INQUIRY_STATUSES, cleanText, validateInquiry } from './validation.js';
+import { cleanText, validateInquiry } from './validation.js';
 
 // Casos de uso de la comercialización de inmuebles (ver ledens/backend/INMUEBLES.md).
 // Todas las consultas SQL van parametrizadas. Nada de lo que se guarda (datos de
 // contacto, respuestas económicas) se escribe en logs: los errores solo registran el
 // código del fallo.
 
-export class HttpError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+export { HttpError };
 
 const MAX_SUBMISSIONS_PER_HOUR = 5;
 const REMINDER_LEAD_MS = 24 * 3600_000;
@@ -58,6 +58,27 @@ async function enqueue(db, { key, type, payload, at = null }) {
   }
 }
 
+/**
+ * Igual que enqueue() pero SIN tragarse el error: el código de verificación solo sirve si el
+ * correo se puede enviar; si la cola no está, la solicitud entera se deshace (falla cerrado).
+ */
+async function enqueueStrict(db, { key, type, payload }) {
+  try {
+    await db.query(
+      `INSERT INTO ledens.transaction_alerts (event_key, event_type, status, payload, next_attempt_at)
+       VALUES ($1, $2, $2, $3, now()) ON CONFLICT (event_key) DO NOTHING`,
+      [key, type, JSON.stringify(payload)],
+    );
+  } catch (e) {
+    console.error('[inmuebles] no se pudo encolar el código:', e.code || 'error');
+    throw new HttpError(503, 'verification_unavailable', 'No podemos enviarte el código ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.');
+  }
+}
+
+const PENDING = (extra = {}) => ({
+  status: 'pending_verification', resendAfterSeconds: RESEND_MIN_MS / 1000, codeValidMinutes: OTP_TTL_MS / 60_000, ...extra,
+});
+
 /** El inmueble de un slug; un slug anterior (la ficha cambió de dirección) lleva al mismo inmueble. */
 async function findBySlug(db, slug) {
   const p = (await db.query('SELECT * FROM marketing.properties WHERE slug = $1', [slug])).rows[0];
@@ -81,104 +102,255 @@ export class InmueblesService {
     return { slug: p.slug, status: p.status, acceptsInquiries: p.status === 'published', bookingEnabled: p.status === 'published' && isBookingEnabled(p, this.env) };
   }
 
-  /**
-   * Registra (o actualiza) al interesado, su precualificación y sus consentimientos, y
-   * devuelve el código con el que consultará su visita y el enlace de reserva real.
-   * Reenviar el formulario con el mismo correo NO duplica nada: reutiliza el contacto y
-   * la consulta del inmueble y añade una precualificación nueva.
-   */
-  async createInquiry(slug, body) {
-    const data = validateInquiry(body, this.now());
-    const token = newToken();
-    const out = await tx(this.pool, async (db) => {
-      const prop = await findBySlug(db, slug);
-      if (!prop) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
-      if (prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
-      const bookingOn = isBookingEnabled(prop, this.env);
-
-      const contact = (await db.query(
-        `INSERT INTO marketing.contacts (full_name, email, phone, language) VALUES ($1, $2, $3, $4)
-         ON CONFLICT ((lower(email))) DO UPDATE SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone,
-           language = EXCLUDED.language, updated_at = now()
-         RETURNING id`,
-        [data.fullName, data.email, data.phone, data.lang],
-      )).rows[0];
-
-      const a = data.attribution;
-      // Primera captación: si la consulta ya traía atribución no se sobrescribe.
-      const keep = `(property_inquiries.utm_source IS NOT NULL OR property_inquiries.entry_url IS NOT NULL OR property_inquiries.referrer IS NOT NULL)`;
-      const inquiry = (await db.query(
-        `INSERT INTO marketing.property_inquiries
-           (property_id, contact_id, status, access_token_hash, utm_source, utm_medium, utm_campaign, utm_content, entry_url, referrer, captured_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (property_id, contact_id) DO UPDATE SET
-           access_token_hash = EXCLUDED.access_token_hash, updated_at = now(),
-           status = CASE WHEN property_inquiries.status = 'nuevo_interesado' AND $12::boolean THEN 'pendiente_de_visita' ELSE property_inquiries.status END,
-           utm_source   = CASE WHEN ${keep} THEN property_inquiries.utm_source   ELSE EXCLUDED.utm_source   END,
-           utm_medium   = CASE WHEN ${keep} THEN property_inquiries.utm_medium   ELSE EXCLUDED.utm_medium   END,
-           utm_campaign = CASE WHEN ${keep} THEN property_inquiries.utm_campaign ELSE EXCLUDED.utm_campaign END,
-           utm_content  = CASE WHEN ${keep} THEN property_inquiries.utm_content  ELSE EXCLUDED.utm_content  END,
-           entry_url    = CASE WHEN ${keep} THEN property_inquiries.entry_url    ELSE EXCLUDED.entry_url    END,
-           referrer     = CASE WHEN ${keep} THEN property_inquiries.referrer     ELSE EXCLUDED.referrer     END,
-           captured_at  = CASE WHEN ${keep} THEN property_inquiries.captured_at  ELSE EXCLUDED.captured_at  END
-         RETURNING id, status`,
-        [prop.id, contact.id, bookingOn ? 'pendiente_de_visita' : 'nuevo_interesado', sha256(token),
-          a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.entry_url, a.referrer, a.captured_at, bookingOn],
-      )).rows[0];
-
-      const { rows: [recent] } = await db.query(
-        `SELECT count(*)::int AS n FROM marketing.buyer_qualifications WHERE inquiry_id = $1 AND created_at > now() - interval '1 hour'`, [inquiry.id]);
-      if (recent.n >= MAX_SUBMISSIONS_PER_HOUR) throw new HttpError(429, 'too_many_submissions', 'Has enviado el formulario varias veces seguidas. Inténtalo de nuevo más tarde.');
-
-      const q = data.qualification;
-      const qual = (await db.query(
-        `INSERT INTO marketing.buyer_qualifications (inquiry_id, purchase_mode, savings_range, mortgage_status, purchase_timeframe)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [inquiry.id, q.purchaseMode, q.savingsRange, q.mortgageStatus, q.purchaseTimeframe],
-      )).rows[0];
-
-      // Un registro por finalidad. Marcada: 'granted'. Sin marcar: 'not_granted' solo la
-      // primera vez (así no se revoca por error un consentimiento previo al reenviar).
-      const source = `inmueble:${prop.slug}${a.utm_source ? ` · ${a.utm_source}` : ''}`.slice(0, 160);
-      for (const purpose of ['property_alerts', 'renovation_marketing']) {
-        const granted = data.consents[purpose];
-        await db.query(
-          `INSERT INTO marketing.consents (contact_id, inquiry_id, purpose, status, text_version, language, source)
-           SELECT $1, $2, $3, $4, $5, $6, $7
-            WHERE $8::boolean OR NOT EXISTS (SELECT 1 FROM marketing.consents WHERE contact_id = $1 AND purpose = $3)`,
-          [contact.id, inquiry.id, purpose, granted ? 'granted' : 'not_granted', data.consents.version, data.lang, source, granted],
-        );
-      }
-
-      await enqueue(db, { key: `property_inquiry:inquiry:${qual.id}`, type: 'property_inquiry', payload: { kind: 'inquiry', inquiry_id: inquiry.id, qualification_id: qual.id } });
-
-      const url = bookingOn ? buildBookingUrl(prop, { token, name: data.fullName, email: data.email, lang: data.lang }, this.env) : null;
-      return { status: inquiry.status, booking: url ? { url } : null };
-    });
-    return { token, ...out };
+  #key() {
+    const key = serverKey(this.env);
+    // Sin secreto no se puede verificar a nadie: falla cerrado, sin guardar ni conceder nada.
+    if (!key) throw new HttpError(503, 'verification_unavailable', 'No podemos verificar tu correo ahora mismo. Inténtalo más tarde o escríbenos por WhatsApp.');
+    return key;
   }
 
   /**
-   * Estado de una consulta a partir de su código (el que guarda el navegador de quien envió
-   * el formulario). Solo devuelve estado y datos de la cita; ningún dato personal.
+   * Paso 1. Valida el formulario y deja una VERIFICACIÓN PENDIENTE; no toca contactos, consultas,
+   * precualificaciones ni consentimientos (nada de lo que escribe quien no ha demostrado que el
+   * correo es suyo puede afectar a datos existentes ni conceder acceso a reservas). La respuesta
+   * es la misma exista o no el correo en la base de datos y solo trae un identificador opaco.
+   */
+  async createInquiry(slug, body) {
+    const data = validateInquiry(body, this.now());
+    const key = this.#key();
+    const prop = await findBySlug(this.pool, slug);
+    if (!prop) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
+    if (prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
+
+    const id = randomUUID();
+    const challenge = newToken();
+    const hash = emailHash(key, data.email);
+    const now = this.now();
+    await this.purgeVerifications().catch(() => {});
+    await tx(this.pool, async (db) => {
+      // Serializa las solicitudes del mismo correo para que el límite no se salte con peticiones simultáneas.
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`inmuebles:${hash}`]);
+      await this.#assertSendAllowed(db, hash, now);
+      // Un código nuevo invalida los anteriores de ese correo y ese inmueble.
+      await db.query(
+        `UPDATE marketing.email_verifications SET invalidated_at = $3, otp_hash = NULL, pending_payload = NULL
+          WHERE property_id = $1 AND email_hash = $2 AND consumed_at IS NULL AND invalidated_at IS NULL`, [prop.id, hash, now]);
+      await db.query(
+        `INSERT INTO marketing.email_verifications (id, property_id, email_hash, challenge_token_hash, pending_payload, sent_count, last_sent_at, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, $6, $7)`,
+        [id, prop.id, hash, sha256(challenge), seal(key, id, data), now, new Date(now.getTime() + REQUEST_TTL_MS)]);
+      await db.query('INSERT INTO marketing.email_verification_sends (email_hash, sent_at) VALUES ($1, $2)', [hash, now]);
+      await enqueueStrict(db, { key: `email_verification:${id}:1`, type: 'email_verification', payload: { verification_id: id, sent_count: 1 } });
+    });
+    return PENDING({ verificationId: challenge });
+  }
+
+  async #assertSendAllowed(db, hash, now) {
+    const { rows: [r] } = await db.query(
+      'SELECT count(*)::int AS n FROM marketing.email_verification_sends WHERE email_hash = $1 AND sent_at > $2', [hash, new Date(now.getTime() - CODES_WINDOW_MS)]);
+    if (r.n >= MAX_CODES_PER_WINDOW) {
+      throw new HttpError(429, 'too_many_codes', 'Se han pedido demasiados códigos para este correo. Espera unos minutos antes de pedir otro.');
+    }
+  }
+
+  /** Reenvío del código de una verificación pendiente (mínimo 60 s entre envíos; 3 por correo cada 15 min). */
+  async resendCode(verificationId) {
+    if (!isToken(verificationId)) throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
+    this.#key(); // sin secreto el nuevo código no podría generarse: falla cerrado
+    const now = this.now();
+    return tx(this.pool, async (db) => {
+      const row = (await db.query('SELECT * FROM marketing.email_verifications WHERE challenge_token_hash = $1 FOR UPDATE', [sha256(verificationId)])).rows[0];
+      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now) {
+        throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
+      }
+      const wait = RESEND_MIN_MS - (now.getTime() - new Date(row.last_sent_at).getTime());
+      if (wait > 0) {
+        const e = new HttpError(429, 'resend_too_soon', 'Espera unos segundos antes de pedir otro código.');
+        e.retryAfterSeconds = Math.ceil(wait / 1000);
+        throw e;
+      }
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`inmuebles:${row.email_hash}`]);
+      await this.#assertSendAllowed(db, row.email_hash, now);
+      const n = row.sent_count + 1;
+      // El código anterior deja de valer ya; el nuevo se genera cuando la cola envía el correo.
+      await db.query(
+        `UPDATE marketing.email_verifications SET sent_count = $2, last_sent_at = $3, otp_hash = NULL, otp_expires_at = NULL, attempts = 0 WHERE id = $1`,
+        [row.id, n, now]);
+      await db.query('INSERT INTO marketing.email_verification_sends (email_hash, sent_at) VALUES ($1, $2)', [row.email_hash, now]);
+      await enqueueStrict(db, { key: `email_verification:${row.id}:${n}`, type: 'email_verification', payload: { verification_id: row.id, sent_count: n } });
+      return PENDING();
+    });
+  }
+
+  /**
+   * Paso 2. Comprueba el código y, solo si es correcto, consolida contacto, consulta,
+   * precualificación y consentimientos en la misma transacción que consume el código. Todo
+   * sale de lo guardado al pedir el código: la petición solo aporta el identificador y el
+   * código, así que no puede cambiar el correo, el inmueble ni los datos.
+   */
+  async verifyEmail(verificationId, code) {
+    if (!isToken(verificationId)) throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new HttpError(400, 'code_invalid', 'El código no es correcto.');
+    const key = this.#key();
+    const now = this.now();
+    const out = await tx(this.pool, async (db) => {
+      // El bloqueo de la fila hace atómicos la comprobación y el consumo: dos verificaciones
+      // simultáneas se turnan y la segunda ya encuentra el código consumido.
+      const row = (await db.query('SELECT * FROM marketing.email_verifications WHERE challenge_token_hash = $1 FOR UPDATE', [sha256(verificationId)])).rows[0];
+      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now || !row.pending_payload) {
+        return { fail: new HttpError(410, 'verification_expired', 'La verificación ha caducado o ya se usó. Vuelve a empezar.') };
+      }
+      if (!row.otp_hash) return { fail: new HttpError(409, 'code_not_sent', 'Todavía no te hemos enviado el código. Puede tardar unos minutos.') };
+      if (row.attempts >= MAX_ATTEMPTS) return { fail: new HttpError(429, 'too_many_attempts', 'Has agotado los intentos de este código. Pide uno nuevo.') };
+      if (new Date(row.otp_expires_at) <= now) return { fail: new HttpError(410, 'code_expired', 'El código ha caducado. Pide uno nuevo.') };
+
+      if (!safeEqualHex(otpHash(key, row.id, code), row.otp_hash)) {
+        const attempts = row.attempts + 1;
+        await db.query('UPDATE marketing.email_verifications SET attempts = $2 WHERE id = $1', [row.id, attempts]);
+        const fail = attempts >= MAX_ATTEMPTS
+          ? new HttpError(429, 'too_many_attempts', 'Has agotado los intentos de este código. Pide uno nuevo.')
+          : new HttpError(400, 'code_invalid', 'El código no es correcto.');
+        fail.attemptsLeft = Math.max(0, MAX_ATTEMPTS - attempts);
+        return { fail }; // el intento fallido se guarda (COMMIT) aunque se responda con error
+      }
+
+      let data;
+      try { data = open(key, row.id, row.pending_payload); } catch {
+        return { fail: new HttpError(410, 'verification_expired', 'La verificación ha caducado o ya se usó. Vuelve a empezar.') };
+      }
+      // Se consume en esta misma transacción: o se consolida todo, o no se gasta el código.
+      await db.query(
+        `UPDATE marketing.email_verifications SET verified_at = $2, consumed_at = $2, otp_hash = NULL, otp_expires_at = NULL, pending_payload = NULL WHERE id = $1`, [row.id, now]);
+      return { ok: await this.#consolidate(db, key, row.property_id, data, now) };
+    });
+    if (out.fail) throw out.fail;
+    return out.ok;
+  }
+
+  /**
+   * Guarda al interesado ya verificado, su precualificación y sus consentimientos, y devuelve el
+   * código de acceso a SU consulta y el enlace de reserva. Repetir el proceso con el mismo correo no
+   * duplica nada: reutiliza el contacto y la consulta del inmueble y añade una precualificación.
+   */
+  async #consolidate(db, key, propertyId, data, now) {
+    const prop = (await db.query('SELECT * FROM marketing.properties WHERE id = $1', [propertyId])).rows[0];
+    if (!prop || prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
+    const bookingOn = isBookingEnabled(prop, this.env);
+    const token = newToken();
+
+    const contact = (await db.query(
+      `INSERT INTO marketing.contacts (full_name, email, phone, language) VALUES ($1, $2, $3, $4)
+       ON CONFLICT ((lower(email))) DO UPDATE SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone,
+         language = EXCLUDED.language, updated_at = now()
+       RETURNING id`,
+      [data.fullName, data.email, data.phone, data.lang],
+    )).rows[0];
+
+    const prev = (await db.query(
+      'SELECT status FROM marketing.property_inquiries WHERE property_id = $1 AND contact_id = $2', [prop.id, contact.id])).rows[0];
+    const a = data.attribution;
+    // Primera captación: si la consulta ya traía atribución no se sobrescribe.
+    const keep = `(property_inquiries.utm_source IS NOT NULL OR property_inquiries.entry_url IS NOT NULL OR property_inquiries.referrer IS NOT NULL)`;
+    const inquiry = (await db.query(
+      `INSERT INTO marketing.property_inquiries
+         (property_id, contact_id, status, access_token_hash, access_token_expires_at, identity_verified_at, utm_source, utm_medium, utm_campaign, utm_content, entry_url, referrer, captured_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       ON CONFLICT (property_id, contact_id) DO UPDATE SET
+         access_token_hash = EXCLUDED.access_token_hash, access_token_expires_at = EXCLUDED.access_token_expires_at,
+         identity_verified_at = EXCLUDED.identity_verified_at, updated_at = now(),
+         status = CASE WHEN property_inquiries.status = 'nuevo_interesado' AND $14::boolean THEN 'pendiente_de_visita' ELSE property_inquiries.status END,
+         utm_source   = CASE WHEN ${keep} THEN property_inquiries.utm_source   ELSE EXCLUDED.utm_source   END,
+         utm_medium   = CASE WHEN ${keep} THEN property_inquiries.utm_medium   ELSE EXCLUDED.utm_medium   END,
+         utm_campaign = CASE WHEN ${keep} THEN property_inquiries.utm_campaign ELSE EXCLUDED.utm_campaign END,
+         utm_content  = CASE WHEN ${keep} THEN property_inquiries.utm_content  ELSE EXCLUDED.utm_content  END,
+         entry_url    = CASE WHEN ${keep} THEN property_inquiries.entry_url    ELSE EXCLUDED.entry_url    END,
+         referrer     = CASE WHEN ${keep} THEN property_inquiries.referrer     ELSE EXCLUDED.referrer     END,
+         captured_at  = CASE WHEN ${keep} THEN property_inquiries.captured_at  ELSE EXCLUDED.captured_at  END
+       RETURNING id, status`,
+      [prop.id, contact.id, bookingOn ? 'pendiente_de_visita' : 'nuevo_interesado', sha256(token), new Date(now.getTime() + ACCESS_TTL_MS), now,
+        a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.entry_url, a.referrer, a.captured_at, bookingOn],
+    )).rows[0];
+
+    if (!prev || prev.status !== inquiry.status) {
+      await admin.recordEvent(db, { inquiryId: inquiry.id, from: prev?.status ?? null, to: inquiry.status, source: 'formulario' });
+    }
+
+    // Código de correlación de la reserva (distinto del de acceso): se rota al verificar de nuevo.
+    const { rows: [rot] } = await db.query(
+      'UPDATE marketing.property_inquiries SET correlation_rotation = correlation_rotation + 1 WHERE id = $1 RETURNING correlation_rotation', [inquiry.id]);
+    const correlation = correlationToken(key, inquiry.id, rot.correlation_rotation);
+    await db.query(
+      'UPDATE marketing.property_inquiries SET booking_correlation_hash = $2, booking_correlation_expires_at = $3 WHERE id = $1',
+      [inquiry.id, sha256(correlation), new Date(now.getTime() + ACCESS_TTL_MS)]);
+
+    const { rows: [recent] } = await db.query(
+      `SELECT count(*)::int AS n FROM marketing.buyer_qualifications WHERE inquiry_id = $1 AND created_at > now() - interval '1 hour'`, [inquiry.id]);
+    if (recent.n >= MAX_SUBMISSIONS_PER_HOUR) throw new HttpError(429, 'too_many_submissions', 'Has enviado el formulario varias veces seguidas. Inténtalo de nuevo más tarde.');
+
+    const q = data.qualification;
+    const qual = (await db.query(
+      `INSERT INTO marketing.buyer_qualifications (inquiry_id, purchase_mode, savings_range, mortgage_status, purchase_timeframe)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [inquiry.id, q.purchaseMode, q.savingsRange, q.mortgageStatus, q.purchaseTimeframe],
+    )).rows[0];
+
+    // Un registro por finalidad, solo con lo que esta persona marcó expresamente en la solicitud
+    // ya verificada. Marcada: 'granted'. Sin marcar: 'not_granted' solo la primera vez (así no se
+    // revoca por error un consentimiento previo al reenviar). Verificar el correo no consiente nada.
+    const source = `inmueble:${prop.slug}${a.utm_source ? ` · ${a.utm_source}` : ''}`.slice(0, 160);
+    for (const purpose of ['property_alerts', 'renovation_marketing']) {
+      const granted = data.consents[purpose];
+      await db.query(
+        `INSERT INTO marketing.consents (contact_id, inquiry_id, purpose, status, text_version, language, source)
+         SELECT $1, $2, $3, $4, $5, $6, $7
+          WHERE $8::boolean OR NOT EXISTS (SELECT 1 FROM marketing.consents WHERE contact_id = $1 AND purpose = $3)`,
+        [contact.id, inquiry.id, purpose, granted ? 'granted' : 'not_granted', data.consents.version, data.lang, source, granted],
+      );
+    }
+
+    await enqueue(db, { key: `property_inquiry:inquiry:${qual.id}`, type: 'property_inquiry', payload: { kind: 'inquiry', inquiry_id: inquiry.id, qualification_id: qual.id } });
+
+    const url = bookingOn ? buildBookingUrl(prop, { token: correlation, name: data.fullName, email: data.email, lang: data.lang }, this.env) : null;
+    return { token, status: inquiry.status, booking: url ? { url } : null };
+  }
+
+  /** Borra lo caducado: solicitudes pendientes (con sus datos personales cifrados), consumidas hace más de un día y el registro de envíos. */
+  async purgeVerifications() {
+    const now = this.now();
+    const day = new Date(now.getTime() - 24 * 3600_000);
+    await this.pool.query(
+      `DELETE FROM marketing.email_verifications
+        WHERE expires_at < $1 OR consumed_at < $2 OR invalidated_at < $2`, [now, day]);
+    await this.pool.query('DELETE FROM marketing.email_verification_sends WHERE sent_at < $1', [day]);
+  }
+
+  /**
+   * Estado de una consulta a partir de su código de acceso (el que guarda el navegador de quien la
+   * verificó). Solo sirve el código vigente, con caducidad y de una consulta verificada; devuelve
+   * estado y datos de la cita, nunca datos de otras personas.
    */
   async inquiryState(token) {
     if (!isToken(token)) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
     const row = (await this.pool.query(
-      `SELECT i.id, i.status, p.slug, p.title, p.status AS property_status, p.booking_url, p.booking_enabled
-         FROM marketing.property_inquiries i JOIN marketing.properties p ON p.id = i.property_id
-        WHERE i.access_token_hash = $1`, [sha256(token)])).rows[0];
+      `SELECT i.id, i.status, i.correlation_rotation, p.slug, p.title, p.status AS property_status, p.booking_url, p.booking_enabled, c.full_name, c.email, c.language
+         FROM marketing.property_inquiries i
+         JOIN marketing.properties p ON p.id = i.property_id
+         JOIN marketing.contacts c ON c.id = i.contact_id
+        WHERE i.access_token_hash = $1 AND i.identity_verified_at IS NOT NULL AND i.access_token_expires_at > $2`, [sha256(token), this.now()])).rows[0];
     if (!row) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
     const appt = (await this.pool.query(
       `SELECT starts_at, ends_at, manage_url FROM marketing.appointments
         WHERE inquiry_id = $1 AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1`, [row.id])).rows[0];
+    const key = serverKey(this.env);
     // Ya no se ofrece reservar si el inmueble dejó de estar publicado o se apagó la reserva online.
-    const bookingOn = row.property_status === 'published' && isBookingEnabled(row, this.env);
+    const bookingOn = row.property_status === 'published' && isBookingEnabled(row, this.env) && key;
     return {
       status: row.status,
       property: { slug: row.slug },
       appointment: appt ? { startsAt: appt.starts_at, endsAt: appt.ends_at, manageUrl: appt.manage_url } : null,
-      booking: bookingOn && !appt ? { url: buildAnonymousBookingUrl(row, { token }, this.env) } : null,
+      booking: bookingOn && !appt
+        ? { url: buildBookingUrl(row, { token: correlationToken(key, row.id, row.correlation_rotation), name: row.full_name, email: row.email, lang: row.language }, this.env) }
+        : null,
     };
   }
 
@@ -224,11 +396,15 @@ export class InmueblesService {
           `SELECT i.id, i.contact_id, i.property_id, i.status, p.booking_url FROM marketing.property_inquiries i
              JOIN marketing.properties p ON p.id = i.property_id WHERE i.id = $1`, [appt.inquiry_id])).rows[0];
       } else {
-        const { row, tokenGiven } = await this.#resolveInquiry(db, payload);
+        const { row, reason, tokenGiven } = await this.#resolveInquiry(db, payload);
         if (!row) {
-          // Una reserva ajena a este flujo (otros tipos de evento de la misma cuenta) se ignora;
-          // la que trae nuestro código pero no se reconoce, se avisa al equipo.
-          if (tokenGiven) await enqueue(db, { key: `property_inquiry:unmatched:${uid}`, type: 'property_inquiry', payload: { kind: 'unmatched', booking_uid: uid } });
+          // Nunca se asocia «a ojo» (p. ej. por el correo). Si la reserva es de uno de nuestros
+          // eventos y no se puede atar con certeza a una consulta verificada, va a revisión manual.
+          if (tokenGiven || await this.#isOurEventType(db, payload)) {
+            await db.query('UPDATE marketing.webhook_events SET review_reason = $2 WHERE id = $1', [ev.rows[0].id, reason]);
+            await enqueue(db, { key: `property_inquiry:manual_review:${uid}`, type: 'property_inquiry', payload: { kind: 'manual_review', booking_uid: uid, reason } });
+            return finish('manual_review');
+          }
           return finish('unmatched');
         }
         inq = row;
@@ -292,70 +468,70 @@ export class InmueblesService {
     });
   }
 
+  /**
+   * Asocia una reserva nueva con una consulta, solo con garantías:
+   *   · reprogramación de una reserva ya atada a una consulta (id de la reserva anterior en Cal.com), o
+   *   · código de correlación válido (no caducado) que Ledens puso en el enlace de reserva;
+   * y, en ambos casos: consulta con el correo verificado, tipo de evento del mismo inmueble y
+   * correo de algún asistente igual al del contacto verificado. Cualquier otra cosa → revisión manual.
+   * El código de correlación solo sirve aquí: no consulta ni gestiona citas.
+   */
   async #resolveInquiry(db, payload) {
     const t = payload?.metadata?.[INQUIRY_METADATA_KEY];
-    const base = `SELECT i.id, i.contact_id, i.property_id, i.status, p.booking_url
-                    FROM marketing.property_inquiries i JOIN marketing.properties p ON p.id = i.property_id`;
     const tokenGiven = typeof t === 'string' && t.length > 0;
-    if (isToken(t)) {
-      const row = (await db.query(`${base} WHERE i.access_token_hash = $1`, [sha256(t)])).rows[0];
-      if (row) return { row, tokenGiven };
+    const base = `SELECT i.id, i.contact_id, i.property_id, i.status, i.identity_verified_at, p.booking_url, c.email AS contact_email
+                    FROM marketing.property_inquiries i
+                    JOIN marketing.properties p ON p.id = i.property_id
+                    JOIN marketing.contacts c ON c.id = i.contact_id`;
+    const oldUid = typeof payload?.rescheduleUid === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(payload.rescheduleUid) ? payload.rescheduleUid : null;
+    let row = null;
+    if (oldUid) {
+      row = (await db.query(
+        `${base} JOIN marketing.appointments a ON a.inquiry_id = i.id WHERE a.provider = 'cal.com' AND a.provider_booking_uid = $1`, [oldUid])).rows[0] || null;
     }
-    // Sin código (o ya rotado por un reenvío del formulario): el correo del asistente.
-    const email = payload?.attendees?.[0]?.email;
-    if (typeof email === 'string' && email.length <= 254) {
-      const row = (await db.query(
-        `${base} JOIN marketing.contacts c ON c.id = i.contact_id WHERE lower(c.email) = lower($1) ORDER BY i.updated_at DESC LIMIT 1`, [email.trim()])).rows[0];
-      if (row) return { row, tokenGiven };
+    if (!row && isToken(t)) {
+      row = (await db.query(`${base} WHERE i.booking_correlation_hash = $1 AND i.booking_correlation_expires_at > $2`, [sha256(t), this.now()])).rows[0] || null;
     }
-    return { row: null, tokenGiven };
+    // Una reserva que ya enlazaba con una de nuestras reservas (reprogramación) también es «nuestra».
+    const fail = (reason) => ({ row: null, reason, tokenGiven: tokenGiven || !!row });
+    if (!row) return fail(tokenGiven ? 'token_invalid' : 'no_token');
+    if (!row.identity_verified_at) return fail('not_verified');
+    const given = typeof payload.type === 'string' ? payload.type : typeof payload.eventType?.slug === 'string' ? payload.eventType.slug : null;
+    const expected = eventTypeSlug(bookingBaseUrl({ booking_url: row.booking_url }, this.env));
+    if (given && expected && given !== expected) return fail('property_mismatch');
+    const emails = Array.isArray(payload.attendees) ? payload.attendees.map((x) => (typeof x?.email === 'string' ? x.email.trim().toLowerCase() : '')) : [];
+    if (!emails.includes(String(row.contact_email).toLowerCase())) return fail('attendee_mismatch');
+    return { row, reason: null, tokenGiven };
+  }
+
+  /** ¿La reserva es de un tipo de evento de Cal.com que pertenece a alguno de nuestros inmuebles? */
+  async #isOurEventType(db, payload) {
+    const given = typeof payload?.type === 'string' ? payload.type : typeof payload?.eventType?.slug === 'string' ? payload.eventType.slug : null;
+    if (!given) return false;
+    const { rows } = await db.query('SELECT booking_url FROM marketing.properties');
+    return rows.some((r) => eventTypeSlug(bookingBaseUrl({ booking_url: r.booking_url }, this.env)) === given);
   }
 
   /** Estado comercial: con visita confirmada → «Visita confirmada»; sin ninguna → vuelve a «Pendiente de visita». */
   async #syncInquiryStatus(db, inq) {
     const confirmed = (await db.query(`SELECT 1 FROM marketing.appointments WHERE inquiry_id = $1 AND status = 'confirmed' LIMIT 1`, [inq.id])).rows.length > 0;
-    if (confirmed) {
-      await db.query(`UPDATE marketing.property_inquiries SET status = 'visita_confirmada', updated_at = now()
-                       WHERE id = $1 AND status IN ('nuevo_interesado', 'pendiente_de_visita')`, [inq.id]);
-    } else {
-      await db.query(`UPDATE marketing.property_inquiries SET status = 'pendiente_de_visita', updated_at = now()
-                       WHERE id = $1 AND status = 'visita_confirmada'`, [inq.id]);
-    }
+    const [to, fromStates] = confirmed ? ['visita_confirmada', ['nuevo_interesado', 'pendiente_de_visita']] : ['pendiente_de_visita', ['visita_confirmada']];
+    // El estado anterior se lee con la fila bloqueada: el histórico dice lo que de verdad había.
+    const moved = await db.query(
+      `WITH old AS (SELECT id, status FROM marketing.property_inquiries WHERE id = $1 FOR UPDATE)
+       UPDATE marketing.property_inquiries i SET status = $2, updated_at = now()
+         FROM old WHERE i.id = old.id AND old.status = ANY($3::text[]) RETURNING old.status AS from_status`, [inq.id, to, fromStates]);
+    if (moved.rows.length) await admin.recordEvent(db, { inquiryId: inq.id, from: moved.rows[0].from_status, to, source: 'cal' });
   }
 
   // ── Administración (solo admin; datos personales y económicos) ───────────────
-  async adminList({ slug = null, status = null } = {}) {
-    if (status && !INQUIRY_STATUSES.includes(status)) throw new HttpError(400, 'status_invalid', 'Estado no válido');
-    const { rows } = await this.pool.query(
-      `SELECT i.id, p.slug, i.status, i.created_at, i.updated_at, i.internal_note,
-              c.full_name, c.email, c.phone, c.language,
-              i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.entry_url, i.referrer, i.captured_at,
-              q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
-              a.starts_at AS visit_starts_at, a.ends_at AS visit_ends_at, a.manage_url AS visit_manage_url,
-              (SELECT jsonb_object_agg(x.purpose, x.status) FROM (
-                 SELECT DISTINCT ON (purpose) purpose, status FROM marketing.consents WHERE contact_id = c.id ORDER BY purpose, recorded_at DESC) x) AS consents
-         FROM marketing.property_inquiries i
-         JOIN marketing.properties p ON p.id = i.property_id
-         JOIN marketing.contacts c ON c.id = i.contact_id
-         LEFT JOIN LATERAL (SELECT * FROM marketing.buyer_qualifications WHERE inquiry_id = i.id ORDER BY created_at DESC LIMIT 1) q ON true
-         LEFT JOIN LATERAL (SELECT * FROM marketing.appointments WHERE inquiry_id = i.id AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1) a ON true
-        WHERE ($1::text IS NULL OR p.slug = $1) AND ($2::text IS NULL OR i.status = $2)
-        ORDER BY i.created_at DESC LIMIT 200`, [slug, status]);
-    return rows;
-  }
-
-  async adminSetStatus(actor, id, { status, note }) {
-    if (!INQUIRY_STATUSES.includes(status)) throw new HttpError(400, 'status_invalid', 'Estado no válido');
-    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
-    const cleanNote = note === undefined ? undefined : cleanText(note, 2000) || null;
-    return tx(this.pool, async (db) => {
-      const before = (await db.query('SELECT status FROM marketing.property_inquiries WHERE id = $1 FOR UPDATE', [id])).rows[0];
-      if (!before) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
-      const { rows: [row] } = await db.query(
-        `UPDATE marketing.property_inquiries SET status = $2, internal_note = CASE WHEN $4::boolean THEN $3 ELSE internal_note END, updated_at = now()
-          WHERE id = $1 RETURNING id, status, internal_note`, [id, status, cleanNote ?? null, cleanNote !== undefined]);
-      await audit({ actor, action: 'Estado de interesado modificado', target: { label: `Consulta ${id}` }, detail: `${before.status} → ${status}` }, db);
-      return row;
-    });
-  }
+  // La lógica y sus consultas viven en ./admin.js; aquí solo se enlazan con el pool y el reloj.
+  adminList(query) { return admin.list(this.pool, query || {}, this.now()); }
+  adminSummary(query) { return admin.summary(this.pool, query || {}, this.now()); }
+  adminOptions() { return admin.options(this.pool); }
+  adminDetail(id) { return admin.detail(this.pool, id, this.now()); }
+  adminVisits(query) { return admin.visits(this.pool, query || {}, this.now()); }
+  adminStats(query) { return admin.stats(this.pool, query || {}, this.now()); }
+  adminSetStatus(actor, id, body) { return admin.update((fn) => tx(this.pool, fn), actor, id, body || {}); }
+  adminWithdrawConsent(actor, id, purpose, via) { return admin.withdrawConsent((fn) => tx(this.pool, fn), actor, id, purpose, via); }
 }

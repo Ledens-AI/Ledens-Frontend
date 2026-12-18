@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import { ACTION, KEYS, STATUS, TRANSITIONS, diff, toForm } from './schema.js';
-import { Caracteristicas, Energia, Equipamiento, Gastos, General, Privado, Reservas, Ubicacion } from './Secciones.jsx';
+import { Caracteristicas, Energia, Equipamiento, Gastos, General, Privado, Reservas, Ubicacion, privateDirty } from './Secciones.jsx';
 import Fotos from './Fotos.jsx';
 import Documentos from './Documentos.jsx';
 import Seo from './Seo.jsx';
@@ -48,6 +48,7 @@ export default function Editor({ id, onBack, onDirty, toast, readOnly, initialPr
   const [preview, setPreview] = useState(!!initialPreview);
   const [status, setStatus] = useState(null);
   const [saved, setSaved] = useState(null);
+  const [priv, setPriv] = useState(null); // borrador de «Privado»: vive aquí para sobrevivir al cambio de pestaña
   const base = useRef(null);       // valores del último guardado (para saber qué cambió)
   const version = useRef(null);    // versión sobre la que se editó
   const baseKeys = useRef([]);
@@ -70,7 +71,8 @@ export default function Editor({ id, onBack, onDirty, toast, readOnly, initialPr
   const changes = useMemo(() => (f ? diff(base.current, f) : {}), [f]);
   const featuresChanged = !sameKeys([...featureKeys].sort(), [...baseKeys.current].sort());
   const dirty = !!f && (Object.keys(changes).length > 0 || featuresChanged);
-  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
+  const anyDirty = dirty || privateDirty(priv); // el texto privado se guarda aparte, pero también cuenta al salir
+  useEffect(() => { onDirty?.(anyDirty); return () => onDirty?.(false); }, [anyDirty, onDirty]);
 
   const set = useCallback((k, v) => { setF((cur) => ({ ...cur, [k]: v })); setErrors((er) => (er[k] ? { ...er, [k]: undefined } : er)); }, []);
 
@@ -156,7 +158,7 @@ export default function Editor({ id, onBack, onDirty, toast, readOnly, initialPr
             {tab === 'documentos' && <Documentos pid={id} documents={data.documents} onChange={refreshAssets} toast={toast} readOnly={readOnly} />}
             {tab === 'reservas' && <Reservas f={f} set={set} errors={errors} p={p} bookingFallback={data.bookingFallback} />}
             {tab === 'seo' && <Seo f={f} set={set} errors={errors} p={p} photos={data.photos} seoDefaults={data.seoDefaults} dirty={dirty} siteOrigin={siteOrigin} />}
-            {tab === 'privado' && <Privado pid={id} toast={toast} readOnly={readOnly} />}
+            {tab === 'privado' && <Privado pid={id} priv={priv} setPriv={setPriv} toast={toast} readOnly={readOnly} />}
           </div>
         </div>
 

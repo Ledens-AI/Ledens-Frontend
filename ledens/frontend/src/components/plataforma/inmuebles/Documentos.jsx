@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import { LINK_TYPES, OPTIONS, PRIVATE_ONLY, label } from './schema.js';
 import { Field, Section, fmtSize } from './ui.jsx';
 import { Badge, Dialog } from '../finanzas/ui.jsx';

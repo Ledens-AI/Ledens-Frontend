@@ -15,7 +15,7 @@ import { evaluate } from '../src/marketing/readiness.js';
 import { normalizeField, slugify } from '../src/marketing/fields.js';
 import { sniffImage } from '../src/marketing/images.js';
 
-// Gestión de inmuebles desde el panel sobre PGlite (migraciones 060 + 061): migración del
+// Gestión de inmuebles desde el panel sobre PGlite (migraciones 060–063): migración del
 // inmueble existente, permisos, persistencia, flujo de publicación, separación público /
 // privado, subida y procesado de archivos, SEO dinámico y bloqueo de concurrencia.
 const ORIGIN = 'https://panel.test';
@@ -23,7 +23,7 @@ const ENV = { CAL_BOOKING_URL: 'https://cal.com/ledens/visita', CAL_WEBHOOK_SECR
 const admin = { id: '00000000-0000-4000-8000-000000000001', name: 'Admin Test', role: 'admin' };
 const EXISTING = 'mijas-diamante-44';
 let db, pool, server, base, tmp, store, shell;
-let existing; // estado del inmueble existente antes de la 061
+let existing; // estado del inmueble existente antes de la 063
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 
 const adminFetch = (method, p, body, { headers = {}, raw } = {}) => fetch(`${base}/api/inmuebles${p}`, {
@@ -67,13 +67,18 @@ before(async () => {
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
   const mig = (n) => fs.readFile(new URL(`../src/db/migrations/${n}`, import.meta.url), 'utf8');
   await db.exec(await mig('060_marketing_inmuebles.sql'));
+  await db.exec(await mig('061_marketing_panel_interesados.sql'));
+  await db.exec(await mig('062_marketing_verificacion_email.sql'));
 
-  // Actividad real sobre el inmueble existente ANTES de la migración 061.
-  const old = new InmueblesService(pool, { env: ENV });
-  await old.createInquiry(EXISTING, {
-    fullName: 'María García López', email: 'maria@example.com', phone: '+34 600 111 222', lang: 'es', purchaseMode: 'hipoteca', savingsRange: '75k_100k',
-    mortgageStatus: 'preaprobada', purchaseTimeframe: '1_3m', consents: { propertyAlerts: true, renovationMarketing: false }, consentVersion: 'inmuebles-2026-12-18', attribution: {},
-  });
+  // Actividad real sobre el inmueble existente ANTES de la migración 063 (se inserta directamente:
+  // el alta pública pasa ahora por la verificación del correo, que no es lo que se prueba aquí).
+  const propId = (await q('SELECT id FROM marketing.properties WHERE slug = $1', [EXISTING]))[0].id;
+  const contactId = (await q(`INSERT INTO marketing.contacts (full_name, email, phone, language) VALUES ('María García López', 'maria@example.com', '+34 600 111 222', 'es') RETURNING id`))[0].id;
+  const inqId = (await q(`INSERT INTO marketing.property_inquiries (property_id, contact_id, status, access_token_hash, identity_verified_at) VALUES ($1, $2, 'pendiente_de_visita', 'hash-existing', now()) RETURNING id`, [propId, contactId]))[0].id;
+  await db.query(`INSERT INTO marketing.buyer_qualifications (inquiry_id, purchase_mode, savings_range, mortgage_status, purchase_timeframe) VALUES ($1, 'hipoteca', '75k_100k', 'preaprobada', '1_3m')`, [inqId]);
+  for (const [purpose, status] of [['property_alerts', 'granted'], ['renovation_marketing', 'not_granted']]) {
+    await db.query(`INSERT INTO marketing.consents (contact_id, inquiry_id, purpose, status, text_version, language, source) VALUES ($1, $2, $3, $4, 'inmuebles-2026-12-18', 'es', 'inmueble:mijas-diamante-44')`, [contactId, inqId, purpose, status]);
+  }
   const inq = (await q('SELECT id, contact_id, property_id FROM marketing.property_inquiries'))[0];
   await db.query(`INSERT INTO marketing.appointments (inquiry_id, contact_id, property_id, provider_booking_uid, starts_at, ends_at, status) VALUES ($1, $2, $3, 'bk-existing', '2027-01-20T17:00:00Z', '2027-01-20T17:30:00Z', 'confirmed')`, [inq.id, inq.contact_id, inq.property_id]);
   await db.query(`UPDATE marketing.properties SET booking_url = 'https://cal.com/ledens/visita-diamante-44' WHERE slug = $1`, [EXISTING]);
@@ -82,7 +87,7 @@ before(async () => {
     counts: { inq: (await q('SELECT count(*)::int n FROM marketing.property_inquiries'))[0].n, consents: (await q('SELECT count(*)::int n FROM marketing.consents'))[0].n,
       appts: (await q('SELECT count(*)::int n FROM marketing.appointments'))[0].n, contacts: (await q('SELECT count(*)::int n FROM marketing.contacts'))[0].n },
   };
-  await db.exec(await mig('061_marketing_gestion_inmuebles.sql'));
+  await db.exec(await mig('063_marketing_gestion_inmuebles.sql'));
 
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'inmuebles-'));
   store = createInmueblesStorage({ INMUEBLES_DIR: tmp });
@@ -104,7 +109,7 @@ before(async () => {
 after(async () => { server?.close(); await db?.close(); await fs.rm(tmp, { recursive: true, force: true }); });
 
 // ── Migración del inmueble existente ─────────────────────────────────────────
-test('migration 061: the existing property keeps its id, slug, price, status, booking link and every contact, consent and visit', async () => {
+test('migration 063: the existing property keeps its id, slug, price, status, booking link and every contact, consent and visit', async () => {
   const now = (await q('SELECT * FROM marketing.properties WHERE slug = $1', [EXISTING]))[0];
   for (const col of ['id', 'slug', 'status', 'booking_url', 'created_at', 'title', 'locality']) assert.deepEqual(now[col], existing.prop[col], col);
   assert.equal(Number(now.price_eur), 365000);
@@ -128,7 +133,7 @@ test('migration 061: the existing property keeps its id, slug, price, status, bo
   assert.equal(now.reference, 'INM-0001');
   // Es idempotente: volver a aplicarla no pisa ediciones posteriores.
   await db.query(`UPDATE marketing.properties SET title_es = 'Editado a mano' WHERE slug = $1`, [EXISTING]);
-  await db.exec(await fs.readFile(new URL('../src/db/migrations/061_marketing_gestion_inmuebles.sql', import.meta.url), 'utf8'));
+  await db.exec(await fs.readFile(new URL('../src/db/migrations/063_marketing_gestion_inmuebles.sql', import.meta.url), 'utf8'));
   assert.equal((await q('SELECT title_es FROM marketing.properties WHERE slug = $1', [EXISTING]))[0].title_es, 'Editado a mano');
   await db.query(`UPDATE marketing.properties SET title_es = 'Vivienda recién reformada de 130 m² en Mijas' WHERE slug = $1`, [EXISTING]);
 });
@@ -583,18 +588,14 @@ test('booking: switching it off or leaving «published» stops offering visits; 
   assert.equal((await save(cur, { bookingEnabled: false })).status, 200);
   assert.equal((await pub(`/${EXISTING}/estado`)).body.bookingEnabled, false);
   assert.equal((await pub(`/catalogo/${EXISTING}`)).body.property.booking.enabled, false);
-  const consulta = (over = {}) => fetch(`${base}/api/inmuebles/${EXISTING}/consultas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-    fullName: 'Pedro Ruiz Soto', email: 'pedro@example.com', phone: '+34 600 999 888', lang: 'es', purchaseMode: 'contado', purchaseTimeframe: 'explorando',
-    consents: { propertyAlerts: false, renovationMarketing: false }, consentVersion: 'inmuebles-2026-12-18', attribution: {}, ...over }) });
-  const noBooking = await (await consulta()).json();
-  assert.equal(noBooking.booking, null, 'se guarda la consulta pero no se ofrece agenda');
   const fresh = (await A('GET', `/admin/propiedades/${existing.prop.id}`)).body;
   assert.equal((await save(fresh, { bookingEnabled: true })).status, 200);
-  assert.ok((await (await consulta({ email: 'ana@example.com', fullName: 'Ana López Díaz' })).json()).booking?.url);
+  assert.equal((await pub(`/${EXISTING}/estado`)).body.bookingEnabled, true);
   assert.ok(!JSON.stringify((await pub(`/catalogo/${EXISTING}`)).body).includes('cal.com'));
-  // Si deja de estar publicado no admite consultas nuevas.
+  // Si deja de estar publicado no admite consultas nuevas ni se ofrece agenda.
   await A('POST', `/admin/propiedades/${existing.prop.id}/estado`, { to: 'reserved' });
-  assert.equal((await consulta({ email: 'otro@example.com', fullName: 'Otro Nombre Más' })).status, 409);
+  const reserved = (await pub(`/${EXISTING}/estado`)).body;
+  assert.equal(reserved.acceptsInquiries, false); assert.equal(reserved.bookingEnabled, false);
   await A('POST', `/admin/propiedades/${existing.prop.id}/estado`, { to: 'published' });
 });
 
@@ -686,14 +687,12 @@ test('deletion: only never-published drafts without activity can be deleted; eve
   assert.equal((await A('GET', '/admin/propiedades/no-es-uuid')).status, 404);
 });
 
-test('visits and leads: admin lists mirror Cal.com appointments with filters', async () => {
-  const v = (await A('GET', `/admin/visitas?inmueble=${EXISTING}`)).body.visitas;
-  assert.equal(v.length, 1); assert.equal(v[0].status, 'confirmed'); assert.equal(v[0].full_name, 'María García López');
-  assert.equal((await A('GET', `/admin/visitas?inmueble=${EXISTING}&estado=cancelled`)).body.visitas.length, 0);
-  assert.equal((await A('GET', '/admin/visitas?desde=2027-01-20&hasta=2027-01-20')).body.visitas.length, 1);
-  assert.equal((await A('GET', '/admin/visitas?desde=2027-01-21')).body.visitas.length, 0);
-  assert.equal((await A('GET', '/admin/visitas?estado=raro')).status, 400);
-  assert.equal((await A('GET', `/admin/consultas?inmueble=${EXISTING}`)).body.consultas.length >= 1, true);
+test('the commercial panel (interesados, agenda) keeps working next to the property admin', async () => {
+  // Las rutas de interesados y agenda son las del panel comercial; la gestión de fichas no las tapa.
+  const leads = await A('GET', '/admin/consultas');
+  assert.equal(leads.status, 200); assert.ok(leads.body.total >= 1 || (leads.body.items || leads.body.consultas || []).length >= 1);
+  assert.equal((await A('GET', '/admin/visitas')).status, 200);
+  assert.equal((await A('GET', '/admin/resumen')).status, 200);
 });
 
 test('readiness: unknown is not zero, energy rules by case, land needs no certificate', () => {

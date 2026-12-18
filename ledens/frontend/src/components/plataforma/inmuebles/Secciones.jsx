@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import { OPTIONS } from './schema.js';
 import { Check, Field, Grid, Num, Pick, Section, Text, Tri } from './ui.jsx';
 import { Badge, Dialog, ErrorBox } from '../finanzas/ui.jsx';
@@ -248,41 +248,55 @@ export function Energia({ f, set, errors, documents }) {
 }
 
 /** G. Información privada (nunca sale de este panel) */
-export function Privado({ pid, toast, readOnly }) {
-  const [data, setData] = useState(null);
-  const [draft, setDraft] = useState(null);
+const PRIVATE_KEYS = ['ownerName', 'ownerContact', 'cadastralRef', 'registryNumber', 'knownCharges', 'mortgageInfo', 'internalNotes'];
+/** ¿Hay texto privado sin guardar? `priv` = { data, draft } (estado que guarda el Editor). */
+export const privateDirty = (priv) => !!priv?.draft && PRIVATE_KEYS.some((k) => (priv.draft[k] || '') !== (priv.data[k] || ''));
+
+// Campo en el ámbito del módulo: si se definiera dentro de Privado, cada pulsación crearía un tipo
+// de componente nuevo, se remontaría el <input> y perdería el foco.
+function PrivField({ k, label, multi, value, onChange, readOnly }) {
+  return (
+    <Field label={label} id={`pv-${k}`} wide={multi}>
+      {multi ? <textarea id={`pv-${k}`} rows={4} value={value || ''} onChange={onChange} maxLength={4000} disabled={readOnly} /> : <input id={`pv-${k}`} value={value || ''} onChange={onChange} maxLength={200} disabled={readOnly} />}
+    </Field>
+  );
+}
+
+/**
+ * El borrador vive en el Editor (`priv`/`setPriv`), no aquí: al cambiar de pestaña esta sección se
+ * desmonta y el texto escrito no puede perderse; además el Editor lo cuenta como cambio sin guardar.
+ */
+export function Privado({ pid, priv, setPriv, toast, readOnly }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const load = useCallback(() => api.getPrivate(pid).then((r) => { setData(r); setDraft(r); setError(''); }, (e) => setError(e.message)), [pid]);
-  useEffect(() => { load(); }, [load]);
-  if (error && !data) return <ErrorBox message={error} onRetry={load} />;
-  if (!draft) return <p className="fin-muted">Cargando…</p>;
-  const keys = ['ownerName', 'ownerContact', 'cadastralRef', 'registryNumber', 'knownCharges', 'mortgageInfo', 'internalNotes'];
-  const dirty = keys.some((k) => (draft[k] || '') !== (data[k] || ''));
-  const set = (k) => (e) => setDraft({ ...draft, [k]: e.target.value });
+  const loaded = !!priv;
+  const load = useCallback(() => api.getPrivate(pid).then((r) => { setPriv({ data: r, draft: r }); setError(''); }, (e) => setError(e.message)), [pid, setPriv]);
+  useEffect(() => { if (!loaded) load(); }, [loaded, load]);
+  if (error && !priv) return <ErrorBox message={error} onRetry={load} />;
+  if (!priv) return <p className="fin-muted">Cargando…</p>;
+  const { data, draft } = priv;
+  const dirty = privateDirty(priv);
+  const set = (k) => (e) => { const v = e.target.value; setPriv((cur) => (cur ? { ...cur, draft: { ...cur.draft, [k]: v } } : cur)); };
   const save = async () => {
     setSaving(true);
     try {
-      const body = Object.fromEntries(keys.map((k) => [k, draft[k] || null]));
+      const body = Object.fromEntries(PRIVATE_KEYS.map((k) => [k, draft[k] || null]));
       const r = await api.setPrivate(pid, { ...body, updatedAt: data.updatedAt });
-      setData(r); setDraft(r); setError(''); toast?.('Información privada guardada');
+      setPriv({ data: r, draft: r }); setError(''); toast?.('Información privada guardada');
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
-  const F = ({ k, label, multi }) => (
-    <Field label={label} id={`pv-${k}`} wide={multi}>
-      {multi ? <textarea id={`pv-${k}`} rows={4} value={draft[k] || ''} onChange={set(k)} maxLength={4000} disabled={readOnly} /> : <input id={`pv-${k}`} value={draft[k] || ''} onChange={set(k)} maxLength={200} disabled={readOnly} />}
-    </Field>
-  );
+  const F = (k, label, multi) => <PrivField key={k} k={k} label={label} multi={multi} value={draft[k]} onChange={set(k)} readOnly={readOnly} />;
   return (
     <Section title="Información privada" hint="Visible solo para administradores. Nunca aparece en la web, en la API pública, en los metadatos ni en las vistas previas."
       actions={<button type="button" className="fin-btn is-primary" disabled={!dirty || saving || readOnly} onClick={save}>{saving ? 'Guardando…' : 'Guardar información privada'}</button>}>
       <div className="inma-private-banner"><i className="ri-lock-2-line" aria-hidden="true"></i> Se guarda aparte del resto de la ficha y no depende del botón «Guardar» general.</div>
       <Grid>
-        <F k="ownerName" label="Propietario" /><F k="ownerContact" label="Contacto del propietario" />
-        <F k="cadastralRef" label="Referencia catastral" /><F k="registryNumber" label="Registro de la propiedad (finca)" />
-        <F k="knownCharges" label="Cargas conocidas" multi /><F k="mortgageInfo" label="Hipoteca u otras garantías" multi />
-        <F k="internalNotes" label="Notas internas" multi />
+        {F('ownerName', 'Propietario')}{F('ownerContact', 'Contacto del propietario')}
+        {F('cadastralRef', 'Referencia catastral')}{F('registryNumber', 'Registro de la propiedad (finca)')}
+        {F('knownCharges', 'Cargas conocidas', true)}{F('mortgageInfo', 'Hipoteca u otras garantías', true)}
+        {F('internalNotes', 'Notas internas', true)}
       </Grid>
+      {dirty ? <small className="fin-muted">Hay cambios sin guardar en la información privada.</small> : null}
       {error ? <small className="inma-err" role="alert">{error}</small> : null}
     </Section>
   );

@@ -19,6 +19,11 @@ export function bookingBaseUrl(property, env = process.env) {
   } catch { return null; }
 }
 
+/** Último tramo de la ruta del enlace de reserva = «slug» del tipo de evento en Cal.com (o null). */
+export function eventTypeSlug(bookingUrl) {
+  try { return new URL(bookingUrl).pathname.split('/').filter(Boolean).pop() || null; } catch { return null; }
+}
+
 /** La agenda solo se ofrece si hay enlace Y secreto de webhook: sin él nunca sabríamos qué se reservó. */
 export function isBookingEnabled(property, env = process.env) {
   // El administrador puede apagar la reserva online de un inmueble (marketing.properties.booking_enabled).
@@ -27,8 +32,8 @@ export function isBookingEnabled(property, env = process.env) {
 }
 
 /**
- * Enlace de reserva con nombre y correo precargados y el código de la consulta como
- * metadato (Cal.com lo devuelve en el webhook). El código no es un dato personal.
+ * Enlace de reserva con nombre y correo precargados y el código de CORRELACIÓN como metadato
+ * (Cal.com lo devuelve en el webhook). Es un código distinto del que da acceso a la consulta.
  */
 export function buildBookingUrl(property, { token, name, email, lang } = {}, env = process.env) {
   if (!isBookingEnabled(property, env)) return null;
@@ -39,11 +44,6 @@ export function buildBookingUrl(property, { token, name, email, lang } = {}, env
   u.searchParams.set('layout', 'month_view');
   if (token) u.searchParams.set(`metadata[${INQUIRY_METADATA_KEY}]`, token);
   return u.toString();
-}
-
-/** Igual, sin datos personales (para devolverlo en consultas de estado por código). */
-export function buildAnonymousBookingUrl(property, { token, lang } = {}, env = process.env) {
-  return buildBookingUrl(property, { token, lang }, env);
 }
 
 /** Enlace donde el comprador ve, cambia o cancela su reserva. */

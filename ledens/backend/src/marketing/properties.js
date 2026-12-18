@@ -404,23 +404,6 @@ export class PropertiesService {
     });
   }
 
-  // ── Visitas (citas reflejadas desde Cal.com) ───────────────────────────────
-  async visits({ slug = null, status = null, from = null, to = null } = {}) {
-    if (status && !['confirmed', 'cancelled', 'rescheduled', 'conflict'].includes(status)) throw new HttpError(400, 'status_invalid', 'Estado no válido');
-    const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-    const { rows } = await this.pool.query(
-      `SELECT a.id, a.status, a.starts_at, a.ends_at, a.manage_url, a.inquiry_id, p.id AS property_id, p.slug, p.reference, p.title,
-              c.full_name, c.email, c.phone, c.language, i.status AS inquiry_status
-         FROM marketing.appointments a
-         JOIN marketing.properties p ON p.id = a.property_id
-         JOIN marketing.contacts c ON c.id = a.contact_id
-         JOIN marketing.property_inquiries i ON i.id = a.inquiry_id
-        WHERE ($1::text IS NULL OR p.slug = $1) AND ($2::text IS NULL OR a.status = $2)
-          AND ($3::date IS NULL OR a.starts_at >= $3::date) AND ($4::date IS NULL OR a.starts_at < ($4::date + 1))
-        ORDER BY a.starts_at DESC LIMIT 300`, [slug, status, day(from), day(to)]);
-    return rows;
-  }
-
   // ── Público ────────────────────────────────────────────────────────────────
   async publicList() {
     const { rows } = await this.pool.query(

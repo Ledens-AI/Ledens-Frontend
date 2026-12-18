@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from './apiPropiedades.js';
 import { ACTION, STATUS } from './schema.js';
 import { Badge, Dialog, ErrorBox } from '../finanzas/ui.jsx';
 

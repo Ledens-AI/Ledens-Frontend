@@ -23,7 +23,6 @@ import { HttpError } from '../marketing/common.js';
 //   PUT    /propiedades/:id/documentos/orden         { ids }
 //   PATCH|DELETE /documentos/:did · GET /documentos/:did/archivo
 //   GET|POST /caracteristicas · PATCH /caracteristicas/:key
-//   GET    /visitas?inmueble=&estado=&desde=&hasta=
 export function createInmueblesAdminRouter({ props, assets, limits, wrap, sendFile }) {
   const router = Router();
   const raw = express.raw({ type: () => true, limit: Math.max(limits.photoBytes, limits.docBytes) + 1024 });
@@ -72,12 +71,6 @@ export function createInmueblesAdminRouter({ props, assets, limits, wrap, sendFi
   router.get('/caracteristicas', wrap(async (_req, res) => ok(res, { caracteristicas: await props().listFeatures() })));
   router.post('/caracteristicas', wrap(async (req, res) => ok(res, await props().createFeature(user(req), req.body || {}), 201)));
   router.patch('/caracteristicas/:key', wrap(async (req, res) => ok(res, await props().updateFeature(user(req), req.params.key, req.body || {}))));
-
-  // Visitas (citas de Cal.com reflejadas por el webhook)
-  router.get('/visitas', wrap(async (req, res) => {
-    const q = (k) => (typeof req.query[k] === 'string' ? req.query[k] : null);
-    ok(res, { visitas: await props().visits({ slug: q('inmueble'), status: q('estado'), from: q('desde'), to: q('hasta') }) });
-  }));
 
   router.use((err, _req, res, next) => {
     if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'El archivo supera el tamaño máximo permitido', code: 'file_too_large' });
