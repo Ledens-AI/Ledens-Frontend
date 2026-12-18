@@ -13,6 +13,7 @@ const TOC = [
   { id: 'destinatarios',  label: 'Recipients and processors' },
   { id: 'transferencias', label: 'International transfers' },
   { id: 'decisiones',     label: 'Automated decisions' },
+  { id: 'inmuebles',      label: 'People interested in properties' },
   { id: 'derechos',       label: 'Your rights' },
   { id: 'seguridad',      label: 'Information security' },
   { id: 'menores',        label: 'Minors' },
@@ -41,8 +42,8 @@ export default function PrivacidadEn() {
             over it under Regulation (EU) 2016/679 (GDPR) and the Spanish LOPDGDD.
           </p>
           <div className="legal-meta">
-            <div><i className="ri-calendar-line"></i> Last updated: <strong>19 May 2026</strong></div>
-            <div><i className="ri-file-text-line"></i> Version <strong>2.1</strong></div>
+            <div><i className="ri-calendar-line"></i> Last updated: <strong>18 December 2026</strong></div>
+            <div><i className="ri-file-text-line"></i> Version <strong>2.2</strong></div>
             <div><i className="ri-time-line"></i> Reading time: <strong>~8 min</strong></div>
           </div>
         </div>
@@ -151,6 +152,7 @@ export default function PrivacidadEn() {
               <li><strong>Access to your client area:</strong> registering your account, authenticating you and showing you the status of your renovation.</li>
               <li><strong>Service communications:</strong> operational notices (visits, schedule changes, handovers).</li>
               <li><strong>Marketing communications:</strong> only when you have given your express consent, or you are a client and they concern similar services (Art. 21.2 LSSI).</li>
+              <li><strong>People interested in properties for sale:</strong> handling enquiries, managing viewings and, only with your express and separate consent, informing you of future properties or renovation services (see section 09).</li>
               <li><strong>Legal obligations:</strong> accounting, tax, employment and anti-money-laundering obligations where applicable.</li>
               <li><strong>Statistical analysis and service improvement:</strong> with aggregated or pseudonymised data.</li>
             </ol>
@@ -226,8 +228,30 @@ export default function PrivacidadEn() {
             <p>We may use automated analysis tools to suggest property opportunities based on the criteria you have stated; these results are mere suggestions that do not affect your rights until you decide to act on them.</p>
           </section>
 
+          <section id="inmuebles">
+            <h2><span className="num">09</span>People interested in properties for sale</h2>
+            <p>If you enquire about a property we market (for example after seeing the listing on a property portal) and fill in the form to book a viewing, we process the data you give us with the <strong>same controller</strong> named in section 01. This is a different processing activity from renovations and has its own purposes:</p>
+            <table>
+              <thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th><th>Retention</th></tr></thead>
+              <tbody>
+                <tr><td>Full name, email and phone; how you plan to buy, available savings (optional), state of your financing and expected purchase timeframe</td><td>Handle your enquiry, understand your interest and prepare and manage the viewing</td><td>Pre-contractual measures at your request <em>(Art. 6.1.b GDPR)</em></td><td>12 months from the last contact</td></tr>
+                <tr><td>Date and time of the viewing (appointment)</td><td>Confirm it, remind you 24 hours before and let you change or cancel it</td><td>Pre-contractual measures at your request <em>(Art. 6.1.b GDPR)</em></td><td>12 months from the last contact</td></tr>
+                <tr><td>Origin of the enquiry: campaign parameters (<code>utm_*</code>), entry page and referring site</td><td>Know which channel interested people come from</td><td>Legitimate interest <em>(Art. 6.1.f GDPR)</em>; you may object</td><td>12 months from the last contact</td></tr>
+                <tr><td>Your two optional marketing authorisations, with date and time, version of the text accepted and origin</td><td>(1) Inform you of future properties and real estate opportunities from Ledens; (2) send you commercial information about Ledens renovation services, news and offers</td><td>Consent <em>(Art. 6.1.a GDPR)</em>, one per purpose</td><td>Until you withdraw it</td></tr>
+              </tbody>
+            </table>
+            <ul>
+              <li><strong>The two marketing boxes are independent and voluntary</strong>, are unticked by default and <strong>are never required to book a viewing</strong>. You can withdraw your consent at any time by writing to <a href="mailto:dpo@ledens.es">dpo@ledens.es</a>.</li>
+              <li>We do not ask for ID, payslips, bank statements or any other financial documents. Your answers about the purchase are only used to prepare the viewing and for later review by a member of the team: <strong>no automated decisions are taken and nobody is turned away</strong> because of them.</li>
+              <li>The origin of the visit is kept only in your browser's memory while you browse the site, without cookies, and is sent to us only if you submit the form. The form data is never sent to advertising or analytics platforms.</li>
+              <li>Booking a viewing is <strong>not a reservation of the property</strong> and creates no contractual commitment.</li>
+            </ul>
+            <h3>Who else is involved</h3>
+            <p>To manage appointments we use <strong>Cal.com</strong> (booking calendar), which receives your name, email and chosen time and may process data outside the EEA: in that case the safeguards in section 07 apply. Email notices are sent from Ledens' Microsoft 365 account and the data is hosted on Microsoft Azure servers in the European Union.</p>
+          </section>
+
           <section id="derechos">
-            <h2><span className="num">09</span>Your rights as a data subject</h2>
+            <h2><span className="num">10</span>Your rights as a data subject</h2>
             <p>As the owner of the data, the GDPR grants you the following rights, which you can exercise free of charge at any time:</p>
             <div className="rights-grid">
               <div className="right-card"><h4><i className="ri-eye-line"></i>Access</h4><p>Know what data of yours we process and get a copy of it.</p></div>
@@ -259,7 +283,7 @@ export default function PrivacidadEn() {
           </section>
 
           <section id="seguridad">
-            <h2><span className="num">10</span>Information security</h2>
+            <h2><span className="num">11</span>Information security</h2>
             <p>We have put in place appropriate technical and organisational measures to ensure a level of security appropriate to the risk, in accordance with Article 32 GDPR. These include:</p>
             <ul>
               <li>Encryption of communications (TLS 1.3) and of data at rest.</li>
@@ -272,12 +296,12 @@ export default function PrivacidadEn() {
           </section>
 
           <section id="menores">
-            <h2><span className="num">11</span>Minors</h2>
+            <h2><span className="num">12</span>Minors</h2>
             <p>Our services are intended exclusively for people over 18. We do not knowingly collect personal data from minors. If we find that a minor’s data has been provided without the consent of their parents or guardians, we will delete it immediately.</p>
           </section>
 
           <section id="cambios">
-            <h2><span className="num">12</span>Changes to this policy</h2>
+            <h2><span className="num">13</span>Changes to this policy</h2>
             <p>We may update this policy to reflect legal, technical or service changes. If the changes are substantial, we will let you know by email or through a prominent notice on the website at least <strong>30 days before</strong> they take effect.</p>
             <p>The version in force is always the one published on this page, shown with its update date.</p>
           </section>

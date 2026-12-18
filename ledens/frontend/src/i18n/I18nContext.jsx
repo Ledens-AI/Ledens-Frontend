@@ -13,6 +13,15 @@ const TITLES = {
   en: 'Ledens · Smart renovations in Málaga — Quote in 24h, works in 48h',
 };
 
+// A page with its own <title> (e.g. /inmuebles/<slug>) registers it here so a language
+// change does not put the landing page's title back. null = the default title.
+let titleOverride = null;
+let currentLang = 'es';
+export function setTitleOverride(title) {
+  titleOverride = title || null;
+  if (typeof document !== 'undefined') document.title = titleOverride || TITLES[currentLang];
+}
+
 function initialLang() {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -31,8 +40,9 @@ export function I18nProvider({ children }) {
   const [lang, setLangState] = useState(initialLang);
 
   useEffect(() => {
+    currentLang = lang;
     document.documentElement.lang = lang;
-    document.title = TITLES[lang];
+    document.title = titleOverride || TITLES[lang];
   }, [lang]);
 
   const setLang = useCallback((next) => {
