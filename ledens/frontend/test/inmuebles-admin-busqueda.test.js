@@ -190,6 +190,12 @@ test('the Meta Pixel — the only third-party tool the app can load — is kept 
     setPrivateArea(false);  // y vuelve a una página pública
     assert.deepEqual(injected.pop(), ['consent', 'grant']);
 
+    // Retirada del consentimiento dentro de /plataforma: al volver a una página pública el Pixel sigue revocado.
+    g.localStorage = { getItem: () => JSON.stringify({ marketing: false }) };
+    setPrivateArea(false);
+    assert.deepEqual(injected.pop(), ['consent', 'revoke'], 'no se pisa la retirada del consentimiento');
+    g.localStorage = { getItem: () => JSON.stringify({ marketing: true }) };
+
     // Carga directa en /plataforma con consentimiento: el Pixel NO se inyecta, ni al arrancar ni al conceder consentimiento.
     delete g.window.fbq;
     setPrivateArea(true);

@@ -15,7 +15,9 @@ let privateArea = typeof window !== 'undefined' && isPrivateAreaPath(window.loca
 export function setPrivateArea(isPrivate) {
   privateArea = !!isPrivate;
   if (typeof window === 'undefined') return;
-  if (window.fbq) window.fbq('consent', privateArea ? 'revoke' : 'grant');
+  // Outside the private area the Pixel is granted only if the visitor's stored choice still allows marketing
+  // (they may have withdrawn it from the cookie settings while inside /plataforma).
+  if (window.fbq) window.fbq('consent', !privateArea && hasMarketingConsent() ? 'grant' : 'revoke');
   else if (!privateArea && hasMarketingConsent()) injectPixel();
 }
 
