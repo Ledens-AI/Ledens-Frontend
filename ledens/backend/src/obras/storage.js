@@ -26,9 +26,13 @@ export const getStorage = () => (shared === undefined ? (shared = createStorage(
 
 // Keys are built by the service from uuids only (<obra>/<file>[.thumb.jpg]).
 const KEY = /^[0-9a-f-]{36}\/[0-9a-f-]{36}(\.thumb\.jpg)?$/;
-const checkKey = (key) => { if (!KEY.test(key)) throw new Error('invalid storage key'); return key; };
+const checkKeyWith = (pattern) => (key) => { if (!pattern.test(key)) throw new Error('invalid storage key'); return key; };
 
-export function folderStorage(dir) {
+// `pattern` is the shape of the keys a module builds (uuids only, never user input);
+// the default is the obra one. Inmuebles (src/marketing/storage.js) reuse both
+// backends with their own pattern and containers.
+export function folderStorage(dir, pattern = KEY) {
+  const checkKey = checkKeyWith(pattern);
   const file = (key) => path.join(dir, ...checkKey(key).split('/'));
   return {
     kind: 'folder',
@@ -45,21 +49,22 @@ export function folderStorage(dir) {
   };
 }
 
-function blobStorage(env, containerName) {
+export function blobStorage(env, containerName, { pattern = KEY, url = env.OBRA_ARCHIVOS_BLOB_URL, connectionString = env.OBRA_ARCHIVOS_BLOB_CONNECTION_STRING } = {}) {
+  const checkKey = checkKeyWith(pattern);
   let ready;
   const container = () => (ready ||= (async () => {
     const { BlobServiceClient } = await import('@azure/storage-blob');
     let service;
-    if (env.OBRA_ARCHIVOS_BLOB_CONNECTION_STRING) {
-      service = BlobServiceClient.fromConnectionString(env.OBRA_ARCHIVOS_BLOB_CONNECTION_STRING);
+    if (connectionString) {
+      service = BlobServiceClient.fromConnectionString(connectionString);
     } else {
       const { DefaultAzureCredential } = await import('@azure/identity');
-      service = new BlobServiceClient(env.OBRA_ARCHIVOS_BLOB_URL, new DefaultAzureCredential({ managedIdentityClientId: env.AZURE_CLIENT_ID }));
+      service = new BlobServiceClient(url, new DefaultAzureCredential({ managedIdentityClientId: env.AZURE_CLIENT_ID }));
     }
     const c = service.getContainerClient(containerName);
     // Created private (no access option) if missing; in production the
     // container is provisioned beforehand and the identity cannot create it.
-    if (env.OBRA_ARCHIVOS_BLOB_CONNECTION_STRING) await c.createIfNotExists();
+    if (connectionString) await c.createIfNotExists();
     return c;
   })().catch((e) => { ready = undefined; throw e; }));
   return {

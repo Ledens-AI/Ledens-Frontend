@@ -17,6 +17,7 @@ let db, pool, server, base, svc;
 const SECRET = 'whsec_test_secret';
 const ENV = { CAL_BOOKING_URL: 'https://cal.com/ledens/visita-diamante', CAL_WEBHOOK_SECRET: SECRET };
 const SLUG = 'mijas-diamante-44';
+const ORIGIN = 'https://panel.test';
 let clock = new Date('2026-12-18T10:00:00Z');
 const admin = { id: '00000000-0000-4000-8000-000000000001', name: 'Admin Test', role: 'admin' };
 
@@ -52,6 +53,7 @@ before(async () => {
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
   await db.exec(await fs.readFile(new URL('../src/db/migrations/060_marketing_inmuebles.sql', import.meta.url), 'utf8'));
+  await db.exec(await fs.readFile(new URL('../src/db/migrations/061_marketing_gestion_inmuebles.sql', import.meta.url), 'utf8'));
   svc = new InmueblesService(pool, { env: ENV, now: () => clock });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: ENV }));
@@ -60,7 +62,7 @@ before(async () => {
     if (req.get('x-test-admin') !== '1') return res.status(req.get('x-test-role') ? 403 : 401).json({ error: 'no' });
     req.user = admin; next();
   };
-  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, consultLimiter: (_q, _r, n) => n() }));
+  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, consultLimiter: (_q, _r, n) => n(), origin: ORIGIN }));
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -335,7 +337,7 @@ test('admin: personal and financial data only for admins; status changes are aud
   assert.equal(maria.savings_range, '75k_100k');
   assert.equal(maria.utm_source, 'idealista');
   assert.deepEqual(maria.consents, { property_alerts: 'granted', renovation_marketing: 'not_granted' });
-  const patch = (id, body) => fetch(`${base}/api/inmuebles/admin/consultas/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-test-admin': '1' }, body: JSON.stringify(body) });
+  const patch = (id, body) => fetch(`${base}/api/inmuebles/admin/consultas/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-test-admin': '1', origin: ORIGIN }, body: JSON.stringify(body) });
   assert.equal((await patch(maria.id, { status: 'inventado' })).status, 400);
   assert.equal((await patch('00000000-0000-4000-8000-0000000000aa', { status: 'visita_realizada' })).status, 404);
   const ok = await patch(maria.id, { status: 'visita_realizada', note: 'Vino con su pareja' });

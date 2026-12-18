@@ -21,6 +21,8 @@ export function bookingBaseUrl(property, env = process.env) {
 
 /** La agenda solo se ofrece si hay enlace Y secreto de webhook: sin él nunca sabríamos qué se reservó. */
 export function isBookingEnabled(property, env = process.env) {
+  // El administrador puede apagar la reserva online de un inmueble (marketing.properties.booking_enabled).
+  if (property?.booking_enabled === false) return false;
   return Boolean(bookingBaseUrl(property, env) && env.CAL_WEBHOOK_SECRET);
 }
 
