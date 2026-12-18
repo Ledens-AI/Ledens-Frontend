@@ -103,10 +103,25 @@ export function createApp() {
   app.use('/api/bridge', bridgeRouter);
   app.use('/api', financeRouter);
 
-  app.use((err, _req, res, _next) => {
-    console.error('[error]', err);
-    res.status(500).json({ error: 'Internal server error' });
-  });
+  app.use(errorHandler);
 
   return app;
+}
+
+/**
+ * Último manejador de errores. Los errores del analizador de JSON (`entity.parse.failed`, `entity.too.large`)
+ * llevan el CUERPO recibido en `err.body`, y los de /api/inmuebles pueden venir de una búsqueda con nombres,
+ * correos o teléfonos: de esos solo se registra un código genérico, nunca el objeto de error (ni su mensaje ni su
+ * pila), para que ningún dato personal llegue a los registros de Container Apps / Log Analytics. El resto
+ * conserva su registro completo, como antes.
+ */
+export function errorHandler(err, req, res, _next) {
+  const parser = typeof err?.type === 'string' && err.type.startsWith('entity.');
+  const personal = parser || String(req.originalUrl || '').startsWith('/api/inmuebles');
+  if (personal) console.error('[error]', err?.type || err?.code || err?.name || 'error');
+  else console.error('[error]', err);
+  res.set('Cache-Control', 'no-store');
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Solicitud no válida', code: 'body_invalid' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Solicitud demasiado grande', code: 'body_too_large' });
+  return res.status(500).json({ error: 'Internal server error' });
 }

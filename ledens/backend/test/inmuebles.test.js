@@ -788,9 +788,12 @@ test('notifications: 24 h reminder to the buyer only while the visit stands; sta
 // El panel completo (filtros, paginación, ficha, agenda, estadísticas…) se prueba en
 // inmuebles-admin.test.js; aquí solo el contrato mínimo de acceso y auditoría del flujo anterior.
 test('admin: personal and financial data only for admins; status changes are audited', async () => {
-  assert.equal((await fetch(`${base}/api/inmuebles/admin/consultas`)).status, 401);
-  assert.equal((await fetch(`${base}/api/inmuebles/admin/consultas`, { headers: { 'x-test-role': 'jefe' } })).status, 403);
-  const r = await fetch(`${base}/api/inmuebles/admin/consultas?inmueble=${SLUG}`, { headers: { 'x-test-admin': '1' } });
+  // La búsqueda es un POST con cuerpo JSON (nunca criterios en la URL); el GET antiguo está retirado.
+  const search = (headers, body = { filtros: { inmueble: SLUG } }) => fetch(`${base}/api/inmuebles/admin/consultas/buscar`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  assert.equal((await search({})).status, 401);
+  assert.equal((await search({ 'x-test-role': 'jefe' })).status, 403);
+  assert.equal((await fetch(`${base}/api/inmuebles/admin/consultas`, { headers: { 'x-test-admin': '1' } })).status, 410);
+  const r = await search({ 'x-test-admin': '1' });
   const { consultas, total } = await r.json();
   assert.equal(total, consultas.length);
   const maria = consultas.find((c) => c.email === 'maria@example.com');

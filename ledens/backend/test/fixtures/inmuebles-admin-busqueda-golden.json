@@ -1,0 +1,2647 @@
+{
+ "list": {
+  "": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    }
+   ],
+   "total": 8,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=garcia": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    }
+   ],
+   "total": 2,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=600 111": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    }
+   ],
+   "total": 2,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=abelen@": {
+   "consultas": [
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    }
+   ],
+   "total": 1,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=ÁNGEL": {
+   "consultas": [
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    }
+   ],
+   "total": 1,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=%": {
+   "consultas": [],
+   "total": 0,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "estado=pendiente_de_visita": {
+   "consultas": [
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 2,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "modalidad=hipoteca&tam=2&pagina=2": {
+   "consultas": [
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    }
+   ],
+   "total": 3,
+   "pagina": 2,
+   "tam": 2,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "origen=idealista": {
+   "consultas": [
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    }
+   ],
+   "total": 3,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "desde=2026-12-11&hasta=2026-12-18": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    }
+   ],
+   "total": 6,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "visitas=con": {
+   "consultas": [
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    }
+   ],
+   "total": 5,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "visitas=sin": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 3,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "orden=visita&dir=asc": {
+   "consultas": [
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 8,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "visita",
+   "dir": "asc"
+  },
+  "orden=visita&dir=desc": {
+   "consultas": [
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 8,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "visita",
+   "dir": "desc"
+  },
+  "orden=estado&dir=desc": {
+   "consultas": [
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    }
+   ],
+   "total": 8,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "estado",
+   "dir": "desc"
+  },
+  "orden=captacion&dir=asc": {
+   "consultas": [
+    {
+     "id": "#ana",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "oferta_recibida",
+     "full_name": "Ana Belén Ortega",
+     "email": "abelen@example.com",
+     "phone": "+34644555666",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-11-20T10:00:00.000Z",
+     "updated_at": "2026-11-20T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "hipoteca",
+     "savings_range": "gt_150k",
+     "mortgage_status": "solicitando",
+     "purchase_timeframe": "gt_6m",
+     "next_visit_at": "2026-12-20T22:30:00.000Z",
+     "next_visit_ends_at": "2026-12-20T23:00:00.000Z"
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 8,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "asc"
+  },
+  "inmueble=otro-inmueble": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 1,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "ahorros=sin_indicar": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    }
+   ],
+   "total": 4,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "hipoteca=no_aplica": {
+   "consultas": [
+    {
+     "id": "#maria2",
+     "slug": "otro-inmueble",
+     "property_title": "Otro inmueble de prueba",
+     "status": "nuevo_interesado",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T09:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#lucia",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "nuevo_interesado",
+     "full_name": "Lucía Fernández Gil",
+     "email": "lucia@example.com",
+     "phone": "+34622333444",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-18T08:00:00.000Z",
+     "updated_at": "2026-12-18T08:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "valorando",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "explorando",
+     "next_visit_at": "2026-12-18T23:30:00.000Z",
+     "next_visit_ends_at": "2026-12-19T00:00:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#pedro",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_realizada",
+     "full_name": "Pedro Sánchez Ruiz",
+     "email": "pedro@example.com",
+     "phone": "+34633444555",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-01T10:00:00.000Z",
+     "updated_at": "2026-12-01T10:00:00.000Z",
+     "has_note": true,
+     "purchase_mode": "condicionada_venta",
+     "savings_range": "100k_150k",
+     "mortgage_status": null,
+     "purchase_timeframe": "lt_30d",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    }
+   ],
+   "total": 5,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "plazo=3_6m": {
+   "consultas": [
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#marta",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "no_interesado",
+     "full_name": "Marta Ruiz Vega",
+     "email": "marta@example.com",
+     "phone": "+34655666777",
+     "language": "es",
+     "source": "meta",
+     "captured_at": "2026-12-11T22:30:00.000Z",
+     "updated_at": "2026-12-11T22:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "lt_50k",
+     "mortgage_status": "sin_consultar",
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-23T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-23T17:30:00.000Z"
+    }
+   ],
+   "total": 2,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "tam=3&pagina=2&orden=captacion&dir=asc": {
+   "consultas": [
+    {
+     "id": "#jose",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "visita_confirmada",
+     "full_name": "José Ángel Pérez",
+     "email": "jose@example.com",
+     "phone": "+34611222333",
+     "language": "es",
+     "source": "fotocasa",
+     "captured_at": "2026-12-11T23:30:00.000Z",
+     "updated_at": "2026-12-11T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "3_6m",
+     "next_visit_at": "2026-12-18T16:00:00.000Z",
+     "next_visit_ends_at": "2026-12-18T16:30:00.000Z"
+    },
+    {
+     "id": "#hugo",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "Hugo Conflicto Díaz",
+     "email": "hugo@example.com",
+     "phone": "+34666777888",
+     "language": "es",
+     "source": "directo",
+     "captured_at": "2026-12-15T10:00:00.000Z",
+     "updated_at": "2026-12-15T10:00:00.000Z",
+     "has_note": false,
+     "purchase_mode": "contado",
+     "savings_range": null,
+     "mortgage_status": null,
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": null,
+     "next_visit_ends_at": null
+    },
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    }
+   ],
+   "total": 8,
+   "pagina": 2,
+   "tam": 3,
+   "orden": "captacion",
+   "dir": "asc"
+  },
+  "tam=3&pagina=4": {
+   "consultas": [],
+   "total": 8,
+   "pagina": 4,
+   "tam": 3,
+   "orden": "captacion",
+   "dir": "desc"
+  },
+  "q=maria&estado=pendiente_de_visita": {
+   "consultas": [
+    {
+     "id": "#maria",
+     "slug": "mijas-diamante-44",
+     "property_title": "Calle Diamante 44, Mijas (Málaga)",
+     "status": "pendiente_de_visita",
+     "full_name": "María García López",
+     "email": "maria@example.com",
+     "phone": "+34600111222",
+     "language": "es",
+     "source": "idealista",
+     "captured_at": "2026-12-17T23:30:00.000Z",
+     "updated_at": "2026-12-17T23:30:00.000Z",
+     "has_note": false,
+     "purchase_mode": "hipoteca",
+     "savings_range": "75k_100k",
+     "mortgage_status": "preaprobada",
+     "purchase_timeframe": "1_3m",
+     "next_visit_at": "2026-12-21T17:00:00.000Z",
+     "next_visit_ends_at": "2026-12-21T17:30:00.000Z"
+    }
+   ],
+   "total": 1,
+   "pagina": 1,
+   "tam": 25,
+   "orden": "captacion",
+   "dir": "desc"
+  }
+ },
+ "summary": {
+  "": {
+   "contacts": 7,
+   "inquiries": 8,
+   "new_last_7_days": 5,
+   "visits_pending": 2,
+   "visits_confirmed": 1,
+   "visits_done": 1,
+   "offers": 1,
+   "new_since": "2026-12-12"
+  },
+  "q=garcia": {
+   "contacts": 1,
+   "inquiries": 2,
+   "new_last_7_days": 2,
+   "visits_pending": 1,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 0,
+   "new_since": "2026-12-12"
+  },
+  "q=600 111&estado=pendiente_de_visita": {
+   "contacts": 1,
+   "inquiries": 1,
+   "new_last_7_days": 1,
+   "visits_pending": 1,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 0,
+   "new_since": "2026-12-12"
+  },
+  "modalidad=hipoteca": {
+   "contacts": 3,
+   "inquiries": 3,
+   "new_last_7_days": 1,
+   "visits_pending": 1,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 1,
+   "new_since": "2026-12-12"
+  },
+  "origen=idealista": {
+   "contacts": 3,
+   "inquiries": 3,
+   "new_last_7_days": 1,
+   "visits_pending": 1,
+   "visits_confirmed": 0,
+   "visits_done": 1,
+   "offers": 1,
+   "new_since": "2026-12-12"
+  },
+  "desde=2026-12-18": {
+   "contacts": 2,
+   "inquiries": 3,
+   "new_last_7_days": 3,
+   "visits_pending": 1,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 0,
+   "new_since": "2026-12-12"
+  },
+  "inmueble=otro-inmueble": {
+   "contacts": 1,
+   "inquiries": 1,
+   "new_last_7_days": 1,
+   "visits_pending": 0,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 0,
+   "new_since": "2026-12-12"
+  },
+  "visitas=con": {
+   "contacts": 5,
+   "inquiries": 5,
+   "new_last_7_days": 3,
+   "visits_pending": 1,
+   "visits_confirmed": 1,
+   "visits_done": 0,
+   "offers": 1,
+   "new_since": "2026-12-12"
+  },
+  "q=zzz-no-existe": {
+   "contacts": 0,
+   "inquiries": 0,
+   "new_last_7_days": 0,
+   "visits_pending": 0,
+   "visits_confirmed": 0,
+   "visits_done": 0,
+   "offers": 0,
+   "new_since": "2026-12-12"
+  }
+ },
+ "stats": {
+  "": {
+   "scope": {
+    "contacts": 7,
+    "inquiries": 8
+   },
+   "by_source": [
+    {
+     "source": "directo",
+     "contacts": 3,
+     "inquiries": 3,
+     "confirmed_visits": 1
+    },
+    {
+     "source": "idealista",
+     "contacts": 3,
+     "inquiries": 3,
+     "confirmed_visits": 3
+    },
+    {
+     "source": "fotocasa",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    },
+    {
+     "source": "meta",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 2,
+     "inquiries": 2
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 3,
+     "inquiries": 3
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "valorando",
+     "contacts": 2,
+     "inquiries": 2
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "1_3m",
+     "contacts": 2,
+     "inquiries": 2
+    },
+    {
+     "value": "3_6m",
+     "contacts": 2,
+     "inquiries": 2
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "explorando",
+     "contacts": 2,
+     "inquiries": 2
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 3,
+     "pct": 42.9
+    },
+    "renovation_marketing": {
+     "granted": 2,
+     "pct": 28.6
+    }
+   }
+  },
+  "q=garcia": {
+   "scope": {
+    "contacts": 1,
+    "inquiries": 2
+   },
+   "by_source": [
+    {
+     "source": "directo",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 0
+    },
+    {
+     "source": "idealista",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "explorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 1,
+     "pct": 100
+    },
+    "renovation_marketing": {
+     "granted": 0,
+     "pct": 0
+    }
+   }
+  },
+  "q=600 111&estado=pendiente_de_visita": {
+   "scope": {
+    "contacts": 1,
+    "inquiries": 1
+   },
+   "by_source": [
+    {
+     "source": "idealista",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "explorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 1,
+     "pct": 100
+    },
+    "renovation_marketing": {
+     "granted": 0,
+     "pct": 0
+    }
+   }
+  },
+  "modalidad=hipoteca": {
+   "scope": {
+    "contacts": 3,
+    "inquiries": 3
+   },
+   "by_source": [
+    {
+     "source": "idealista",
+     "contacts": 2,
+     "inquiries": 2,
+     "confirmed_visits": 2
+    },
+    {
+     "source": "meta",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 3,
+     "inquiries": 3
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "explorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 2,
+     "pct": 66.7
+    },
+    "renovation_marketing": {
+     "granted": 1,
+     "pct": 33.3
+    }
+   }
+  },
+  "origen=idealista": {
+   "scope": {
+    "contacts": 3,
+    "inquiries": 3
+   },
+   "by_source": [
+    {
+     "source": "idealista",
+     "contacts": 3,
+     "inquiries": 3,
+     "confirmed_visits": 3
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 2,
+     "inquiries": 2
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "valorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "explorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 2,
+     "pct": 66.7
+    },
+    "renovation_marketing": {
+     "granted": 1,
+     "pct": 33.3
+    }
+   }
+  },
+  "desde=2026-12-18": {
+   "scope": {
+    "contacts": 2,
+    "inquiries": 3
+   },
+   "by_source": [
+    {
+     "source": "directo",
+     "contacts": 2,
+     "inquiries": 2,
+     "confirmed_visits": 1
+    },
+    {
+     "source": "idealista",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 2,
+     "inquiries": 2
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "explorando",
+     "contacts": 2,
+     "inquiries": 2
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 1,
+     "pct": 50
+    },
+    "renovation_marketing": {
+     "granted": 0,
+     "pct": 0
+    }
+   }
+  },
+  "inmueble=otro-inmueble": {
+   "scope": {
+    "contacts": 1,
+    "inquiries": 1
+   },
+   "by_source": [
+    {
+     "source": "directo",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 0
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "explorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 1,
+     "pct": 100
+    },
+    "renovation_marketing": {
+     "granted": 0,
+     "pct": 0
+    }
+   }
+  },
+  "visitas=con": {
+   "scope": {
+    "contacts": 5,
+    "inquiries": 5
+   },
+   "by_source": [
+    {
+     "source": "idealista",
+     "contacts": 2,
+     "inquiries": 2,
+     "confirmed_visits": 2
+    },
+    {
+     "source": "directo",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    },
+    {
+     "source": "fotocasa",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    },
+    {
+     "source": "meta",
+     "contacts": 1,
+     "inquiries": 1,
+     "confirmed_visits": 1
+    }
+   ],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 3,
+     "inquiries": 3
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "3_6m",
+     "contacts": 2,
+     "inquiries": 2
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 1,
+     "inquiries": 1
+    },
+    {
+     "value": "explorando",
+     "contacts": 1,
+     "inquiries": 1
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 3,
+     "pct": 60
+    },
+    "renovation_marketing": {
+     "granted": 2,
+     "pct": 40
+    }
+   }
+  },
+  "q=zzz-no-existe": {
+   "scope": {
+    "contacts": 0,
+    "inquiries": 0
+   },
+   "by_source": [],
+   "purchase_modes": [
+    {
+     "value": "contado",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "hipoteca",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "condicionada_venta",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "valorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "timeframes": [
+    {
+     "value": "lt_30d",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "1_3m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "3_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "gt_6m",
+     "contacts": 0,
+     "inquiries": 0
+    },
+    {
+     "value": "explorando",
+     "contacts": 0,
+     "inquiries": 0
+    }
+   ],
+   "consents": {
+    "property_alerts": {
+     "granted": 0,
+     "pct": null
+    },
+    "renovation_marketing": {
+     "granted": 0,
+     "pct": null
+    }
+   }
+  }
+ }
+}

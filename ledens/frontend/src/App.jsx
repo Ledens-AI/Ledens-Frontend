@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, useLocation, Navigate, useParams } from 'react-router-dom';
 import Header from './components/Header.jsx';
+import { isPrivateAreaPath, setPrivateArea } from './lib/metaPixel.js';
 import Hero from './components/Hero.jsx';
 import Problema from './components/Problema.jsx';
 import PromiseStrip from './components/PromiseStrip.jsx';
@@ -75,6 +76,8 @@ export default function App() {
   const openLead  = () => setLeadOpen(true);
   const closeLead = () => setLeadOpen(false);
   const { pathname } = useLocation();
+  // The Meta Pixel never runs inside /plataforma (private data on screen): see lib/metaPixel.js.
+  useEffect(() => { setPrivateArea(isPrivateAreaPath(pathname)); }, [pathname]);
 
   // /sso-callback used to live here as a route excluded from Header — it's
   // gone (see CLAUDE.md "Frontend auth"): our own OAuth callbacks finish on

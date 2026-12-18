@@ -86,12 +86,19 @@ jobs:
         env:
           INMUEBLES_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_inmuebles_test
         run: node --test test/inmuebles.test.js
+      - name: Property admin search privacy (POST + JSON body only, nothing personal in URLs or logs, read-only, admin-only, no-cache)
+        # In-memory PostgreSQL (PGlite): needs no database service. Also part of `npm test` above; explicit here so a
+        # regression in this guarantee is named in the Actions UI.
+        run: node --test test/inmuebles-admin.test.js
       - name: Frontend dependency installation
         working-directory: ledens/frontend
         run: npm ci
       - name: Frontend unit tests
         working-directory: ledens/frontend
         run: npm test
+      - name: Property admin search privacy in the browser (terms only in a POST body, in memory; no storage, URL or telemetry)
+        working-directory: ledens/frontend
+        run: node --test test/inmuebles-admin-busqueda.test.js
       - name: Frontend production build
         working-directory: ledens/frontend
         run: npm run build

@@ -17,14 +17,18 @@ import { ValidationError } from '../marketing/validation.js';
 //     POST /consultas/reenviar-codigo  { verificationId } → nuevo código (60 s entre envíos, 3 cada 15 min por correo)
 //     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad)
 //   Solo administradores (panel «Inmuebles» de /plataforma; datos personales y económicos):
-//     GET   /admin/consultas        interesados: filtros, búsqueda, orden y paginación en el servidor
+//     POST  /admin/consultas/buscar interesados: filtros, búsqueda, orden y paginación en el servidor (criterios en el
+//                                   CUERPO JSON: la búsqueda por nombre, correo o teléfono nunca va en la URL)
 //     GET   /admin/consultas/:id    ficha: contacto, precualificaciones, visitas, estados, atribución, consentimientos
 //     PATCH /admin/consultas/:id    cambia el estado comercial y/o la nota interna (auditado)
 //     POST  /admin/consultas/:id/consentimientos/:finalidad/retirada   registra una retirada pedida por el interesado
-//     GET   /admin/resumen          indicadores de la cabecera (mismos filtros que el listado)
+//     POST  /admin/resumen          indicadores de la cabecera (mismos filtros que el listado, en el cuerpo)
 //     GET   /admin/opciones         inmuebles y orígenes para los filtros
-//     GET   /admin/visitas          agenda de visitas por día (Europe/Madrid)
-//     GET   /admin/estadisticas     captación: fuentes, modalidades, plazos y consentimientos
+//     GET   /admin/visitas          agenda de visitas por día (Europe/Madrid); solo ?rango= e ?inmueble= (sin datos personales)
+//     POST  /admin/estadisticas     captación: fuentes, modalidades, plazos y consentimientos (filtros en el cuerpo)
+//   Los tres POST de búsqueda son SOLO LECTURA (ninguna escritura en PostgreSQL ni en la auditoría) y no admiten
+//   query string. Los antiguos GET /admin/consultas, /admin/resumen y /admin/estadisticas (con ?q= y demás filtros
+//   en la URL) están RETIRADOS: responden 410 sin leer la URL, sin datos y sin redirigir (ver INMUEBLES.md).
 //   Webhook de Cal.com (cuerpo sin parsear, firma HMAC): ver createInmueblesWebhookRouter.
 
 const limiter = (windowMs, max) => rateLimit({
@@ -46,6 +50,8 @@ function send(res, err) {
   return res.status(500).json({ error: 'No se pudo completar la solicitud. Inténtalo de nuevo.', code: 'internal' });
 }
 const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { send(res, e); } };
+// Middleware de comprobación: lo que lance responde con `send` (no llega al manejador global de errores).
+const check = (fn) => (req, res, next) => { try { fn(req); } catch (e) { return send(res, e); } return next(); };
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function createInmueblesRouter({
@@ -99,12 +105,30 @@ export function createInmueblesRouter({
     next();
   }, authenticate, adminLimiter, sameOrigin);
 
-  router.get('/admin/consultas', wrap(async (req, res) => { res.json(await get().adminList(req.query)); }));
-  router.get('/admin/resumen', wrap(async (req, res) => { res.json(await get().adminSummary(req.query)); }));
-  router.get('/admin/opciones', wrap(async (_req, res) => { res.json(await get().adminOptions()); }));
-  router.get('/admin/visitas', wrap(async (req, res) => { res.json(await get().adminVisits(req.query)); }));
-  router.get('/admin/estadisticas', wrap(async (req, res) => { res.json(await get().adminStats(req.query)); }));
-  router.get('/admin/consultas/:id', wrap(async (req, res) => { res.json(await get().adminDetail(req.params.id)); }));
+  // Búsquedas (pueden llevar nombre, correo o teléfono): POST con cuerpo JSON, solo lectura. Nunca query string.
+  const searchBody = check((req) => {
+    if (Object.keys(req.query).length) throw new HttpError(400, 'query_not_allowed', 'Esta búsqueda no admite parámetros en la URL: envía los criterios en el cuerpo JSON');
+    if (!req.is('application/json')) throw new HttpError(415, 'json_required', 'El cuerpo debe ser JSON (Content-Type: application/json)');
+  });
+  router.post('/admin/consultas/buscar', searchBody, wrap(async (req, res) => { res.json(await get().adminList(req.body)); }));
+  router.post('/admin/resumen', searchBody, wrap(async (req, res) => { res.json(await get().adminSummary(req.body)); }));
+  router.post('/admin/estadisticas', searchBody, wrap(async (req, res) => { res.json(await get().adminStats(req.body)); }));
+
+  // Rutas GET antiguas, retiradas: 410 sin leer la URL (nunca se usa ni se repite lo que traiga), sin datos y sin
+  // redirigir (un redireccionamiento volvería a poner los criterios en una URL). Existen solo para que una pestaña con
+  // la versión anterior del panel reciba un mensaje claro en vez de un 404; se pueden borrar tras una versión.
+  const retired = (_req, res) => res.status(410).json({
+    error: 'Esta consulta se ha retirado: ahora se hace con POST. Recarga la página para actualizar el panel.', code: 'endpoint_retirado',
+  });
+  for (const path of ['/admin/consultas', '/admin/resumen', '/admin/estadisticas']) router.get(path, retired);
+
+  // Lecturas GET que no necesitan datos personales: solo aceptan los parámetros que declaran (nunca `q`).
+  const onlyQuery = (...allowed) => check((req) => {
+    if (Object.keys(req.query).some((k) => !allowed.includes(k))) throw new HttpError(400, 'query_not_allowed', 'Parámetro no permitido en la URL');
+  });
+  router.get('/admin/opciones', onlyQuery(), wrap(async (_req, res) => { res.json(await get().adminOptions()); }));
+  router.get('/admin/visitas', onlyQuery('rango', 'inmueble'), wrap(async (req, res) => { res.json(await get().adminVisits(req.query)); }));
+  router.get('/admin/consultas/:id', onlyQuery(), wrap(async (req, res) => { res.json(await get().adminDetail(req.params.id)); }));
   router.patch('/admin/consultas/:id', wrap(async (req, res) => {
     res.json(await get().adminSetStatus(req.user, req.params.id, req.body && typeof req.body === 'object' ? req.body : {}));
   }));

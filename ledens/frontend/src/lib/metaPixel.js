@@ -1,7 +1,23 @@
 // Meta (Facebook) Pixel — loaded only after the user grants "marketing"
 // consent via CookieConsent.jsx, so it never fires before opt-in.
+//
+// It is NEVER active inside /plataforma (the private area: admin panel, jefe de obra workspace, client area). There
+// people see and type buyers' and clients' names, emails and phones, and the Pixel reads page URLs, titles and
+// (with automatic matching) form fields. Entering the private area from a page where it was already loaded switches
+// it off with fbq('consent', 'revoke'); coming back to a public page grants it again if the visitor consented.
 const PIXEL_ID = '1441327277814616';
 const CONSENT_KEY = 'ledens.cookieConsent.v1';
+
+export const isPrivateAreaPath = (pathname) => typeof pathname === 'string' && (pathname === '/plataforma' || pathname.startsWith('/plataforma/'));
+let privateArea = typeof window !== 'undefined' && isPrivateAreaPath(window.location?.pathname);
+
+/** Called by App on every route change: pauses the Pixel in the private area and resumes it outside. */
+export function setPrivateArea(isPrivate) {
+  privateArea = !!isPrivate;
+  if (typeof window === 'undefined') return;
+  if (window.fbq) window.fbq('consent', privateArea ? 'revoke' : 'grant');
+  else if (!privateArea && hasMarketingConsent()) injectPixel();
+}
 
 function injectPixel() {
   if (window.fbq) return;
@@ -33,9 +49,9 @@ function hasMarketingConsent() {
 }
 
 export function initMetaPixel() {
-  if (hasMarketingConsent()) injectPixel();
+  if (!privateArea && hasMarketingConsent()) injectPixel();
 
   document.addEventListener('ledens:cookieconsent', (e) => {
-    if (e.detail?.marketing) injectPixel();
+    if (e.detail?.marketing && !privateArea) injectPixel();
   });
 }

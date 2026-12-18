@@ -39,7 +39,17 @@ const FROM = `
     SELECT starts_at, ends_at FROM marketing.appointments
      WHERE inquiry_id = i.id AND status = 'confirmed' AND starts_at >= $1::timestamptz ORDER BY starts_at LIMIT 1) nv ON true`;
 
-// ── Filtros ───────────────────────────────────────────────────────────────────
+// ── Criterios de búsqueda (cuerpo JSON de los POST) ────────────────────────────
+// Los criterios (búsqueda por nombre / correo / teléfono incluida) llegan SIEMPRE en el cuerpo JSON de un
+// POST, nunca en la URL: una URL acaba en registros de proxies, balanceadores y monitorización, un cuerpo
+// no. Se valida de forma estricta: solo campos conocidos, tipos exactos y límites; todo lo demás ⇒ 400.
+// Los mensajes de error nombran el campo pero NUNCA repiten el valor recibido (podría ser un dato personal).
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+/** Rechaza campos desconocidos sin repetirlos en el mensaje. */
+function onlyKeys(obj, allowed, what) {
+  for (const k of Object.keys(obj)) if (!allowed.includes(k)) bad('unknown_field', `Campo no permitido en ${what}`);
+}
 const text = (query, key, max = 100) => {
   const v = query[key];
   if (v === undefined || v === '') return null;
@@ -61,15 +71,21 @@ const day = (query, key) => {
   return v;
 };
 
+export const FILTER_KEYS = ['q', 'inmueble', 'estado', 'modalidad', 'ahorros', 'hipoteca', 'plazo', 'origen', 'desde', 'hasta', 'visitas'];
+const SEARCH_Q_MAX = 100;
+
 /** Filtros comunes del listado, los indicadores y las estadísticas. Cualquier valor fuera de lista ⇒ 400. */
-export function parseFilters(query = {}) {
-  for (const [k, v] of Object.entries(query)) if (Array.isArray(v)) bad('filter_invalid', `Filtro repetido: ${k}`);
-  const q = query;
+export function parseFilters(input = {}) {
+  if (!isPlainObject(input)) bad('filter_invalid', 'Filtros no válidos');
+  onlyKeys(input, FILTER_KEYS, 'los filtros');
+  const q = input;
   const inmueble = text(q, 'inmueble', 80);
   if (inmueble !== null && !SLUG.test(inmueble)) bad('filter_invalid', 'Filtro no válido: inmueble');
   const origen = text(q, 'origen', 100);
+  // La búsqueda solo con espacios equivale a no buscar.
+  const term = text(q, 'q', SEARCH_Q_MAX)?.trim() || null;
   return {
-    q: text(q, 'q', 100),
+    q: term,
     inmueble,
     estado: choice(q, 'estado', INQUIRY_STATUSES),
     modalidad: choice(q, 'modalidad', PURCHASE_MODES),
@@ -116,18 +132,34 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 const SORTS = ['captacion', 'visita', 'estado'];
 
-function parsePaging(query) {
+const PAGING_KEYS = ['orden', 'dir', 'pagina', 'tam'];
+
+/** Paginación y orden del cuerpo: enteros JSON dentro de sus límites (fuera de rango ⇒ 400, no se recorta). */
+function parsePaging(body) {
   const int = (key, def, min, max) => {
-    const v = query[key];
-    if (v === undefined || v === '') return def;
-    if (typeof v !== 'string' || !/^\d{1,6}$/.test(v)) bad('paging_invalid', `Paginación no válida: ${key}`);
-    return Math.min(Math.max(Number(v), min), max);
+    const v = body[key];
+    if (v === undefined) return def;
+    if (!Number.isInteger(v) || v < min || v > max) bad('paging_invalid', `Paginación no válida: ${key}`);
+    return v;
   };
-  const orden = query.orden === undefined || query.orden === '' ? 'captacion' : query.orden;
-  if (!SORTS.includes(orden)) bad('sort_invalid', 'Orden no válido');
-  const dir = query.dir === undefined || query.dir === '' ? 'desc' : query.dir;
+  const orden = body.orden === undefined ? 'captacion' : body.orden;
+  if (typeof orden !== 'string' || !SORTS.includes(orden)) bad('sort_invalid', 'Orden no válido');
+  const dir = body.dir === undefined ? 'desc' : body.dir;
   if (dir !== 'asc' && dir !== 'desc') bad('sort_invalid', 'Orden no válido');
   return { pagina: int('pagina', 1, 1, 100000), tam: int('tam', DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE), orden, dir };
+}
+
+/**
+ * Cuerpo JSON de una búsqueda: `{ filtros?: {…}, orden?, dir?, pagina?, tam? }`. El listado admite
+ * orden y paginación; los indicadores y las estadísticas solo `filtros`. Campo desconocido, estructura
+ * que no sea un objeto o valor fuera de límites ⇒ 400 (sin repetir lo recibido).
+ */
+export function parseSearch(body, { paging = false } = {}) {
+  const b = body === undefined ? {} : body;
+  if (!isPlainObject(b)) bad('body_invalid', 'Solicitud no válida');
+  onlyKeys(b, paging ? ['filtros', ...PAGING_KEYS] : ['filtros'], 'la solicitud');
+  const filters = parseFilters(b.filtros === undefined ? {} : b.filtros);
+  return paging ? { filters, ...parsePaging(b) } : { filters };
 }
 
 /**
@@ -135,9 +167,8 @@ function parsePaging(query) {
  * necesita la tabla: la ficha pide el resto (`detail`). `total` cuenta todas las que cumplen los
  * filtros, no solo las de esta página.
  */
-export async function list(pool, query, now) {
-  const filters = parseFilters(query);
-  const { pagina, tam, orden, dir } = parsePaging(query);
+export async function list(pool, body, now) {
+  const { filters, pagina, tam, orden, dir } = parseSearch(body, { paging: true });
   const { params, add, whereSql } = scope(filters, now);
   const total = (await pool.query(`SELECT count(*)::int AS n ${FROM} ${whereSql}`, params)).rows[0].n;
   const D = dir === 'asc' ? 'ASC' : 'DESC';
@@ -168,8 +199,8 @@ export async function list(pool, query, now) {
  * `nuevo_interesado` casi nunca llega a verse con la agenda activa, porque el formulario ya
  * lo deja en «pendiente de visita».
  */
-export async function summary(pool, query, now) {
-  const { params, whereSql } = scope(parseFilters(query), now);
+export async function summary(pool, body, now) {
+  const { params, whereSql } = scope(parseSearch(body).filters, now);
   const since = `((($1::timestamptz AT TIME ZONE '${TZ}')::date - 6)::timestamp AT TIME ZONE '${TZ}')`;
   const { rows: [r] } = await pool.query(
     `SELECT count(DISTINCT i.contact_id)::int AS contacts,
@@ -397,8 +428,8 @@ const ZERO = (values, rows) => values.map((valor) => {
  * cuenta CONTACTOS ÚNICOS (una persona una vez) o CONSULTAS (una persona interesada en dos inmuebles
  * cuenta dos): por eso las sumas por fuente pueden superar el total de contactos únicos.
  */
-export async function stats(pool, query, now) {
-  const { params, whereSql } = scope(parseFilters(query), now);
+export async function stats(pool, body, now) {
+  const { params, whereSql } = scope(parseSearch(body).filters, now);
   const cte = `WITH s AS (
     SELECT i.id, i.contact_id, ${SOURCE} AS source, q.purchase_mode, q.purchase_timeframe,
            EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.status = 'confirmed') AS has_visit
