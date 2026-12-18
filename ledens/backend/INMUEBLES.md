@@ -13,7 +13,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Lógica | `backend/src/marketing/` (`validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`) |
 | API | `backend/src/routes/inmuebles.js` |
 | Panel de gestión comercial (admins) | `/plataforma` → Inmuebles: `frontend/src/components/plataforma/inmuebles/` (Interesados, Agenda de visitas, Captación), estilos `frontend/src/styles/inmueblesAdmin.css`; lógica `backend/src/marketing/admin.js`, migración `061_marketing_panel_interesados.sql` |
-| Tests | `backend/test/inmuebles.test.js`, `backend/test/inmuebles-admin.test.js`, `frontend/test/inmuebles.test.js`, `frontend/test/inmuebles-admin.test.js` |
+| Tests | `backend/test/inmuebles.test.js`, `backend/test/inmuebles-admin.test.js` (incluye los `privacy:` de la búsqueda y la referencia `test/fixtures/inmuebles-admin-busqueda-golden.json`), `frontend/test/inmuebles.test.js`, `frontend/test/inmuebles-admin.test.js`, `frontend/test/inmuebles-admin-busqueda.test.js` |
 
 ## Flujo
 
@@ -58,16 +58,17 @@ Se acabó la asociación automática por correo. Una reserva nueva se asocia sol
 | POST | `/api/inmuebles/consultas/reenviar-codigo` | público, `{ verificationId }`; límite 8 / 15 min por IP; 429 `resend_too_soon` (+`retryAfterSeconds`) / `too_many_codes`; 410 `verification_expired` |
 | POST | `/api/inmuebles/consultas/estado` | público, con el token de acceso de la consulta en el cuerpo (nunca en la URL); exige identidad verificada y token vigente; devuelve solo el estado de **esa** consulta |
 | POST | `/api/inmuebles/webhooks/cal` | firma HMAC-SHA256 (`X-Cal-Signature-256`) sobre el cuerpo en bruto; 404 si no hay `CAL_WEBHOOK_SECRET` |
-| GET | `/api/inmuebles/admin/consultas` | solo admin. Listado **paginado en servidor** (`pagina`, `tam` ≤ 100, por defecto 25) con `orden` = `captacion` \| `visita` \| `estado` y `dir`; filtros `inmueble`, `estado`, `modalidad`, `ahorros`, `hipoteca`, `plazo`, `origen`, `desde`, `hasta` (días de Madrid), `visitas` = `con` \| `sin`, búsqueda `q` (nombre, teléfono, correo; sin distinguir acentos). Devuelve `{ consultas, total, pagina, tam, orden, dir }`, solo con las columnas de la tabla |
-| GET | `/api/inmuebles/admin/resumen` | solo admin. Indicadores calculados en SQL sobre **todos** los registros que cumplen los mismos filtros: `contacts` (personas únicas), `inquiries`, `new_last_7_days`, `visits_pending`, `visits_confirmed`, `visits_done`, `offers` |
-| GET | `/api/inmuebles/admin/opciones` | solo admin. Inmuebles y orígenes existentes, para los desplegables |
-| GET | `/api/inmuebles/admin/consultas/:id` | solo admin. Ficha: contacto, histórico de precualificaciones, citas (sin enlace de gestión, uid ni token), próxima visita, histórico de estados, atribución y consentimientos (vigente + histórico) |
+| POST | `/api/inmuebles/admin/consultas/buscar` | solo admin, **solo lectura**. Los criterios van en el **cuerpo JSON**, nunca en la URL: `{ filtros?: { q, inmueble, estado, modalidad, ahorros, hipoteca, plazo, origen, desde, hasta, visitas }, orden?, dir?, pagina?, tam? }`. Listado **paginado en servidor** (`pagina` entero 1–100000, `tam` entero 1–100, por defecto 25) con `orden` = `captacion` \| `visita` \| `estado` y `dir`; `desde`/`hasta` son días de Madrid, `visitas` = `con` \| `sin`, `q` busca por nombre, teléfono o correo (máx. 100 caracteres; sin distinguir acentos). Campo desconocido, estructura que no sea un objeto, tipo incorrecto o valor fuera de límites ⇒ 400 (el mensaje nombra el campo, nunca repite el valor); `Content-Type` distinto de JSON ⇒ 415; con query string ⇒ 400 `query_not_allowed`. Devuelve `{ consultas, total, pagina, tam, orden, dir }`, solo con las columnas de la tabla |
+| POST | `/api/inmuebles/admin/resumen` | solo admin, solo lectura. Cuerpo `{ filtros? }` (los mismos filtros; sin paginación). Indicadores calculados en SQL sobre **todos** los registros que cumplen los filtros: `contacts` (personas únicas), `inquiries`, `new_last_7_days`, `visits_pending`, `visits_confirmed`, `visits_done`, `offers` |
+| GET | `/api/inmuebles/admin/consultas`, `/admin/resumen`, `/admin/estadisticas` | **RETIRADOS** (antes llevaban `?q=` y los filtros en la URL). Responden **410** `endpoint_retirado` sin leer la URL, sin datos y sin redirigir. Ver «Privacidad de la búsqueda» |
+| GET | `/api/inmuebles/admin/opciones` | solo admin. Inmuebles y orígenes existentes, para los desplegables (no admite parámetros) |
+| GET | `/api/inmuebles/admin/consultas/:id` | solo admin (el id es un UUID; no admite parámetros). Ficha: contacto, histórico de precualificaciones, citas (sin enlace de gestión, uid ni token), próxima visita, histórico de estados, atribución y consentimientos (vigente + histórico) |
 | PATCH | `/api/inmuebles/admin/consultas/:id` | solo admin; `{ status?, note?, updatedAt? }` (`updatedAt` = control de concurrencia → 409 `stale`). Solo toca `property_inquiries`: nunca crea, cancela ni confirma una cita. Queda en `audit_log` (la nota no se copia al log: solo «Nota añadida/actualizada (N caracteres)») y en `marketing.inquiry_events` |
 | POST | `/api/inmuebles/admin/consultas/:id/consentimientos/:finalidad/retirada` | solo admin; `{ via }` (`email`, `telefono`, `whatsapp`, `presencial`, `otro`). Añade una fila `withdrawn` (append-only) solo si el consentimiento vigente es `granted`; auditado. **No existe ninguna ruta para conceder consentimientos en nombre del comprador** |
-| GET | `/api/inmuebles/admin/visitas` | solo admin. Agenda desde `marketing.appointments` (citas `confirmed` y `conflict`), `rango` = `hoy` \| `manana` \| `semana` \| `proximas` \| `todas`, filtro `inmueble`; agrupable por `day` (Madrid) y `contadores` |
-| GET | `/api/inmuebles/admin/estadisticas` | solo admin. Captación por origen, visitas confirmadas por origen, modalidades, plazos y % de consentimientos; distingue contactos únicos de consultas; sin tasas de conversión |
+| GET | `/api/inmuebles/admin/visitas` | solo admin; solo admite `rango` e `inmueble` (sin datos personales; cualquier otro parámetro, incluido `q`, ⇒ 400). Agenda desde `marketing.appointments` (citas `confirmed` y `conflict`), `rango` = `hoy` \| `manana` \| `semana` \| `proximas` \| `todas`, filtro `inmueble`; agrupable por `day` (Madrid) y `contadores` |
+| POST | `/api/inmuebles/admin/estadisticas` | solo admin, solo lectura; cuerpo `{ filtros? }`. Captación por origen, visitas confirmadas por origen, modalidades, plazos y % de consentimientos; distingue contactos únicos de consultas; sin tasas de conversión |
 
-Todas las rutas `/admin` responden con `Cache-Control: private, no-store`, exigen rol admin en el servidor, pasan por la guarda de origen (CSRF) en las escrituras y tienen límite de 240 peticiones/min.
+Todas las rutas `/admin` (también las respuestas de error) llevan `Cache-Control: private, no-store, max-age=0`, `Pragma: no-cache` y `Vary: Cookie`, exigen rol admin en el servidor, pasan por la guarda de origen (CSRF) en todo lo que no es GET — **las tres búsquedas POST incluidas**, que llevan la cookie de sesión — y tienen límite de 240 peticiones/min.
 
 No hay ningún endpoint público que devuelva datos de otros compradores. Los estados comerciales son: `nuevo_interesado`, `pendiente_de_visita`, `visita_confirmada`, `visita_realizada`, `oferta_recibida`, `no_interesado`, `operacion_cerrada`.
 
@@ -136,3 +137,63 @@ Tres pantallas, en el menú de administración antes de «Gestión financiera»:
 - Estado de verificación del correo: la ficha lo muestra (`identity_verified_at`); no hay filtro todavía (la columna `property_inquiries.identity_verified_at`, migración 062, ya existe; las consultas anteriores a la verificación quedan sin verificar). Pendiente de una iteración del panel.
 - Fuera de alcance: campañas, WhatsApp masivo, CRM genérico, scoring, documentos de solvencia, verificación bancaria, embudos configurables, integraciones publicitarias, exportación masiva, ofertas y arras.
 - Solo español (como el resto de paneles de equipo). En «Ver como» el módulo no muestra datos.
+
+## Privacidad de la búsqueda del panel (corrección de la auditoría del PR #204)
+
+**Problema.** El listado, los indicadores y las estadísticas eran `GET` con los criterios en la query string, y `q` puede ser un nombre, un correo o un teléfono. Una URL se registra en proxies, balanceadores, monitorización y herramientas de análisis; un cuerpo, no.
+
+**Solución.** Los tres endpoints que aceptan criterios son ahora `POST` de **solo lectura** con cuerpo JSON (tabla de la API). `admin.js` valida el cuerpo de forma estricta (`parseSearch` → `parseFilters`/`parsePaging`): solo campos conocidos, enteros JSON dentro de sus límites (fuera de rango se rechaza, ya no se recorta), nada de `null`, arrays ni objetos donde va un texto. Las consultas SQL son las mismas y siguen parametrizadas. Los `GET` que quedan (`opciones`, `visitas`, ficha por UUID) solo aceptan los parámetros que declaran y rechazan `q` (400 `query_not_allowed`).
+
+**Rutas antiguas.** Su único consumidor era el panel (`plataforma/inmuebles/api.js`), ya migrado. `GET /admin/consultas`, `/admin/resumen` y `/admin/estadisticas` **no sirven datos**: devuelven 410 para que una pestaña con la versión anterior del panel reciba un mensaje claro («recarga la página») en vez de un 404. No leen la URL, no la repiten y no redirigen. **Retirada:** borrar esas tres líneas de `routes/inmuebles.js` (`retired`) pasada una versión del panel (p. ej. el 18 ene 2027) y su caso en `inmuebles-admin.test.js` (`privacy: the old GET searches are retired`).
+
+**Orden de despliegue.** Backend y frontend se despliegan por workflows distintos. El frontend nuevo necesita el backend nuevo (si llega antes, el panel recibe 404 en las búsquedas hasta que termine el despliegue del backend); la pestaña antigua con el backend nuevo recibe el 410.
+
+**En el navegador.** El término de búsqueda vive solo en el estado de React: ni URL, ni `localStorage`/`sessionStorage`/cookies, ni historial, ni telemetría (prueba estática en `frontend/test/inmuebles-admin-busqueda.test.js`). El Pixel de Meta —lo único de terceros que la app puede cargar, solo con consentimiento de marketing— estaba inicializado en todas las rutas, `/plataforma` incluida; ahora **no se carga en `/plataforma`** y, si ya estaba cargado en una página pública, se pausa con `fbq('consent','revoke')` al entrar (`lib/metaPixel.js`, `App.jsx`).
+
+### Registros y monitorización (qué se ha comprobado y qué no)
+
+Comprobado **en el repositorio** (18 dic 2026, sobre `main` en `459dda6` + esta rama):
+
+| Componente | Resultado |
+|---|---|
+| Express (`src/app.js`) | No hay middleware de registro de peticiones (ni `morgan` ni equivalente): no se escribe ni la URL, ni el cuerpo, ni las cabeceras, ni las cookies, ni las respuestas. |
+| Errores de `/api/inmuebles` | `send()` registra solo `err.code` / `err.name` (prueba `logs:` de `inmuebles-admin.test.js`). |
+| Manejador global de errores | **Corregido.** Hacía `console.error('[error]', err)`: un JSON mal formado trae el cuerpo recibido en `err.body`, así que una búsqueda con un correo mal serializada habría acabado en `stdout` → Container Apps → Log Analytics. Ahora, para errores del analizador de JSON y para cualquier error bajo `/api/inmuebles`, solo se registra un código (`entity.parse.failed`…); responde 400/413 en vez de 500. El resto de errores conserva su registro completo. |
+| Otros `console.*` con datos de la petición | Solo dos fuera de este alcance, **no modificados**: `routes/oauth.js` (texto de error devuelto por Microsoft) y `routes/ingestion.js` (nombre de fichero hacia `AlertService`, no a la consola). Ninguno recibe términos de búsqueda. |
+| Auditoría (`audit_log`) | Las búsquedas no escriben nada (prueba `only SELECTs`); los cambios de estado/nota registran identificadores, nunca la nota ni datos del comprador. |
+| Cabeceras de autenticación / cookies / tokens | No se registran en ningún punto de la app. |
+| `frontend/nginx.conf` (solo `docker compose` local) | Usa el `access_log` por defecto de nginx, que registra la línea de petición **con su query string**: con los `GET` antiguos habría guardado `?q=`; con `POST` ya no. No registra cuerpos. |
+| SDK de telemetría (Application Insights, OpenTelemetry…) | No hay ninguno en `backend/package.json` ni en el frontend. |
+
+**No se ha podido comprobar desde el repositorio** (no hay acceso a Azure desde la sesión; `az` no está disponible). Hay que revisarlo a mano en el portal, en la suscripción `Ledens-subscription-1`, grupo `rg-ledens`:
+
+1. **Container Apps Environment `ledens-env`** → *Monitoring → Logging options / Diagnostic settings*: a qué destinos van los registros de consola y de sistema (el script de aprovisionamiento solo lo enlaza a `log-ledens`) y si hay **registros de acceso HTTP** del ingress activados. Solo debería llegar a `ContainerAppConsoleLogs_CL` lo que escribe la app.
+2. **Container App `ledens-backend`** → *Monitoring → Diagnostic settings* y *Application Insights* (la hoja «Observability»): que no tenga App Insights con captura de URL/cuerpo de dependencias o de peticiones.
+3. **Static Web App `swa-ledens`** → *Monitoring → Application Insights* y *Diagnostic settings*: SWA hace de proxy de `/api/*`; comprobar que no exporta registros de peticiones con URL a ningún destino.
+4. **Log Analytics `log-ledens`** → *Tables / Usage*: qué tablas reciben datos (`ContainerAppConsoleLogs_CL`, `ContainerAppSystemLogs_CL`, `AppRequests`, `AppTraces`, `AzureDiagnostics`…), reglas de exportación de datos (*Data export*), reglas de alertas y libros que citen consultas de usuarios, y quién tiene acceso (*Access control*).
+5. **Cualquier otro destino** de esos diagnósticos (cuenta de almacenamiento, Event Hub, SIEM) y su retención.
+6. **Meta Events Manager** (píxel `1441327277814616`) → *Configuración → Coincidencia avanzada automática* y *Configuración automática de eventos*: desactivarlas si no se usan (el código del Pixel ya no se carga en `/plataforma`, pero la configuración es de la cuenta de Meta).
+
+### Información histórica (¿pudieron registrarse búsquedas personales?)
+
+- **Periodo expuesto como máximo:** desde el despliegue del PR #204 (`823196e`, 18 dic 2026, workflows de despliegue lanzados a las 15:00 UTC) hasta el despliegue de esta corrección. Antes de #204 no existía el panel ni sus `GET`.
+- **Tipología:** el texto escrito en el buscador del panel (nombre, correo o teléfono de interesados) como parámetro `q` de `GET /api/inmuebles/admin/consultas|resumen|estadisticas`, junto a los demás filtros (estado, modalidad, rango de ahorros, hipoteca, plazo…: datos económicos de compradores, pero sin identificar a nadie por sí solos).
+- **Sistemas en los que podría haber quedado (no verificable desde el repositorio):** (a) registros del ingress de Container Apps o diagnósticos de Static Web Apps, solo si alguien activó los registros de acceso HTTP; (b) `ContainerAppConsoleLogs_CL` no: la app nunca escribió URLs (ver la tabla anterior); (c) Meta: el Pixel informa de la URL de la **página** (`/plataforma`, que no cambia al buscar), no de las llamadas `fetch`; y no cabe descartar que leyera campos de formulario si la coincidencia avanzada automática estaba activa y quien administraba había aceptado las cookies de marketing.
+- **Conservación:** el workspace `log-ledens` se creó con retención de **30 días** (`deploy-new-subscription.sh`), así que cualquier registro del periodo caduca solo, como muy tarde, el **17 ene 2027**; el resto de destinos (si existen) tienen la suya.
+- **Consultas para comprobarlo** (Log Analytics `log-ledens`, desde `2026-12-18T15:00:00Z`):
+
+```kusto
+// Registros de la app y del sistema que contengan rutas de administración con parámetros
+union withsource=T ContainerAppConsoleLogs_CL, ContainerAppSystemLogs_CL
+| where TimeGenerated > datetime(2026-12-18T15:00:00Z)
+| where * has "/api/inmuebles/admin" and (* has "q=" or * has "%40" or * has "?")
+| project TimeGenerated, T
+
+// Si existe Application Insights / diagnósticos con URL de peticiones
+union isfuzzy=true AppRequests, AppDependencies, AppTraces, AzureDiagnostics
+| where TimeGenerated > datetime(2026-12-18T15:00:00Z)
+| where * has "/api/inmuebles/admin" and (* has "q=" or * has "%40")
+| take 100
+```
+
+- **Si aparece algo:** (1) no borrar nada a mano ni masivamente; anotar tabla, rango de fechas y volumen; (2) dejarlo caducar por retención (≤ 30 días) o, si el responsable de privacidad lo decide, usar la API de *purge* de Log Analytics acotada a esas filas (`/api/inmuebles/admin` + `q=`); (3) valorar si procede notificarlo según el RGPD (art. 33) con el DPO/asesor; (4) revisar quién tuvo acceso a ese workspace. **Los registros de auditoría (`audit_log`) no se tocan:** no contienen términos de búsqueda.

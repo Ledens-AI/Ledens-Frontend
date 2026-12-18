@@ -517,12 +517,14 @@ export class InmueblesService {
 
   // ── Administración (solo admin; datos personales y económicos) ───────────────
   // La lógica y sus consultas viven en ./admin.js; aquí solo se enlazan con el pool y el reloj.
-  adminList(query) { return admin.list(this.pool, query || {}, this.now()); }
-  adminSummary(query) { return admin.summary(this.pool, query || {}, this.now()); }
+  // Listado, indicadores y estadísticas reciben los criterios (búsqueda con datos personales incluida) del CUERPO
+  // de un POST, ya como objeto JSON; `admin.js` los valida de forma estricta. Solo leen: nunca escriben.
+  adminList(body) { return admin.list(this.pool, body, this.now()); }
+  adminSummary(body) { return admin.summary(this.pool, body, this.now()); }
   adminOptions() { return admin.options(this.pool); }
   adminDetail(id) { return admin.detail(this.pool, id, this.now()); }
   adminVisits(query) { return admin.visits(this.pool, query || {}, this.now()); }
-  adminStats(query) { return admin.stats(this.pool, query || {}, this.now()); }
+  adminStats(body) { return admin.stats(this.pool, body, this.now()); }
   adminSetStatus(actor, id, body) { return admin.update((fn) => tx(this.pool, fn), actor, id, body || {}); }
   adminWithdrawConsent(actor, id, purpose, via) { return admin.withdrawConsent((fn) => tx(this.pool, fn), actor, id, purpose, via); }
 }
