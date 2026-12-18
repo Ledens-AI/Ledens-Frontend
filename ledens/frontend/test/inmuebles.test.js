@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CONSENT_VERSION, PROPERTIES, consents, featureLabels, findProperty } from '../src/data/inmuebles.js';
-import { asksMortgage, asksSavings, buildPayload, emptyForm, validateForm } from '../src/lib/inmuebleForm.js';
+import { asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction } from '../src/lib/inmuebleForm.js';
 import { parseAttribution } from '../src/lib/attribution.js';
 import { buildListingSeo, buildPropertySeo, renderPageHtml } from '../src/lib/seoMeta.js';
 
@@ -80,6 +80,26 @@ test('form: consent boxes start unticked and are never required', () => {
   assert.deepEqual(p.consents, { propertyAlerts: true, renovationMarketing: false });
   assert.equal(p.consentVersion, CONSENT_VERSION);
   assert.equal(p.lang, 'en');
+});
+
+test('email verification: masked destination, six-digit code input, countdown and error actions', () => {
+  assert.equal(maskEmail('maria@gmail.com'), 'm•••@gmail.com');
+  assert.equal(maskEmail('  Ana.Gil@ledens.es '), 'A•••@ledens.es');
+  assert.equal(maskEmail('sin-arroba'), '');
+  assert.ok(!maskEmail('maria@gmail.com').includes('aria'));
+  assert.equal(normalizeCode('123 456'), '123456');
+  assert.equal(normalizeCode('12-34-56-78'), '123456');
+  assert.equal(normalizeCode('abc12'), '12');
+  assert.equal(isCodeComplete('123456'), true);
+  assert.equal(isCodeComplete('12345'), false);
+  assert.equal(isCodeComplete('12345a'), false);
+  assert.equal(secondsLeft(10_000, 4_500), 6);
+  assert.equal(secondsLeft(10_000, 20_000), 0);
+  assert.equal(verifyErrorAction('code_invalid'), 'retry');
+  assert.equal(verifyErrorAction('code_expired'), 'resend');
+  assert.equal(verifyErrorAction('too_many_attempts'), 'resend');
+  assert.equal(verifyErrorAction('verification_expired'), 'restart');
+  assert.equal(verifyErrorAction('desconocido'), 'retry');
 });
 
 test('attribution: UTM + entry path + referrer, nothing else from the query', () => {

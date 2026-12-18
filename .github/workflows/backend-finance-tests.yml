@@ -82,6 +82,10 @@ jobs:
         env:
           TOOLS_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_tools_test
         run: node --test test/herramientas.test.js
+      - name: Property buyer identity verification (OTP, atomicity, webhook association) on PostgreSQL 16
+        env:
+          INMUEBLES_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_inmuebles_test
+        run: node --test test/inmuebles.test.js
       - name: Frontend dependency installation
         working-directory: ledens/frontend
         run: npm ci

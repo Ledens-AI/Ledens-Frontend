@@ -112,7 +112,9 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                   <dt>Teléfono</dt><dd>{rec.contact.phone}</dd>
                   <dt>Correo electrónico</dt><dd>{rec.contact.email}</dd>
                   <dt>Idioma preferido</dt><dd>{LANGUAGE[rec.contact.language] || rec.contact.language}</dd>
-                  <dt>Verificación del correo</dt><dd><span className="fin-muted">No disponible: el formulario no verifica el correo electrónico.</span></dd>
+                  <dt>Verificación del correo</dt><dd>{rec.identity_verified_at
+                    ? <>Verificado con código <span className="fin-muted">({fmtDateTime(rec.identity_verified_at)}, hora de Madrid)</span></>
+                    : <span className="fin-muted">No verificado: consulta anterior a la verificación del correo.</span>}</dd>
                   <dt>Fecha de captación</dt><dd>{fmtDateTime(rec.captured_at)} <span className="fin-muted">(hora de Madrid)</span></dd>
                 </dl>
               </section>

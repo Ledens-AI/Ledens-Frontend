@@ -1,7 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {invitationMessage} from '../invitaciones/service.js';
 import {passwordLinkMessage} from '../auth/passwordLinks.js';
-import {visitReminderMessage,staffMessage} from '../marketing/mensajes.js';
+import {visitReminderMessage,staffMessage,emailVerificationMessage} from '../marketing/mensajes.js';
 const escape=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const reasons={duplicate_content:'El archivo ya estaba registrado; no se ha duplicado el documento',invoice_date_requires_review:'La fecha del documento no se ha validado',ocr_failed:'El extractor no ha podido leer el documento',ocr_rejected_document:'El extractor ha rechazado el documento',no_match:'No se ha encontrado un movimiento compatible',ambiguous_match:'Existen varios movimientos posibles',insufficient_evidence:'No hay evidencias suficientes para conciliar',auto_confirmed:'Conciliación automática confirmada',partial_or_existing_allocation:'Existen imputaciones previas o parciales',invoice_issue:'El documento requiere revisión',awaiting_evaluation:'Pendiente de evaluar'};
 const states={duplicate:'Duplicado detectado; documento conservado sin duplicar',received:'Recibido',ready:'Extracción correcta',review:'Revisión necesaria',archived:'Original archivado',pending:'Conciliación pendiente',matched:'Conciliado',Confirmado:'Conciliación confirmada',Revisar:'Conciliación en revisión',error:'Fallo técnico',replace_allocations:'Asignación a proyecto actualizada',recognition:'Validación contable actualizada',review_flag:'Revisión actualizada'};
@@ -12,7 +12,7 @@ export function formatAlert(a,context={}){
  return {subject:title.replace(/[\r\n]/g,' ').slice(0,250),html:'<h2>'+escape(label)+'</h2><p>'+escape(reasons[a.reason]||a.reason||'Operación completada')+'</p><p>Detalle del evento y estado actual (los importes conservan su signo):</p><pre>'+escape(JSON.stringify(detail,null,2))+'</pre><p><a href="https://ambitious-island-05d1d8a03.2.azurestaticapps.net/plataforma">Abrir Ledens</a></p>'};
 }
 export class AlertService{
- constructor(pool){this.pool=pool;}
+ constructor(pool,{now=()=>new Date()}={}){this.pool=pool;this.now=now;}
  async error({type='ingestion',documentId=null,reason='operation_failed',filename=null}){
   // Collapse identical errors within one hour, never persist bodies, tokens or exception messages.
   const bucket=new Date().toISOString().slice(0,13),key=createHash('sha256').update(JSON.stringify([type,documentId,reason,filename,bucket])).digest('hex');
@@ -24,12 +24,12 @@ export class AlertService{
    UPDATE ledens.transaction_alerts a SET lease_token=$1,lease_until=now()+interval '30 minutes',attempts=attempts+1 FROM pending p WHERE a.id=p.id RETURNING a.*`,[token]);
   const messages=[];
   for(const a of rows){
-   // Client invitations, password links and visit reminders go to the person, not to the fixed recipients (the Logic App sends to `to` when present);
+   // Client invitations, password links, visit reminders and email verification codes go to the person, not to the fixed recipients (the Logic App sends to `to` when present);
    // property_inquiry (marketing/mensajes.js) has no `to`, so it goes to the fixed recipients, built from the database at claim time.
    // One no longer open (accepted, revoked, used, expired or replaced since) is closed without sending.
-   const personal={invitation:invitationMessage,password_link:passwordLinkMessage,visit_reminder:visitReminderMessage,property_inquiry:staffMessage}[a.event_type];
+   const personal={invitation:invitationMessage,password_link:passwordLinkMessage,visit_reminder:visitReminderMessage,property_inquiry:staffMessage,email_verification:emailVerificationMessage}[a.event_type];
    if(personal){
-    const mail=await personal(this.pool,a);
+    const mail=await personal(this.pool,a,{now:this.now});
     if(mail)messages.push({id:a.id,lease_token:token,...mail});
     else await this.pool.query(`UPDATE ledens.transaction_alerts SET delivered_at=now(),lease_token=NULL,lease_until=NULL,last_error=$2 WHERE id=$1`,[a.id,`${a.event_type}_not_pending`]);
     continue;

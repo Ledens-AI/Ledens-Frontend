@@ -43,7 +43,7 @@ export default function PrivacidadEn() {
           </p>
           <div className="legal-meta">
             <div><i className="ri-calendar-line"></i> Last updated: <strong>18 December 2026</strong></div>
-            <div><i className="ri-file-text-line"></i> Version <strong>2.2</strong></div>
+            <div><i className="ri-file-text-line"></i> Version <strong>2.3</strong></div>
             <div><i className="ri-time-line"></i> Reading time: <strong>~8 min</strong></div>
           </div>
         </div>
@@ -244,6 +244,7 @@ export default function PrivacidadEn() {
               <li><strong>The two marketing boxes are independent and voluntary</strong>, are unticked by default and <strong>are never required to book a viewing</strong>. You can withdraw your consent at any time by writing to <a href="mailto:dpo@ledens.es">dpo@ledens.es</a>.</li>
               <li>We do not ask for ID, payslips, bank statements or any other financial documents. Your answers about the purchase are only used to prepare the viewing and for later review by a member of the team: <strong>no automated decisions are taken and nobody is turned away</strong> because of them.</li>
               <li>The origin of the visit is kept only in your browser's memory while you browse the site, without cookies, and is sent to us only if you submit the form. The form data is never sent to advertising or analytics platforms.</li>
+              <li><strong>Email verification:</strong> before saving your details we send a 6-digit code to that address to check that it is yours. Until you enter it, your answers are kept only temporarily and encrypted (30 minutes at most) and are deleted if it expires; no consent is recorded and nothing is made accessible. Verifying your email does not mean accepting marketing communications.</li>
               <li>Booking a viewing is <strong>not a reservation of the property</strong> and creates no contractual commitment.</li>
             </ul>
             <h3>Who else is involved</h3>
