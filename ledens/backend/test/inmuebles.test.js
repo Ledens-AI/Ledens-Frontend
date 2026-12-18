@@ -51,7 +51,9 @@ before(async () => {
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  await db.exec(await fs.readFile(new URL('../src/db/migrations/060_marketing_inmuebles.sql', import.meta.url), 'utf8'));
+  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql']) {
+    await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
+  }
   svc = new InmueblesService(pool, { env: ENV, now: () => clock });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: ENV }));
@@ -60,7 +62,7 @@ before(async () => {
     if (req.get('x-test-admin') !== '1') return res.status(req.get('x-test-role') ? 403 : 401).json({ error: 'no' });
     req.user = admin; next();
   };
-  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, consultLimiter: (_q, _r, n) => n() }));
+  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, consultLimiter: (_q, _r, n) => n(), sameOrigin: (_q, _r, n) => n() }));
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -325,23 +327,32 @@ test('notifications: 24 h reminder to the buyer only while the visit stands; sta
 });
 
 // ── Administración ───────────────────────────────────────────────────────────
+// El panel completo (filtros, paginación, ficha, agenda, estadísticas…) se prueba en
+// inmuebles-admin.test.js; aquí solo el contrato mínimo de acceso y auditoría del flujo anterior.
 test('admin: personal and financial data only for admins; status changes are audited', async () => {
   assert.equal((await fetch(`${base}/api/inmuebles/admin/consultas`)).status, 401);
   assert.equal((await fetch(`${base}/api/inmuebles/admin/consultas`, { headers: { 'x-test-role': 'jefe' } })).status, 403);
   const r = await fetch(`${base}/api/inmuebles/admin/consultas?inmueble=${SLUG}`, { headers: { 'x-test-admin': '1' } });
-  const { consultas } = await r.json();
+  const { consultas, total } = await r.json();
+  assert.equal(total, consultas.length);
   const maria = consultas.find((c) => c.email === 'maria@example.com');
   assert.equal(maria.purchase_mode, 'hipoteca');
   assert.equal(maria.savings_range, '75k_100k');
-  assert.equal(maria.utm_source, 'idealista');
-  assert.deepEqual(maria.consents, { property_alerts: 'granted', renovation_marketing: 'not_granted' });
+  assert.equal(maria.source, 'idealista');
+  // Lo demás (atribución completa, consentimientos, notas) va en la ficha.
+  const ficha = await (await fetch(`${base}/api/inmuebles/admin/consultas/${maria.id}`, { headers: { 'x-test-admin': '1' } })).json();
+  assert.equal(ficha.attribution.source, 'idealista');
+  assert.deepEqual(Object.fromEntries(Object.entries(ficha.consents.current).map(([k, v]) => [k, v.status])), { property_alerts: 'granted', renovation_marketing: 'not_granted' });
   const patch = (id, body) => fetch(`${base}/api/inmuebles/admin/consultas/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-test-admin': '1' }, body: JSON.stringify(body) });
   assert.equal((await patch(maria.id, { status: 'inventado' })).status, 400);
   assert.equal((await patch('00000000-0000-4000-8000-0000000000aa', { status: 'visita_realizada' })).status, 404);
   const ok = await patch(maria.id, { status: 'visita_realizada', note: 'Vino con su pareja' });
   assert.equal((await ok.json()).status, 'visita_realizada');
-  const log = await q('SELECT action, detail FROM audit_log');
-  assert.deepEqual(log, [{ action: 'Estado de interesado modificado', detail: 'pendiente_de_visita → visita_realizada' }]);
+  const log = await q('SELECT action, detail FROM audit_log ORDER BY id');
+  assert.deepEqual(log, [
+    { action: 'Estado de interesado modificado', detail: 'pendiente_de_visita → visita_realizada' },
+    { action: 'Nota interna de interesado modificada', detail: 'Nota añadida (18 caracteres)' },
+  ]);
   // Y el panel público de estado no expone nada de esto.
   assert.equal((await fetch(`${base}/api/inmuebles/consultas`)).status, 404);
 });

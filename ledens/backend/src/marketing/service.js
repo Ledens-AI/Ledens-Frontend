@@ -1,23 +1,18 @@
-import { audit } from '../db/audit.js';
+import { HttpError } from './errors.js';
+import * as admin from './admin.js';
 import {
   INQUIRY_METADATA_KEY, buildAnonymousBookingUrl, buildBookingUrl, isBookingEnabled, isToken, manageUrl,
   bookingBaseUrl, newToken, sha256, verifyCalSignature,
 } from './cal.js';
 import { isWithinVisitHours } from './schedule.js';
-import { INQUIRY_STATUSES, cleanText, validateInquiry } from './validation.js';
+import { cleanText, validateInquiry } from './validation.js';
 
 // Casos de uso de la comercialización de inmuebles (ver ledens/backend/INMUEBLES.md).
 // Todas las consultas SQL van parametrizadas. Nada de lo que se guarda (datos de
 // contacto, respuestas económicas) se escribe en logs: los errores solo registran el
 // código del fallo.
 
-export class HttpError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+export { HttpError };
 
 const MAX_SUBMISSIONS_PER_HOUR = 5;
 const REMINDER_LEAD_MS = 24 * 3600_000;
@@ -96,6 +91,8 @@ export class InmueblesService {
         [data.fullName, data.email, data.phone, data.lang],
       )).rows[0];
 
+      const prev = (await db.query(
+        'SELECT status FROM marketing.property_inquiries WHERE property_id = $1 AND contact_id = $2', [prop.id, contact.id])).rows[0];
       const a = data.attribution;
       // Primera captación: si la consulta ya traía atribución no se sobrescribe.
       const keep = `(property_inquiries.utm_source IS NOT NULL OR property_inquiries.entry_url IS NOT NULL OR property_inquiries.referrer IS NOT NULL)`;
@@ -117,6 +114,10 @@ export class InmueblesService {
         [prop.id, contact.id, bookingOn ? 'pendiente_de_visita' : 'nuevo_interesado', sha256(token),
           a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.entry_url, a.referrer, a.captured_at, bookingOn],
       )).rows[0];
+
+      if (!prev || prev.status !== inquiry.status) {
+        await admin.recordEvent(db, { inquiryId: inquiry.id, from: prev?.status ?? null, to: inquiry.status, source: 'formulario' });
+      }
 
       const { rows: [recent] } = await db.query(
         `SELECT count(*)::int AS n FROM marketing.buyer_qualifications WHERE inquiry_id = $1 AND created_at > now() - interval '1 hour'`, [inquiry.id]);
@@ -305,48 +306,23 @@ export class InmueblesService {
   /** Estado comercial: con visita confirmada → «Visita confirmada»; sin ninguna → vuelve a «Pendiente de visita». */
   async #syncInquiryStatus(db, inq) {
     const confirmed = (await db.query(`SELECT 1 FROM marketing.appointments WHERE inquiry_id = $1 AND status = 'confirmed' LIMIT 1`, [inq.id])).rows.length > 0;
-    if (confirmed) {
-      await db.query(`UPDATE marketing.property_inquiries SET status = 'visita_confirmada', updated_at = now()
-                       WHERE id = $1 AND status IN ('nuevo_interesado', 'pendiente_de_visita')`, [inq.id]);
-    } else {
-      await db.query(`UPDATE marketing.property_inquiries SET status = 'pendiente_de_visita', updated_at = now()
-                       WHERE id = $1 AND status = 'visita_confirmada'`, [inq.id]);
-    }
+    const [to, fromStates] = confirmed ? ['visita_confirmada', ['nuevo_interesado', 'pendiente_de_visita']] : ['pendiente_de_visita', ['visita_confirmada']];
+    // El estado anterior se lee con la fila bloqueada: el histórico dice lo que de verdad había.
+    const moved = await db.query(
+      `WITH old AS (SELECT id, status FROM marketing.property_inquiries WHERE id = $1 FOR UPDATE)
+       UPDATE marketing.property_inquiries i SET status = $2, updated_at = now()
+         FROM old WHERE i.id = old.id AND old.status = ANY($3::text[]) RETURNING old.status AS from_status`, [inq.id, to, fromStates]);
+    if (moved.rows.length) await admin.recordEvent(db, { inquiryId: inq.id, from: moved.rows[0].from_status, to, source: 'cal' });
   }
 
   // ── Administración (solo admin; datos personales y económicos) ───────────────
-  async adminList({ slug = null, status = null } = {}) {
-    if (status && !INQUIRY_STATUSES.includes(status)) throw new HttpError(400, 'status_invalid', 'Estado no válido');
-    const { rows } = await this.pool.query(
-      `SELECT i.id, p.slug, i.status, i.created_at, i.updated_at, i.internal_note,
-              c.full_name, c.email, c.phone, c.language,
-              i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.entry_url, i.referrer, i.captured_at,
-              q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
-              a.starts_at AS visit_starts_at, a.ends_at AS visit_ends_at, a.manage_url AS visit_manage_url,
-              (SELECT jsonb_object_agg(x.purpose, x.status) FROM (
-                 SELECT DISTINCT ON (purpose) purpose, status FROM marketing.consents WHERE contact_id = c.id ORDER BY purpose, recorded_at DESC) x) AS consents
-         FROM marketing.property_inquiries i
-         JOIN marketing.properties p ON p.id = i.property_id
-         JOIN marketing.contacts c ON c.id = i.contact_id
-         LEFT JOIN LATERAL (SELECT * FROM marketing.buyer_qualifications WHERE inquiry_id = i.id ORDER BY created_at DESC LIMIT 1) q ON true
-         LEFT JOIN LATERAL (SELECT * FROM marketing.appointments WHERE inquiry_id = i.id AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1) a ON true
-        WHERE ($1::text IS NULL OR p.slug = $1) AND ($2::text IS NULL OR i.status = $2)
-        ORDER BY i.created_at DESC LIMIT 200`, [slug, status]);
-    return rows;
-  }
-
-  async adminSetStatus(actor, id, { status, note }) {
-    if (!INQUIRY_STATUSES.includes(status)) throw new HttpError(400, 'status_invalid', 'Estado no válido');
-    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
-    const cleanNote = note === undefined ? undefined : cleanText(note, 2000) || null;
-    return tx(this.pool, async (db) => {
-      const before = (await db.query('SELECT status FROM marketing.property_inquiries WHERE id = $1 FOR UPDATE', [id])).rows[0];
-      if (!before) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
-      const { rows: [row] } = await db.query(
-        `UPDATE marketing.property_inquiries SET status = $2, internal_note = CASE WHEN $4::boolean THEN $3 ELSE internal_note END, updated_at = now()
-          WHERE id = $1 RETURNING id, status, internal_note`, [id, status, cleanNote ?? null, cleanNote !== undefined]);
-      await audit({ actor, action: 'Estado de interesado modificado', target: { label: `Consulta ${id}` }, detail: `${before.status} → ${status}` }, db);
-      return row;
-    });
-  }
+  // La lógica y sus consultas viven en ./admin.js; aquí solo se enlazan con el pool y el reloj.
+  adminList(query) { return admin.list(this.pool, query || {}, this.now()); }
+  adminSummary(query) { return admin.summary(this.pool, query || {}, this.now()); }
+  adminOptions() { return admin.options(this.pool); }
+  adminDetail(id) { return admin.detail(this.pool, id, this.now()); }
+  adminVisits(query) { return admin.visits(this.pool, query || {}, this.now()); }
+  adminStats(query) { return admin.stats(this.pool, query || {}, this.now()); }
+  adminSetStatus(actor, id, body) { return admin.update((fn) => tx(this.pool, fn), actor, id, body || {}); }
+  adminWithdrawConsent(actor, id, purpose, via) { return admin.withdrawConsent((fn) => tx(this.pool, fn), actor, id, purpose, via); }
 }
