@@ -543,6 +543,35 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
     if (!out.length) { setEditing(false); return; }
     onDeclare(out);
   };
+  // While editing, the progress figures follow the sliders exactly as the server will compute them
+  // (presupuestos/service.js obra(): executed caps each line at its quantity, consumed does not;
+  // the obra's amounts carry each presupuesto's discount factor; the lines' own do not).
+  const live = (() => {
+    if (!editing) return null;
+    const before = initial();
+    const cents = (v) => Math.round(Number(v) * 100);
+    const pc = (part, whole) => (whole > 0 ? Math.round(part / whole * 1000) / 10 : 0);
+    const gross = {};
+    for (const c of o.chapters) gross[c.presupuesto.id] = (gross[c.presupuesto.id] || 0) + cents(c.base);
+    let ex = 0, co = 0;
+    const chapters = {};
+    for (const c of o.chapters) {
+      const g = gross[c.presupuesto.id], d = (o.discounts || []).find((x) => x.presupuesto.id === c.presupuesto.id);
+      const k = d && g > 0 ? (g - cents(d.amount)) / g : 1;
+      let ce = 0, cc = 0;
+      for (const i of c.items) {
+        const p = values[i.id] === before[i.id] ? null : parseDecimal(values[i.id], 2);
+        const done = p === null ? Number(i.executed) : Math.round(Number(i.quantity) * Number(p) / 100 * 10000) / 10000;
+        const price = Number(i.unitPrice);
+        ce += Math.min(done, Number(i.quantity)) * price * 100; cc += done * price * 100;
+      }
+      ex += ce * k; co += cc * k;
+      chapters[c.id] = { executionPct: pc(ce, cents(c.base)), consumed: cc / 100, consumedPct: pc(cc, cents(c.base)) };
+    }
+    const base = cents(o.base);
+    return { obra: { executedAmount: ex / 100, consumed: co / 100, executionPct: pc(ex, base), consumedPct: pc(co, base) }, chapters };
+  })();
+  const ob = live ? { ...o, ...live.obra } : o;
   if (!o.startDate) {
     return <Empty icon="ri-calendar-line" title={t.noStart} text={t.noStartText} />;
   }
@@ -563,15 +592,17 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
           the project page, with pendiente de cobro, costes and resultado). */}
       <div className="fin-kpis">
         <Kpi label={t.current} value={eur(o.total)} icon="ri-money-euro-circle-line" hint={t.currentHint(eur(o.base), eur(o.vat), doc.ampliaciones.some((a) => a.phase === 'aprobado'), o.discount ? eur(o.discount) : null)} />
-        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-hammer-line"></i>{t.executionObra}</span><Progress value={o.executionPct} color="#5567AE" /><span className="fin-kpi-hint">{t.executed(eur(o.executedAmount))}</span></div>
-        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-pie-chart-line"></i>{t.consumed}</span><Progress value={o.consumedPct} color={o.consumedPct > 100 ? '#D14A4A' : '#55A89D'} /><span className="fin-kpi-hint">{t.ofExVat(eur(o.consumed), eur(o.base))}</span></div>
+        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-hammer-line"></i>{t.executionObra}</span><Progress value={ob.executionPct} color="#5567AE" /><span className="fin-kpi-hint">{t.executed(eur(ob.executedAmount))}</span></div>
+        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-pie-chart-line"></i>{t.consumed}</span><Progress value={ob.consumedPct} color={ob.consumedPct > 100 ? '#D14A4A' : '#55A89D'} /><span className="fin-kpi-hint">{t.ofExVat(eur(ob.consumed), eur(o.base))}</span></div>
         {o.cobrado != null ? <Kpi label={t.paid} value={eur(o.cobrado)} icon="ri-hand-coin-line" hint={t.paidHint(Number(o.total) > 0 ? pct(Math.round(Number(o.cobrado) / Number(o.total) * 1000) / 10) : null)} /> : null}
         <Kpi label={t.dates} value={fecha(o.startDate)} icon="ri-calendar-line" hint={o.endDate ? t.plannedEnd(fecha(o.endDate)) : t.noEnd} />
       </div>
       <p className="fin-muted fin-small">{t.obraExplain}{o.discount ? ` ${t.obraDiscountNote}` : ''}</p>
       {actions}
       {editing ? <p className="fin-warn"><i className="ri-information-line"></i>Indica el avance de cada partida de 0 a 100 %. Solo se guardan las que cambies, y el cliente lo verá al momento.</p> : null}
-      {o.chapters.map((c) => (
+      {o.chapters.map((c0) => {
+        const c = live ? { ...c0, ...live.chapters[c0.id] } : c0;
+        return (
         <div className="fin-card is-flush" key={c.id}>
           <div className="obr-chapter-head">
             <div><h2>{tr(c, 'name')}</h2>{c.presupuesto.ampliacion ? <span className="fin-muted fin-small">{t.extension(c.presupuesto.ref)}</span> : null}</div>
@@ -612,7 +643,8 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
             </table>
           </div>
         </div>
-      ))}
+        );
+      })}
       {editing ? actions : null}
     </div>
   );
