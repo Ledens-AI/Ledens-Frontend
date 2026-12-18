@@ -26,7 +26,12 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
   const shell = useRef(null);
   const noteRef = useRef(null);
 
-  const load = useCallback(() => api.detail(id).then((d) => { setRec(d); setStatus(d.status); setNote(d.internal_note || ''); setError(''); return d; }, (e) => { setError(e.message); return null; }), [id]);
+  // `keepDraft`: refresca los datos (p. ej. consentimientos) sin pisar lo que el administrador
+  // está escribiendo en el estado o la nota y aún no ha guardado.
+  const load = useCallback((keepDraft = false) => api.detail(id).then((d) => {
+    setRec(d); if (!keepDraft) { setStatus(d.status); setNote(d.internal_note || ''); } setError('');
+    return d;
+  }, (e) => { setError(e.message); return null; }), [id]);
   useEffect(() => { setRec(null); setSaved(false); setFormError(''); load(); }, [load]);
 
   // «Notas» y «Visitas» de la tabla abren la ficha ya situada en su apartado.
@@ -71,7 +76,7 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
     setWithdraw((w) => ({ ...w, saving: true, error: '' }));
     try {
       await api.withdraw(rec.id, withdraw.purpose, withdraw.via);
-      await load();
+      await load(true);
       onChanged?.();
       setWithdraw(null);
       toast?.('Retirada del consentimiento registrada.');
@@ -94,7 +99,7 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
           <button type="button" className="fin-iconbtn" aria-label="Cerrar la ficha" onClick={close}><i className="ri-close-line"></i></button>
         </div>
         <div className="fin-drawer-body">
-          {error ? <ErrorBox message={error} onRetry={load} /> : null}
+          {error ? <ErrorBox message={error} onRetry={() => load()} /> : null}
           {!rec && !error ? <div className="fin-loading">Cargando la ficha…</div> : null}
           {rec ? (
             <>

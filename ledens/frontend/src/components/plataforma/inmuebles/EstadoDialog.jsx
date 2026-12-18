@@ -9,23 +9,33 @@ import { Dialog } from '../finanzas/ui.jsx';
  * rechaza y se recarga la lista en vez de pisar el cambio. */
 export default function EstadoDialog({ row, onClose, onDone }) {
   const [status, setStatus] = useState(row.status);
+  // Versión que se leyó (estado y `updated_at`): tras un 409 se vuelve a leer, para que
+  // «revisa y vuelve a guardar» pueda funcionar sin cerrar el diálogo.
+  const [base, setBase] = useState({ status: row.status, updatedAt: row.updated_at });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const save = async () => {
     setSaving(true); setError('');
     try {
-      const r = await api.update(row.id, { status, updatedAt: row.updated_at });
+      const r = await api.update(row.id, { status, updatedAt: base.updatedAt });
       onDone(r, `${row.full_name}: ${statusInfo(status).label}.`);
     } catch (e) {
       setSaving(false); setError(e.message);
-      if (e.status === 409) onDone(null, null); // refresca la lista de fondo; el aviso se queda aquí
+      if (e.status === 409) {
+        onDone(null, null); // refresca la lista de fondo; el aviso se queda aquí
+        try {
+          const d = await api.detail(row.id);
+          setBase({ status: d.status, updatedAt: d.updated_at });
+          setError(`${e.message} Ahora está en «${statusInfo(d.status).label}»: elige el estado y guarda de nuevo.`);
+        } catch { /* el aviso del servidor ya explica qué hacer; sin la versión nueva hay que reabrir */ }
+      }
     }
   };
   return (
     <Dialog title="Cambiar estado comercial" onClose={saving ? undefined : onClose}
       actions={<>
         <button type="button" className="fin-btn" onClick={onClose} disabled={saving}>Cancelar</button>
-        <button type="button" className="fin-btn is-primary" onClick={save} disabled={saving || status === row.status}>{saving ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="fin-btn is-primary" onClick={save} disabled={saving || status === base.status}>{saving ? 'Guardando…' : 'Guardar'}</button>
       </>}>
       <p><strong>{row.full_name}</strong><span className="fin-muted"> · {row.property_title}</span></p>
       <label className="fin-field"><span>Estado comercial</span>
