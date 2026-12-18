@@ -15,6 +15,7 @@ import { createInvitacionesRouter } from './routes/invitaciones.js';
 import { createHerramientasRouter } from './routes/herramientas.js';
 import { createAsistenteRouter } from './routes/asistente.js';
 import { createMcpRouter } from './routes/mcp.js';
+import { createInmueblesRouter, createInmueblesWebhookRouter } from './routes/inmuebles.js';
 import bridgeRouter from './routes/bridge.js';
 import financeRouter from './routes/finance.js';
 
@@ -48,6 +49,8 @@ export function createApp() {
   // MCP server (off unless MCP_ENABLED=true): before the shared JSON parser, so
   // a malformed body gets a JSON-RPC parse error from its own parser.
   app.use('/api/mcp', createMcpRouter());
+  // Webhook de Cal.com (visitas a inmuebles): también antes del parser JSON, la firma es del cuerpo exacto.
+  app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter());
   app.use(express.json({ limit: '64kb' }));
   app.use(cookieParser());
   // credentials: true lets the session cookie travel on cross-origin calls
@@ -65,6 +68,8 @@ export function createApp() {
   app.use('/api/invitaciones', createInvitacionesRouter());
   app.use('/api/herramientas', createHerramientasRouter());
   app.use('/api/asistente', createAsistenteRouter());
+  // Comercialización de inmuebles: público (con sus propios límites) + panel de admin.
+  app.use('/api/inmuebles', createInmueblesRouter());
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,

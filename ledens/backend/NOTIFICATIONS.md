@@ -43,3 +43,5 @@ Para las alertas no hay nuevas variables de entorno de backend (las invitaciones
 ## Estado de activación
 
 Activo y verificado (4 Nov 2026): la conexión Outlook `office365-ledens-alerts` está `Connected`, la Logic App `ledens-transaction-alerts` está `Enabled` y corre cada 5 minutos; una entrega real de `password_link` se comprobó de extremo a extremo (`Claim_messages` → `Send_email` → `Mark_delivered`, los tres `Succeeded`). Las invitaciones de cliente usan la misma cola y Logic App, así que también deberían entregarse — si una parece no haber llegado, reenviarla cuenta como una entrega nueva, no hace falta reactivar nada.
+
+Los **inmuebles en venta** (migración 060, `src/marketing/mensajes.js`) usan la misma cola: `event_type = 'property_inquiry'` (aviso interno de nueva consulta o cambio de visita; solo ids en `payload`, sin ahorros ni hipoteca) y `event_type = 'visit_reminder'` (recordatorio al comprador 24 h antes, `next_attempt_at = inicio - 24 h`; se cierra sin enviar si la cita ya no está confirmada, cambió o pasó). El contenido se construye al reclamar. Ver `INMUEBLES.md`.
