@@ -115,6 +115,7 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                   <dt>Verificación del correo</dt><dd>{rec.identity_verified_at
                     ? <>Verificado con código <span className="fin-muted">({fmtDateTime(rec.identity_verified_at)}, hora de Madrid)</span></>
                     : <span className="fin-muted">No verificado: consulta anterior a la verificación del correo.</span>}</dd>
+                  <dt>Cuenta en Ledens</dt><dd>{rec.contact.has_account ? 'Vinculada a una cuenta registrada' : <span className="fin-muted">Sin cuenta vinculada (consulta anterior a la cuenta obligatoria, o cuenta eliminada).</span>}</dd>
                   <dt>Fecha de captación</dt><dd>{fmtDateTime(rec.captured_at)} <span className="fin-muted">(hora de Madrid)</span></dd>
                 </dl>
               </section>

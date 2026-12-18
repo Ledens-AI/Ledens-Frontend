@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { apiErrorText } from '../i18n/apiErrors.js';
+import { oauthHref } from '../lib/inmuebleForm.js';
 import logo from '../assets/logo-ledens-isotype.png';
 
 /* ─── Icons ─────────────────────────────────────────────────────────────── */
@@ -256,10 +257,10 @@ export default function AuthPage() {
               routes/oauth.js), so there's nothing for the frontend to do but
               navigate there. Apple (#13) has no backend route yet. */}
           <div className="auth-social">
-            <a className="auth-btn-social" href="/api/auth/google">
+            <a className="auth-btn-social" href={oauthHref('google', redirectTo)}>
               <GoogleIcon /> {t.google}
             </a>
-            <a className="auth-btn-social" href="/api/auth/microsoft">
+            <a className="auth-btn-social" href={oauthHref('microsoft', redirectTo)}>
               <MicrosoftIcon /> {t.microsoft}
             </a>
             <button className="auth-btn-social" type="button" disabled>

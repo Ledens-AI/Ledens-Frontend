@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CONSENT_VERSION, PROPERTIES, consents, featureLabels, findProperty } from '../src/data/inmuebles.js';
-import { asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction } from '../src/lib/inmuebleForm.js';
+import { accountName, asksMortgage, asksSavings, buildPayload, emptyForm, inmuebleDestino, oauthHref, visitPath, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction } from '../src/lib/inmuebleForm.js';
 import { parseAttribution } from '../src/lib/attribution.js';
 import { buildListingSeo, buildPropertySeo, renderPageHtml } from '../src/lib/seoMeta.js';
 
@@ -47,7 +47,7 @@ test('form: required fields, name/email/phone shapes', () => {
   assert.deepEqual(validateForm(valid()), {});
   assert.equal(validateForm({ ...valid(), fullName: 'Madonna' }).fullName, 'name');
   assert.equal(validateForm({ ...valid(), fullName: '' }).fullName, 'required');
-  assert.equal(validateForm({ ...valid(), email: 'x@y' }).email, 'email');
+  assert.equal(validateForm({ ...valid(), email: 'x@y' }).email, undefined); // el correo es el de la cuenta, no un campo
   assert.equal(validateForm({ ...valid(), phone: '12345' }).phone, 'phone');
   assert.equal(validateForm({ ...valid(), phone: '0044 7700 900123' }).phone, undefined);
   assert.equal(validateForm({ ...valid(), purchaseTimeframe: '' }).purchaseTimeframe, 'required');
@@ -148,4 +148,19 @@ test('SEO: values are escaped (attributes and JSON-LD cannot break out)', () => 
   const html = renderPageHtml('<head><title>x</title></head>', buildPropertySeo(p, 'es', 'https://ledens.test'));
   assert.ok(!html.includes('</script><script>alert'));
   assert.ok(html.includes('A &quot;B&quot; &amp; &lt;c&gt;'));
+});
+
+test('account gate: the form starts from the account name, the email is never sent, and OAuth returns to the visit', () => {
+  assert.equal(accountName({ name: 'Ana Belén Ortega', email: 'ana@example.com' }), 'Ana Belén Ortega');
+  assert.equal(accountName({ name: 'ana@example.com', email: 'ana@example.com' }), ''); // cuentas sin nombre guardan el correo como nombre
+  assert.equal(accountName(null), '');
+  assert.equal(emptyForm({ name: 'Ana Belén Ortega', email: 'a@b.es' }).fullName, 'Ana Belén Ortega');
+  assert.equal('email' in emptyForm(), false);
+  assert.equal('email' in buildPayload(valid(), { lang: 'es', consentVersion: CONSENT_VERSION }), false);
+  assert.equal(visitPath('mijas-diamante-44'), '/inmuebles/mijas-diamante-44#visita');
+  assert.equal(inmuebleDestino('/inmuebles/mijas-diamante-44#visita'), 'inmueble.mijas-diamante-44');
+  assert.equal(oauthHref('google', '/inmuebles/mijas-diamante-44#visita'), '/api/auth/google?destino=inmueble.mijas-diamante-44');
+  assert.equal(oauthHref('microsoft', '/plataforma'), '/api/auth/microsoft');
+  assert.equal(inmuebleDestino('/inmuebles/../x'), null);
+  assert.equal(inmuebleDestino('//evil.com/inmuebles/a'), null);
 });

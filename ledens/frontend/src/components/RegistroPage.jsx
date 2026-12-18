@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { apiErrorText } from '../i18n/apiErrors.js';
+import { oauthHref } from '../lib/inmuebleForm.js';
 import LangSwitch from '../i18n/LangSwitch.jsx';
 import logo from '../assets/logo-ledens-isotype.png';
 import '../styles/registro.css';
@@ -141,6 +142,10 @@ const BENEFIT_ICONS = ['ri-file-list-3-line', 'ri-camera-line', 'ri-chat-3-line'
  * ───────────────────────────────────────────────────────────────────────── */
 export default function RegistroPage() {
   const navigate = useNavigate();
+  // `?redirect=` solo admite rutas internas (p. ej. la visita de un inmueble); sin él, la plataforma.
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect');
+  const afterRegister = rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/plataforma';
   const { user, refresh } = useAuth();
   const { lang } = useI18n();
   const t = TXT[lang];
@@ -156,7 +161,7 @@ export default function RegistroPage() {
   const refs = useRef({});
 
   // Already logged in (e.g. back here by mistake) — nothing to register.
-  useEffect(() => { if (user) navigate('/plataforma'); }, [user, navigate]);
+  useEffect(() => { if (user) navigate(afterRegister); }, [user, navigate, afterRegister]);
 
   const touch = (...names) => setTouched(prev => {
     const next = new Set(prev);
@@ -232,7 +237,7 @@ export default function RegistroPage() {
         return;
       }
       await refresh();
-      navigate('/plataforma');
+      navigate(afterRegister);
     } catch {
       setAlert({ title: 'netTitle', msg: 'netMsg' });
     } finally {
@@ -293,7 +298,7 @@ export default function RegistroPage() {
           <div className="reg-topbar">
             <Link to="/" className="reg-back"><i className="ri-arrow-left-line"></i> {t.back}</Link>
             <span className="reg-topbar-right">
-              <span>{t.haveAccount} <Link to="/auth" className="reg-strong">{t.login}</Link></span>
+              <span>{t.haveAccount} <Link to={afterRegister === '/plataforma' ? '/auth' : `/auth?redirect=${encodeURIComponent(afterRegister)}`} className="reg-strong">{t.login}</Link></span>
               <LangSwitch />
             </span>
           </div>
@@ -303,8 +308,8 @@ export default function RegistroPage() {
               <p className="reg-sub">{t.sub}</p>
               <div className="reg-social">
                 {/* Plain links: the backend runs the whole OAuth redirect (routes/oauth.js). */}
-                <a className="reg-btn-social" href="/api/auth/google"><GoogleIcon />Google</a>
-                <a className="reg-btn-social" href="/api/auth/microsoft"><MicrosoftIcon />Microsoft</a>
+                <a className="reg-btn-social" href={oauthHref('google', afterRegister)}><GoogleIcon />Google</a>
+                <a className="reg-btn-social" href={oauthHref('microsoft', afterRegister)}><MicrosoftIcon />Microsoft</a>
               </div>
               <div className="reg-divider">{t.orEmail}</div>
 
