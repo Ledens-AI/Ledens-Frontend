@@ -175,6 +175,13 @@ test('security: every admin endpoint refuses anonymous users, other roles and wr
 });
 
 // ── Alta, edición y persistencia ─────────────────────────────────────────────
+test('create: the municipality is appended to the slug only when the title does not already mention it', async () => {
+  const a = await newDraft({ titleEs: 'Ático con vistas al mar en Marbella', municipality: 'Marbella' });
+  assert.equal(a.property.slug, 'atico-con-vistas-al-mar-en-marbella');
+  const b = await newDraft({ titleEs: 'Casa con jardín', municipality: 'Mijas' });
+  assert.equal(b.property.slug, 'casa-con-jardin-mijas');
+});
+
 test('create → edit persists every section, reads unknown values as null and zero as zero', async () => {
   const d = await newDraft({ titleEs: 'Ático con vistas al mar', municipality: 'Marbella' });
   assert.equal(d.property.status, 'draft');

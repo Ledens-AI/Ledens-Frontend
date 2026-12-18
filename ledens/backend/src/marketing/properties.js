@@ -161,7 +161,10 @@ export class PropertiesService {
       await db.query('SELECT pg_advisory_xact_lock(727002)');
       const { rows: [{ next }] } = await db.query(`SELECT COALESCE(max(substring(reference from '^INM-([0-9]+)$')::int), 0) + 1 AS next FROM marketing.properties`);
       const reference = f.reference || `INM-${String(next).padStart(4, '0')}`;
-      const wanted = f.slug || slugify([f.titleEs, f.municipality].filter(Boolean).join(' ')) || `borrador-${randomBytes(4).toString('hex')}`;
+      const titleSlug = slugify(f.titleEs || '');
+      const muniSlug = slugify(f.municipality || '');
+      // El municipio solo se añade si el título aún no lo menciona (evita «…-marbella-marbella»).
+      const wanted = f.slug || slugify([f.titleEs, muniSlug && !(`-${titleSlug}-`).includes(`-${muniSlug}-`) ? f.municipality : ''].filter(Boolean).join(' ')) || `borrador-${randomBytes(4).toString('hex')}`;
       const slug = f.slug ? f.slug : await this.#freeSlug(db, wanted);
       if (f.slug && (await db.query('SELECT 1 FROM marketing.properties WHERE slug = $1 UNION ALL SELECT 1 FROM marketing.property_slug_history WHERE slug = $1', [slug])).rows.length) {
         bad('slug', 'slug_taken', 'Ese identificador ya está en uso');
