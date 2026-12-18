@@ -9,10 +9,11 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Páginas públicas `/inmuebles`, `/inmuebles/:slug` | `frontend/src/components/inmuebles/`, datos en `frontend/src/data/inmuebles.js` |
 | Metadatos SEO (título, descripción, canonical, Open Graph, JSON-LD) | `frontend/src/lib/seoMeta.js`; el plugin de `vite.config.js` pre-renderiza `dist/inmuebles[/slug]/index.html` y añade las rutas a `staticwebapp.config.json` |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage |
-| Esquema `marketing` | `backend/src/db/migrations/060_marketing_inmuebles.sql` y `061_marketing_verificacion_email.sql` (verificación del correo) |
+| Esquema `marketing` | `backend/src/db/migrations/060_marketing_inmuebles.sql` y `062_marketing_verificacion_email.sql` (verificación del correo) |
 | Lógica | `backend/src/marketing/` (`validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`) |
 | API | `backend/src/routes/inmuebles.js` |
-| Tests | `backend/test/inmuebles.test.js`, `frontend/test/inmuebles.test.js` |
+| Panel de gestión comercial (admins) | `/plataforma` → Inmuebles: `frontend/src/components/plataforma/inmuebles/` (Interesados, Agenda de visitas, Captación), estilos `frontend/src/styles/inmueblesAdmin.css`; lógica `backend/src/marketing/admin.js`, migración `061_marketing_panel_interesados.sql` |
+| Tests | `backend/test/inmuebles.test.js`, `backend/test/inmuebles-admin.test.js`, `frontend/test/inmuebles.test.js`, `frontend/test/inmuebles-admin.test.js` |
 
 ## Flujo
 
@@ -27,7 +28,7 @@ Tres pasos en `VisitFlow.jsx`: **1 Tus datos → 2 Verifica tu correo → 3 Elig
 
 Consentimientos: dos casillas independientes, desmarcadas y opcionales (`property_alerts`, `renovation_marketing`); nunca condicionan la visita. **Verificar el correo no es un consentimiento comercial**: solo se registran las casillas marcadas en la solicitud verificada, y nada antes de verificar. Cada una es una fila de `marketing.consents` (propósito, estado, fecha UTC, versión del texto, idioma, origen). Es append-only (un trigger rechaza `UPDATE`).
 
-## Verificación del correo (corrección de seguridad de la 061)
+## Verificación del correo (corrección de seguridad de la 062)
 
 **Vulnerabilidad corregida.** La primera versión identificaba al contacto solo por su email, sin comprobar que fuera suyo: cualquiera podía sobrescribir nombre/teléfono/idioma de un contacto existente, añadirle precualificaciones y consentimientos comerciales falsos, rotar el token de una consulta ajena y, con el email, obtener el estado y el enlace de gestión de las citas de otra persona; el webhook además asociaba reservas «a ojo» por el correo del asistente.
 
@@ -57,10 +58,18 @@ Se acabó la asociación automática por correo. Una reserva nueva se asocia sol
 | POST | `/api/inmuebles/consultas/reenviar-codigo` | público, `{ verificationId }`; límite 8 / 15 min por IP; 429 `resend_too_soon` (+`retryAfterSeconds`) / `too_many_codes`; 410 `verification_expired` |
 | POST | `/api/inmuebles/consultas/estado` | público, con el token de acceso de la consulta en el cuerpo (nunca en la URL); exige identidad verificada y token vigente; devuelve solo el estado de **esa** consulta |
 | POST | `/api/inmuebles/webhooks/cal` | firma HMAC-SHA256 (`X-Cal-Signature-256`) sobre el cuerpo en bruto; 404 si no hay `CAL_WEBHOOK_SECRET` |
-| GET | `/api/inmuebles/admin/consultas` | solo admin |
-| PATCH | `/api/inmuebles/admin/consultas/:id` | solo admin; `{ status, note? }`; queda en `audit_log` |
+| GET | `/api/inmuebles/admin/consultas` | solo admin. Listado **paginado en servidor** (`pagina`, `tam` ≤ 100, por defecto 25) con `orden` = `captacion` \| `visita` \| `estado` y `dir`; filtros `inmueble`, `estado`, `modalidad`, `ahorros`, `hipoteca`, `plazo`, `origen`, `desde`, `hasta` (días de Madrid), `visitas` = `con` \| `sin`, búsqueda `q` (nombre, teléfono, correo; sin distinguir acentos). Devuelve `{ consultas, total, pagina, tam, orden, dir }`, solo con las columnas de la tabla |
+| GET | `/api/inmuebles/admin/resumen` | solo admin. Indicadores calculados en SQL sobre **todos** los registros que cumplen los mismos filtros: `contacts` (personas únicas), `inquiries`, `new_last_7_days`, `visits_pending`, `visits_confirmed`, `visits_done`, `offers` |
+| GET | `/api/inmuebles/admin/opciones` | solo admin. Inmuebles y orígenes existentes, para los desplegables |
+| GET | `/api/inmuebles/admin/consultas/:id` | solo admin. Ficha: contacto, histórico de precualificaciones, citas (sin enlace de gestión, uid ni token), próxima visita, histórico de estados, atribución y consentimientos (vigente + histórico) |
+| PATCH | `/api/inmuebles/admin/consultas/:id` | solo admin; `{ status?, note?, updatedAt? }` (`updatedAt` = control de concurrencia → 409 `stale`). Solo toca `property_inquiries`: nunca crea, cancela ni confirma una cita. Queda en `audit_log` (la nota no se copia al log: solo «Nota añadida/actualizada (N caracteres)») y en `marketing.inquiry_events` |
+| POST | `/api/inmuebles/admin/consultas/:id/consentimientos/:finalidad/retirada` | solo admin; `{ via }` (`email`, `telefono`, `whatsapp`, `presencial`, `otro`). Añade una fila `withdrawn` (append-only) solo si el consentimiento vigente es `granted`; auditado. **No existe ninguna ruta para conceder consentimientos en nombre del comprador** |
+| GET | `/api/inmuebles/admin/visitas` | solo admin. Agenda desde `marketing.appointments` (citas `confirmed` y `conflict`), `rango` = `hoy` \| `manana` \| `semana` \| `proximas` \| `todas`, filtro `inmueble`; agrupable por `day` (Madrid) y `contadores` |
+| GET | `/api/inmuebles/admin/estadisticas` | solo admin. Captación por origen, visitas confirmadas por origen, modalidades, plazos y % de consentimientos; distingue contactos únicos de consultas; sin tasas de conversión |
 
-No hay ningún endpoint público que devuelva datos de otros compradores. Los estados comerciales son: `nuevo_interesado`, `pendiente_visita`, `visita_confirmada`, `visita_realizada`, `oferta_recibida`, `no_interesado`, `operacion_cerrada`.
+Todas las rutas `/admin` responden con `Cache-Control: private, no-store`, exigen rol admin en el servidor, pasan por la guarda de origen (CSRF) en las escrituras y tienen límite de 240 peticiones/min.
+
+No hay ningún endpoint público que devuelva datos de otros compradores. Los estados comerciales son: `nuevo_interesado`, `pendiente_de_visita`, `visita_confirmada`, `visita_realizada`, `oferta_recibida`, `no_interesado`, `operacion_cerrada`.
 
 ## Variables de entorno (sin valores)
 
@@ -101,8 +110,8 @@ Insertar la fila en `marketing.properties` (nueva migración, nunca editar la 06
 
 ## Limitaciones conocidas
 
-- Sin panel de administración: solo API JSON para admins.
-- Sin enlace de baja de consentimientos (se retiran escribiendo a privacidad); existe el estado `withdrawn`.
+- Panel de administración (`/plataforma` → Inmuebles): ver «Panel de gestión comercial» más abajo para sus límites.
+- Sin enlace de baja de consentimientos para el comprador; el equipo registra la retirada que el comprador pide por otro medio (ficha → Consentimientos → «Registrar retirada»).
 - Sin captcha: honeypot + límites de tasa. Siguiente paso razonable: Cloudflare Turnstile.
 - Sin certificado de eficiencia energética en la ficha (obligatorio en anuncios en España): pendiente de recibirlo.
 - Si un comprador reserva sin pasar por el formulario (o con un código de correlación caducado/rotado), la reserva **no** se asocia: queda en `webhook_events` como `manual_review`/`unmatched` y Ledens la revisa a mano.
@@ -110,5 +119,20 @@ Insertar la fila en `marketing.properties` (nueva migración, nunca editar la 06
 - Un tercero que conozca un correo puede agotar los 3 códigos/15 min de ese correo y bloquear temporalmente a su dueño (la contrapartida de no enumerar usuarios y limitar el envío); no obtiene ningún dato ni acceso.
 - Los límites por IP son en memoria, por réplica de ACA; los límites por correo (3 códigos/15 min) y por código (5 intentos) sí son globales, en base de datos.
 - Los nombres de campo del payload de Cal.com usados para endurecer la asociación (`type`/`eventType.slug`, `rescheduleUid`, `metadata`, `attendees[].email`) siguen basados en la documentación y **no se han probado contra el servicio real**; si Cal.com no devolviera `metadata`, las reservas irán a revisión manual en lugar de asociarse mal.
-- La migración 061 anula los tokens de acceso de las consultas anteriores (no estaban verificados): enlaces de estado antiguos dejan de funcionar; quien vuelva a verificar su correo recupera el acceso.
+- La migración 062 anula los tokens de acceso de las consultas anteriores (no estaban verificados): enlaces de estado antiguos dejan de funcionar; quien vuelva a verificar su correo recupera el acceso.
 - Meta Pixel (ya existente, solo tras aceptar cookies de marketing) carga en toda la web; el formulario no envía eventos ni datos personales.
+
+## Panel de gestión comercial (`/plataforma` → Inmuebles, solo administradores)
+
+Tres pantallas, en el menú de administración antes de «Gestión financiera»: **Interesados** (indicadores, filtros, búsqueda, tabla ordenable con paginación en servidor y ficha lateral), **Agenda de visitas** (reflejo de Cal.com por día, hora de Madrid) y **Captación** (origen del tráfico, modalidades, plazos y consentimientos).
+
+- «Total de interesados» cuenta **personas únicas**; una persona interesada en dos inmuebles tiene dos consultas (se muestra el recuento de consultas al lado). «Nuevos» = captados en los últimos 7 días naturales de Madrid (no el estado `nuevo_interesado`, porque con Cal.com activo el formulario ya deja la consulta en `pendiente_de_visita`); al pulsar el indicador, la tabla filtra exactamente por esos días. Los indicadores de visitas cuentan consultas por **estado comercial**.
+- «Próxima visita» = la siguiente cita futura `confirmed` en `marketing.appointments`. «Origen» = `utm_source` en minúsculas, o «Directo» si no hay.
+- La información económica se muestra como **declarada por el comprador**, nunca como solvencia verificada, y no se usa para excluir a nadie automáticamente (no hay puntuación).
+- El cambio manual de estado no toca las citas. Se puede marcar «Visita confirmada» sin cita (la ficha lo avisa); un webhook posterior de Cal.com puede volver a calcular el estado.
+- El enlace de gestión de Cal.com (`manage_url`) **no se muestra** nunca: cualquiera que lo tenga puede cancelar o reprogramar. Tampoco se exponen hashes de token ni uids de reserva.
+- `marketing.inquiry_events` (migración 061) guarda el histórico de estados (origen `formulario`, `cal` o `admin`) y las notas (sin texto); es append-only. La migración rellena un evento inicial por consulta existente y añade los índices del panel.
+- Datos personales: viven solo en memoria mientras la pantalla está abierta (ni `localStorage` ni la URL), las respuestas no se cachean y el backend no los escribe en logs.
+- Estado de verificación del correo: la ficha lo muestra (`identity_verified_at`); no hay filtro todavía (la columna `property_inquiries.identity_verified_at`, migración 062, ya existe; las consultas anteriores a la verificación quedan sin verificar). Pendiente de una iteración del panel.
+- Fuera de alcance: campañas, WhatsApp masivo, CRM genérico, scoring, documentos de solvencia, verificación bancaria, embudos configurables, integraciones publicitarias, exportación masiva, ofertas y arras.
+- Solo español (como el resto de paneles de equipo). En «Ver como» el módulo no muestra datos.
