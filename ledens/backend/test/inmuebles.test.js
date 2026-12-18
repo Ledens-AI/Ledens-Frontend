@@ -265,7 +265,7 @@ const snapshot = async (email) => ({
   inquiry: await q('SELECT i.* FROM marketing.property_inquiries i JOIN marketing.contacts c ON c.id = i.contact_id WHERE lower(c.email) = lower($1)', [email]),
   quals: await q('SELECT bq.* FROM marketing.buyer_qualifications bq JOIN marketing.property_inquiries i ON i.id = bq.inquiry_id JOIN marketing.contacts c ON c.id = i.contact_id WHERE lower(c.email) = lower($1) ORDER BY bq.id', [email]),
   consents: await q('SELECT co.* FROM marketing.consents co JOIN marketing.contacts c ON c.id = co.contact_id WHERE lower(c.email) = lower($1) ORDER BY co.recorded_at, co.id', [email]),
-  appts: await q('SELECT a.* FROM marketing.appointments a JOIN marketing.contacts c ON c.id = a.contact_id WHERE lower(c.email) = lower($1) ORDER BY a.provider_booking_uid', [email]),
+  appts: await q('SELECT a.* FROM marketing.appointments a JOIN marketing.contacts c ON c.id = a.contact_id WHERE lower(c.email) = lower($1) ORDER BY a.provider_booking_uid COLLATE "C"', [email]),
 });
 
 let victim;
@@ -648,7 +648,7 @@ let second;
 test('webhook: two confirmed bookings can never share the same slot', async () => {
   second = await flowOk({ email: 'segundo@example.com', fullName: 'Lucía Fernández Gil' });
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-dup', token: corrOf(second), email: 'segundo@example.com' })), 'conflict'); // misma hora que bk1
-  const rows = await q(`SELECT provider_booking_uid, status FROM marketing.appointments WHERE starts_at = '2026-12-21T17:00:00Z' ORDER BY provider_booking_uid`);
+  const rows = await q(`SELECT provider_booking_uid, status FROM marketing.appointments WHERE starts_at = '2026-12-21T17:00:00Z' ORDER BY provider_booking_uid COLLATE "C"`);
   assert.deepEqual(rows.map((r) => [r.provider_booking_uid, r.status]), [['bk-dup', 'conflict'], ['bk1', 'confirmed']]);
   const alert = (await q(`SELECT payload FROM ledens.transaction_alerts WHERE event_key LIKE 'property_inquiry:appointment_conflict:%'`))[0];
   assert.equal(alert.payload.kind, 'appointment_conflict');
@@ -660,7 +660,7 @@ test('webhook: rescheduling replaces the old booking; cancelling returns the inq
   const token = corrOf(buyer);
   const resch = calEvent('BOOKING_RESCHEDULED', { uid: 'bk2', token, email: 'comprador@example.com', rescheduleUid: 'bk1', start: '2026-12-22T18:00:00Z', end: '2026-12-22T18:30:00Z', createdAt: '2026-12-18T11:00:00Z' });
   assert.equal(await outcome(resch), 'applied');
-  const rows = await q(`SELECT provider_booking_uid uid, status FROM marketing.appointments WHERE provider_booking_uid IN ('bk1','bk2') ORDER BY 1`);
+  const rows = await q(`SELECT provider_booking_uid uid, status FROM marketing.appointments WHERE provider_booking_uid IN ('bk1','bk2') ORDER BY provider_booking_uid COLLATE "C"`);
   assert.deepEqual(rows.map((r) => [r.uid, r.status]), [['bk1', 'rescheduled'], ['bk2', 'confirmed']]);
   // Un «cancelado» tardío de la reserva antigua no cancela la nueva.
   assert.equal(await outcome(calEvent('BOOKING_CANCELLED', { uid: 'bk1', createdAt: '2026-12-18T11:01:00Z' })), 'stale');
@@ -685,7 +685,7 @@ test('webhook: a reschedule is tied to the booking it replaces even without our 
   const b = await flowOk({ email: 'reprograma@example.com', fullName: 'Rita Reprograma Soler' });
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-r1', token: corrOf(b), email: 'reprograma@example.com', start: '2026-12-30T17:00:00Z', end: '2026-12-30T17:30:00Z' })), 'applied');
   assert.equal(await outcome(calEvent('BOOKING_RESCHEDULED', { uid: 'bk-r2', email: 'reprograma@example.com', rescheduleUid: 'bk-r1', start: '2026-12-30T17:30:00Z', end: '2026-12-30T18:00:00Z', createdAt: '2026-12-18T12:00:00Z' })), 'applied');
-  assert.deepEqual((await q(`SELECT provider_booking_uid u, status FROM marketing.appointments WHERE provider_booking_uid IN ('bk-r1','bk-r2') ORDER BY 1`)).map((r) => [r.u, r.status]), [['bk-r1', 'rescheduled'], ['bk-r2', 'confirmed']]);
+  assert.deepEqual((await q(`SELECT provider_booking_uid u, status FROM marketing.appointments WHERE provider_booking_uid IN ('bk-r1','bk-r2') ORDER BY provider_booking_uid COLLATE "C"`)).map((r) => [r.u, r.status]), [['bk-r1', 'rescheduled'], ['bk-r2', 'confirmed']]);
   // Una «reprogramación» de la reserva de OTRA persona, con otro correo de asistente, no se asocia.
   assert.equal(await outcome(calEvent('BOOKING_RESCHEDULED', { uid: 'bk-r3', email: 'intruso@example.com', rescheduleUid: 'bk-r2', start: '2026-12-30T18:00:00Z', end: '2026-12-30T18:30:00Z', createdAt: '2026-12-18T13:00:00Z' })), 'manual_review');
   assert.equal(await count('marketing.appointments', "provider_booking_uid = 'bk-r3'"), 0);
@@ -718,7 +718,7 @@ test('webhook: a booking is NEVER associated by email alone — it needs a valid
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'e8', token: corrOf(ok), email: mailTo, ...slot(11) })), 'manual_review');
   await db.query(`UPDATE marketing.property_inquiries SET identity_verified_at = now() WHERE contact_id = (SELECT id FROM marketing.contacts WHERE email = 'estricto@example.com')`);
   assert.equal(await count('marketing.appointments'), before); // ninguna cita guardada
-  const reviews = await q(`SELECT booking_uid, review_reason FROM marketing.webhook_events WHERE outcome = 'manual_review' AND booking_uid IN ('e2','e3','e4','e5','e6','e7','e8') ORDER BY booking_uid`);
+  const reviews = await q(`SELECT booking_uid, review_reason FROM marketing.webhook_events WHERE outcome = 'manual_review' AND booking_uid IN ('e2','e3','e4','e5','e6','e7','e8') ORDER BY booking_uid COLLATE "C"`);
   assert.deepEqual(reviews.map((r) => r.review_reason), ['no_token', 'token_invalid', 'token_invalid', 'attendee_mismatch', 'property_mismatch', 'token_invalid', 'not_verified']);
   assert.equal(await count('ledens.transaction_alerts', "event_key IN ('property_inquiry:manual_review:e2','property_inquiry:manual_review:e3','property_inquiry:manual_review:e4','property_inquiry:manual_review:e5','property_inquiry:manual_review:e6','property_inquiry:manual_review:e7','property_inquiry:manual_review:e8')"), 7);
   assert.equal(await count('ledens.transaction_alerts', "event_key = 'property_inquiry:manual_review:e1'"), 0);
