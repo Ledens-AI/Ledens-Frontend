@@ -30,6 +30,7 @@ const TXT = {
     submit: 'Continuar y elegir hora', submitting: 'Enviando…',
     errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', email: 'El correo electrónico no es válido', phone: 'El teléfono no es válido' },
     fix: 'Revisa los campos marcados.',
+    previewOnly: 'Vista previa: el formulario no envía consultas desde aquí.',
     server: {
       rate_limited: 'Demasiados intentos. Espera unos minutos y vuelve a probar.', too_many_submissions: 'Has enviado el formulario varias veces seguidas. Inténtalo más tarde o escríbenos por WhatsApp.',
       property_unavailable: 'Este inmueble ya no admite nuevas consultas.', db_unavailable: 'El servicio no está disponible ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.',
@@ -64,6 +65,7 @@ const TXT = {
     submit: 'Continue and choose a time', submitting: 'Sending…',
     errors: { required: 'This field is required', name: 'Please enter your first name and surname', email: 'The email address is not valid', phone: 'The phone number is not valid' },
     fix: 'Please check the highlighted fields.',
+    previewOnly: 'Preview: the form does not send enquiries from here.',
     server: {
       rate_limited: 'Too many attempts. Please wait a few minutes and try again.', too_many_submissions: 'You have submitted the form several times in a row. Please try later or message us on WhatsApp.',
       property_unavailable: 'This property no longer accepts new enquiries.', db_unavailable: 'The service is not available right now. Please try again in a few minutes or message us on WhatsApp.',
@@ -118,7 +120,7 @@ function RadioGroup({ name, legend, options, labels, value, onChange, error }) {
   );
 }
 
-export default function VisitFlow({ property }) {
+export default function VisitFlow({ property, preview = false }) {
   const t = useT(TXT);
   const { lang, locale } = useI18n();
   const [step, setStep] = useState('form'); // form | booking | received | confirmed
@@ -172,6 +174,7 @@ export default function VisitFlow({ property }) {
   const onSubmit = async (e) => {
     e.preventDefault();
     setServerError('');
+    if (preview) { setServerError(t.previewOnly); return; }
     const errs = validateForm(form);
     setErrors(errs);
     const first = Object.keys(errs)[0];
@@ -303,7 +306,7 @@ export default function VisitFlow({ property }) {
         <div className="inm-booking">
           <p className="inm-intro">{t.bookingIntro}</p>
           <p className="inm-hours"><Icon name="calendar" size={16} /> {t.hours}</p>
-          {property.bookingMode !== 'link' && (
+          {property.booking?.mode !== 'link' && (
             <iframe className="inm-cal" src={bookingUrl} title={t.calTitle} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
           )}
           <p className="inm-hint">{t.calHint}</p>

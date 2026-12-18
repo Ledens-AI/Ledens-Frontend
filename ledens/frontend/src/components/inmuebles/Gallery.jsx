@@ -66,9 +66,9 @@ export default function Gallery({ photos, lang }) {
       {n > 1 && (
         <div className="inm-gallery-thumbs">
           {photos.map((p, i) => (
-            <button key={p.src} type="button" className={i === index ? 'active' : ''} aria-label={t.thumb(i + 1)} aria-current={i === index}
+            <button key={p.id || p.src} type="button" className={i === index ? 'active' : ''} aria-label={t.thumb(i + 1)} aria-current={i === index}
               onClick={() => setIndex(i)}>
-              <img src={p.src} alt="" loading="lazy" />
+              <img src={p.thumb || p.src} alt="" loading="lazy" />
             </button>
           ))}
         </div>

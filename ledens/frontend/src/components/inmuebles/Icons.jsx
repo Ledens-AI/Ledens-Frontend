@@ -33,7 +33,7 @@ export default function Icon({ name, size = 22, className = '', label }) {
       stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden={label ? undefined : 'true'} role={label ? 'img' : undefined} aria-label={label}
     >
-      <path d={PATHS[name] || ''} />
+      <path d={PATHS[name] || PATHS.check} />
     </svg>
   );
 }

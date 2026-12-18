@@ -1,40 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CONSENT_VERSION, PROPERTIES, consents, featureLabels, findProperty } from '../src/data/inmuebles.js';
+import { CONSENT_VERSION, consents } from '../src/data/inmuebles.js';
 import { asksMortgage, asksSavings, buildPayload, emptyForm, validateForm } from '../src/lib/inmuebleForm.js';
 import { parseAttribution } from '../src/lib/attribution.js';
-import { buildListingSeo, buildPropertySeo, renderPageHtml } from '../src/lib/seoMeta.js';
+import { buildListingSeo, renderPageHtml } from '../src/lib/seoMeta.js';
+import { CONDITION, DOC_TYPE, TYPE, pick } from '../src/components/inmuebles/labels.js';
 
 const valid = () => ({
   ...emptyForm(), fullName: 'María García López', email: 'maria@example.com', phone: '+34 600 111 222',
   purchaseMode: 'hipoteca', mortgageStatus: 'preaprobada', purchaseTimeframe: '1_3m',
 });
 
-test('property data is exactly what Ledens provided (nothing invented)', () => {
-  const p = findProperty('mijas-diamante-44');
-  assert.equal(p.price, 365000);
-  assert.equal(p.areaM2, 130);
-  assert.equal(p.bedrooms, 3);
-  assert.equal(p.bathrooms, 2);
-  assert.deepEqual(p.features, ['elevator', 'garage', 'parking', 'storage', 'pool', 'ac', 'wardrobes']);
-  assert.equal(findProperty('otro'), null);
-  // Sin fotografías reales no hay imágenes de relleno.
-  assert.deepEqual(p.photos, []);
-  // La página no enseña el número de la calle ni ningún dato del propietario ni del piso.
-  const texts = JSON.stringify([p.address, p.text]);
-  assert.ok(!/\b44\b/.test(texts));
-  assert.ok(!/propietari|owner|puerta|piso\s+\d|apartment\s+\d/i.test(texts));
-});
-
-test('both languages have every feature and both consent texts', () => {
-  for (const lang of ['es', 'en']) {
-    for (const f of PROPERTIES[0].features) assert.ok(featureLabels[lang][f], `${lang}:${f}`);
-    assert.ok(consents[lang].propertyAlerts && consents[lang].renovationMarketing);
-    assert.equal(PROPERTIES[0].text[lang].description.length, 3);
-  }
+test('both languages have both consent texts, with the exact wording', () => {
+  for (const lang of ['es', 'en']) assert.ok(consents[lang].propertyAlerts && consents[lang].renovationMarketing);
   assert.equal(consents.es.propertyAlerts, 'Deseo recibir información sobre futuros inmuebles y oportunidades inmobiliarias de Ledens.');
   assert.equal(consents.es.renovationMarketing, 'Deseo recibir información comercial sobre servicios, novedades y promociones de reformas de Ledens.');
+});
+
+test('properties are no longer hard-coded in the bundle: the public pages read them from the API', () => {
+  const data = fs.readFileSync(new URL('../src/data/inmuebles.js', import.meta.url), 'utf8');
+  assert.ok(!/PROPERTIES|findProperty|mijas-diamante/.test(data));
+  for (const f of ['InmueblePage', 'InmueblesPage']) {
+    const src = fs.readFileSync(new URL(`../src/components/inmuebles/${f}.jsx`, import.meta.url), 'utf8');
+    assert.ok(!/data\/inmuebles/.test(src), f);
+    assert.match(src, /inmueblesApi/);
+  }
+  const api = fs.readFileSync(new URL('../src/lib/inmueblesApi.js', import.meta.url), 'utf8');
+  assert.match(api, /\/api\/inmuebles\/catalogo/);
+});
+
+test('labels cover every code the API can return, in both languages', () => {
+  const back = fs.readFileSync(new URL('../../backend/src/marketing/fields.js', import.meta.url), 'utf8');
+  const list = (name) => [...back.match(new RegExp(`export const ${name} = \\[([^\\]]*)\\]`))[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  for (const lang of ['es', 'en']) {
+    for (const k of list('PROPERTY_TYPES')) assert.ok(TYPE[lang][k], `${lang} type ${k}`);
+    for (const k of list('CONDITIONS')) assert.ok(CONDITION[lang][k], `${lang} condition ${k}`);
+  }
+  assert.equal(pick({ es: 'Hola', en: '' }, 'en'), 'Hola');
+  assert.equal(pick(null, 'es'), '');
+  assert.ok(DOC_TYPE.es.floor_plan && DOC_TYPE.en.floor_plan);
 });
 
 test('the consent text version matches the one the backend accepts', () => {
@@ -98,34 +103,16 @@ test('attribution: UTM + entry path + referrer, nothing else from the query', ()
   assert.equal(parseAttribution({ href: 'no es una url' }), null);
 });
 
-test('SEO: title, description, canonical, Open Graph and structured data; no og:image without a real photo', () => {
-  const p = findProperty('mijas-diamante-44');
-  const seo = buildPropertySeo(p, 'es', 'https://ledens.test');
-  assert.equal(seo.canonical, 'https://ledens.test/inmuebles/mijas-diamante-44');
-  assert.ok(seo.title.length <= 75 && seo.description.length <= 160);
-  assert.equal(seo.image, null);
-  assert.equal(seo.jsonLd.offers.price, 365000);
-  assert.equal(seo.jsonLd.offers.priceCurrency, 'EUR');
-  assert.equal(seo.jsonLd.about.numberOfBedrooms, 3);
-  assert.equal(seo.jsonLd.image, undefined);
-  const html = renderPageHtml('<html><head><title>x</title><meta name="description" content="y" /></head><body></body></html>', seo);
-  assert.match(html, /<title>Vivienda reformada de 130 m² y 3 hab\. en Mijas · 365\.000 € \| Ledens<\/title>/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/ledens\.test\/inmuebles\/mijas-diamante-44" \/>/);
-  assert.match(html, /property="og:title"/);
-  assert.match(html, /<script type="application\/ld\+json"[^>]*>\{"@context":"https:\/\/schema\.org","@type":"RealEstateListing"/);
-  assert.ok(!/og:image/.test(html));
-  assert.equal((html.match(/name="description"/g) || []).length, 1);
-  // Con una fotografía real, sí.
-  const withPhoto = buildPropertySeo({ ...p, photos: [{ src: '/inmuebles/mijas-diamante-44/1.jpg', width: 1600, height: 1200 }] }, 'en', 'https://ledens.test');
-  assert.equal(withPhoto.image, 'https://ledens.test/inmuebles/mijas-diamante-44/1.jpg');
-  assert.match(renderPageHtml('<head></head>', withPhoto), /og:image/);
+test('SEO: the listing is static; per-property metadata comes from the backend and is rendered escaped', () => {
+  const l = buildListingSeo('es', 'https://ledens.test');
+  assert.equal(l.canonical, 'https://ledens.test/inmuebles');
   assert.equal(buildListingSeo('en').canonical.endsWith('/inmuebles'), true);
-});
-
-test('SEO: values are escaped (attributes and JSON-LD cannot break out)', () => {
-  const p = { ...findProperty('mijas-diamante-44') };
-  p.text = { ...p.text, es: { ...p.text.es, seoTitle: 'A "B" & <c>', seoDescription: '</script><script>alert(1)</script>' } };
-  const html = renderPageHtml('<head><title>x</title></head>', buildPropertySeo(p, 'es', 'https://ledens.test'));
+  const seo = { title: 'A "B" & <c>', description: '</script><script>alert(1)</script>', canonical: 'https://ledens.test/inmuebles/x', locale: 'es_ES', localeAlt: 'en_GB', image: null, jsonLd: { '@context': 'https://schema.org', name: '</script>' } };
+  const html = renderPageHtml('<html><head><title>x</title><meta name="description" content="y" /></head><body></body></html>', seo);
   assert.ok(!html.includes('</script><script>alert'));
   assert.ok(html.includes('A &quot;B&quot; &amp; &lt;c&gt;'));
+  assert.equal((html.match(/name="description"/g) || []).length, 1);
+  assert.ok(!/og:image/.test(html), 'sin fotografía real no hay og:image');
+  assert.match(html, /<link rel="canonical" href="https:\/\/ledens\.test\/inmuebles\/x" \/>/);
+  assert.match(renderPageHtml('<head></head>', { ...seo, image: 'https://ledens.test/api/inmuebles/media/1/full' }), /og:image/);
 });

@@ -1,51 +1,15 @@
 // Metadatos SEO y de compartición (título, descripción, canonical, Open Graph, datos
 // estructurados). Puro: lo usan la página (para cambiar <head> al navegar) y
 // vite.config.js (para escribir el HTML estático que leen WhatsApp, Facebook o Google,
-// que no ejecutan JavaScript). Solo se usan fotografías reales: sin fotos no hay og:image.
-import { featureLabels } from '../data/inmuebles.js';
+// que no ejecutan JavaScript). Los metadatos de CADA inmueble los calcula el backend
+// (`property.seo[lang]` en /api/inmuebles/catalogo/:slug) y cambian al guardar, sin
+// desplegar; aquí solo queda el listado, que es estático, y el renderizado de etiquetas.
 
 // Dominio público de la web. Con dominio propio: VITE_PUBLIC_SITE_URL en el build.
 export const DEFAULT_SITE_URL = 'https://ambitious-island-05d1d8a03.2.azurestaticapps.net';
 const LOCALES = { es: 'es_ES', en: 'en_GB' };
-const money = (n, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
 
 export const propertyPath = (slug) => `/inmuebles/${slug}`;
-
-export function buildPropertySeo(property, lang, siteUrl = DEFAULT_SITE_URL) {
-  const t = property.text[lang];
-  const canonical = `${siteUrl}${propertyPath(property.slug)}`;
-  const images = property.photos.map((p) => `${siteUrl}${p.src}`);
-  const a = property.address;
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'RealEstateListing',
-    name: t.title,
-    description: t.seoDescription,
-    url: canonical,
-    inLanguage: lang,
-    ...(images.length ? { image: images } : {}),
-    about: {
-      '@type': 'Accommodation',
-      name: t.title,
-      numberOfBedrooms: property.bedrooms,
-      numberOfBathroomsTotal: property.bathrooms,
-      floorSize: { '@type': 'QuantitativeValue', value: property.areaM2, unitCode: 'MTK' },
-      address: { '@type': 'PostalAddress', streetAddress: a.street, addressLocality: a.locality, addressRegion: a.province, addressCountry: a.country },
-      amenityFeature: property.features.map((f) => ({ '@type': 'LocationFeatureSpecification', name: featureLabels[lang][f], value: true })),
-    },
-    offers: { '@type': 'Offer', price: property.price, priceCurrency: property.currency, availability: 'https://schema.org/InStock', url: canonical },
-  };
-  return {
-    title: t.seoTitle,
-    description: t.seoDescription,
-    canonical,
-    locale: LOCALES[lang],
-    localeAlt: LOCALES[lang === 'en' ? 'es' : 'en'],
-    image: images[0] || null,
-    price: money(property.price, lang),
-    jsonLd,
-  };
-}
 
 export function buildListingSeo(lang, siteUrl = DEFAULT_SITE_URL) {
   const es = lang !== 'en';
