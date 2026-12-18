@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, useLocation, Navigate, useParams } from 'react-router-dom';
 import Header from './components/Header.jsx';
 import Hero from './components/Hero.jsx';
@@ -24,6 +24,10 @@ import ContrasenaPage from './components/ContrasenaPage.jsx';
 import ObraCompartidaPage from './components/ObraCompartidaPage.jsx';
 import Plataforma from './components/plataforma/Plataforma.jsx';
 import RequireAuth from './components/RequireAuth.jsx';
+
+// Comercialización de inmuebles: se carga solo al entrar en /inmuebles (no pesa en la landing).
+const InmueblesPage = lazy(() => import('./components/inmuebles/InmueblesPage.jsx'));
+const InmueblePage = lazy(() => import('./components/inmuebles/InmueblePage.jsx'));
 
 // Full-screen pages that bring their own logo/navigation instead of Header.
 const NO_HEADER = ['/registro', '/plataforma', '/invitacion', '/contrasena', '/obra-compartida'];
@@ -99,6 +103,9 @@ export default function App() {
         />
         {/* Ledens Tools QR label → its ficha in /plataforma */}
         <Route path="/h/:token" element={<ToolLabel />} />
+        {/* Inmuebles en venta: listado y ficha (formulario de precualificación + visita) */}
+        <Route path="/inmuebles" element={<Suspense fallback={null}><InmueblesPage /></Suspense>} />
+        <Route path="/inmuebles/:slug" element={<Suspense fallback={null}><InmueblePage onOpenLead={openLead} /></Suspense>} />
         <Route path="/servicios/:slug" element={<ServicioPage onOpenLead={openLead} />} />
         <Route path="/privacidad" element={<PrivacidadPage />} />
         <Route path="/terminos" element={<TerminosPage />} />

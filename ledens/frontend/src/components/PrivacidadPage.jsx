@@ -15,6 +15,7 @@ const TOC = [
   { id: 'destinatarios',  label: 'Destinatarios y encargados' },
   { id: 'transferencias', label: 'Transferencias internacionales' },
   { id: 'decisiones',     label: 'Decisiones automatizadas' },
+  { id: 'inmuebles',      label: 'Interesados en inmuebles' },
   { id: 'derechos',       label: 'Tus derechos' },
   { id: 'seguridad',      label: 'Seguridad de la información' },
   { id: 'menores',        label: 'Menores de edad' },
@@ -50,8 +51,8 @@ function PrivacidadPageEs() {
             tienes sobre ellos conforme al Reglamento (UE) 2016/679 (RGPD) y la LOPDGDD.
           </p>
           <div className="legal-meta">
-            <div><i className="ri-calendar-line"></i> Última actualización: <strong>19 de mayo de 2026</strong></div>
-            <div><i className="ri-file-text-line"></i> Versión <strong>2.1</strong></div>
+            <div><i className="ri-calendar-line"></i> Última actualización: <strong>18 de diciembre de 2026</strong></div>
+            <div><i className="ri-file-text-line"></i> Versión <strong>2.2</strong></div>
             <div><i className="ri-time-line"></i> Lectura: <strong>~8 min</strong></div>
           </div>
         </div>
@@ -160,6 +161,7 @@ function PrivacidadPageEs() {
               <li><strong>Acceso a tu panel de cliente:</strong> registrar tu cuenta, autenticarte y mostrarte el estado de tu reforma.</li>
               <li><strong>Comunicaciones de servicio:</strong> avisos operativos (visitas, cambios de planning, entregas).</li>
               <li><strong>Comunicaciones comerciales:</strong> únicamente cuando hayas dado tu consentimiento expreso o seas cliente y se trate de servicios análogos (art. 21.2 LSSI).</li>
+              <li><strong>Interesados en inmuebles en venta:</strong> atender consultas, gestionar visitas y, solo con tu consentimiento expreso e independiente, informarte de futuros inmuebles o de servicios de reformas (ver apartado 09).</li>
               <li><strong>Obligaciones legales:</strong> contables, fiscales, laborales y de prevención del blanqueo de capitales cuando aplique.</li>
               <li><strong>Análisis estadístico y mejora del servicio:</strong> con datos agregados o seudonimizados.</li>
             </ol>
@@ -235,8 +237,30 @@ function PrivacidadPageEs() {
             <p>Sí podemos usar herramientas de análisis automatizado para sugerir oportunidades inmobiliarias en función de tus criterios declarados; estos resultados son meras propuestas que no afectan a tus derechos hasta que tú decidas actuar sobre ellos.</p>
           </section>
 
+          <section id="inmuebles">
+            <h2><span className="num">09</span>Interesados en inmuebles en venta</h2>
+            <p>Si consultas por un inmueble que comercializamos (por ejemplo, tras ver el anuncio en un portal inmobiliario) y rellenas el formulario para concertar una visita, tratamos los datos que nos facilitas con el <strong>mismo responsable</strong> indicado en el apartado 01. Es un tratamiento distinto del de las reformas y tiene sus propias finalidades:</p>
+            <table>
+              <thead><tr><th>Datos</th><th>Finalidad</th><th>Base jurídica</th><th>Plazo</th></tr></thead>
+              <tbody>
+                <tr><td>Nombre y apellidos, correo electrónico y teléfono; cómo piensas comprar, ahorros disponibles (opcional), estado de tu financiación y plazo previsto de compra</td><td>Atender tu consulta, conocer tu interés y preparar y gestionar la visita</td><td>Medidas precontractuales a petición tuya <em>(art. 6.1.b RGPD)</em></td><td>12 meses desde el último contacto</td></tr>
+                <tr><td>Fecha y hora de la visita (cita)</td><td>Confirmarla, recordártela 24 horas antes y permitirte cambiarla o cancelarla</td><td>Medidas precontractuales a petición tuya <em>(art. 6.1.b RGPD)</em></td><td>12 meses desde el último contacto</td></tr>
+                <tr><td>Origen de la consulta: parámetros de campaña (<code>utm_*</code>), página de entrada y web de procedencia</td><td>Saber desde qué canal llegan los interesados</td><td>Interés legítimo <em>(art. 6.1.f RGPD)</em>; puedes oponerte</td><td>12 meses desde el último contacto</td></tr>
+                <tr><td>Tus dos autorizaciones comerciales opcionales, con fecha y hora, versión del texto aceptado y origen</td><td>(1) Informarte de futuros inmuebles y oportunidades inmobiliarias de Ledens; (2) enviarte información comercial sobre servicios, novedades y promociones de reformas de Ledens</td><td>Consentimiento <em>(art. 6.1.a RGPD)</em>, uno por finalidad</td><td>Hasta que lo retires</td></tr>
+              </tbody>
+            </table>
+            <ul>
+              <li><strong>Las dos casillas comerciales son independientes y voluntarias</strong>, aparecen desmarcadas y <strong>nunca son necesarias para reservar una visita</strong>. Puedes retirar tu consentimiento en cualquier momento escribiendo a <a href="mailto:dpo@ledens.es">dpo@ledens.es</a>.</li>
+              <li>No te pedimos DNI, nóminas, extractos bancarios ni otra documentación financiera. Tus respuestas sobre la compra solo sirven para preparar la visita y para la revisión posterior por una persona del equipo: <strong>no se toman decisiones automatizadas ni se descarta a nadie</strong> por ellas.</li>
+              <li>El origen de la visita se guarda únicamente en la memoria de tu navegador mientras navegas por la web, sin cookies, y solo se nos envía si envías el formulario. Los datos del formulario nunca se envían a plataformas de publicidad ni de analítica.</li>
+              <li>Reservar una visita <strong>no es una reserva del inmueble</strong> ni supone ningún compromiso contractual.</li>
+            </ul>
+            <h3>Quién más interviene</h3>
+            <p>Para gestionar las citas usamos <strong>Cal.com</strong> (calendario de reservas), al que se comunican tu nombre, tu correo y la hora elegida, y que puede tratar datos fuera del EEE: en ese caso se aplican las garantías del apartado 07. Los avisos por correo se envían desde la cuenta de Microsoft 365 de Ledens y los datos se alojan en servidores de Microsoft Azure en la Unión Europea.</p>
+          </section>
+
           <section id="derechos">
-            <h2><span className="num">09</span>Tus derechos como interesado</h2>
+            <h2><span className="num">10</span>Tus derechos como interesado</h2>
             <p>Como titular de los datos, el RGPD te reconoce los siguientes derechos, que puedes ejercer de forma gratuita en cualquier momento:</p>
             <div className="rights-grid">
               <div className="right-card"><h4><i className="ri-eye-line"></i>Acceso</h4><p>Saber qué datos tuyos tratamos y obtener una copia de los mismos.</p></div>
@@ -268,7 +292,7 @@ function PrivacidadPageEs() {
           </section>
 
           <section id="seguridad">
-            <h2><span className="num">10</span>Seguridad de la información</h2>
+            <h2><span className="num">11</span>Seguridad de la información</h2>
             <p>Hemos implantado las medidas técnicas y organizativas apropiadas para garantizar un nivel de seguridad adecuado al riesgo, conforme al artículo 32 del RGPD. Entre ellas:</p>
             <ul>
               <li>Cifrado de comunicaciones (TLS 1.3) y de datos en reposo.</li>
@@ -281,12 +305,12 @@ function PrivacidadPageEs() {
           </section>
 
           <section id="menores">
-            <h2><span className="num">11</span>Menores de edad</h2>
+            <h2><span className="num">12</span>Menores de edad</h2>
             <p>Nuestros servicios están dirigidos exclusivamente a personas mayores de 18 años. No recogemos conscientemente datos personales de menores. Si detectamos que se han facilitado datos de un menor sin el consentimiento de los titulares de la patria potestad o tutela, los eliminaremos de forma inmediata.</p>
           </section>
 
           <section id="cambios">
-            <h2><span className="num">12</span>Cambios en esta política</h2>
+            <h2><span className="num">13</span>Cambios en esta política</h2>
             <p>Podremos actualizar esta política para reflejar cambios normativos, técnicos o de nuestros servicios. Si los cambios son sustanciales, te lo comunicaremos por email o mediante un aviso destacado en la web con al menos <strong>30 días de antelación</strong> a su entrada en vigor.</p>
             <p>La versión vigente es siempre la publicada en esta página, indicada con su fecha de actualización.</p>
           </section>
