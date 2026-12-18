@@ -62,3 +62,32 @@ export function buildPayload(f, { lang, consentVersion, attribution }) {
     website: f.website || undefined,
   };
 }
+
+// ── Verificación del correo (código de 6 cifras) ─────────────────────────────
+
+/** Correo con la parte local casi oculta para mostrar a dónde se ha enviado el código: «m•••@gmail.com». */
+export function maskEmail(email) {
+  const [local = '', domain = ''] = String(email || '').trim().split('@');
+  if (!local || !domain) return '';
+  return `${local[0]}•••@${domain}`;
+}
+
+/** Lo que se acepta en el campo del código: solo cifras, como mucho 6 (admite pegar «123 456» o «123-456»). */
+export const normalizeCode = (value) => String(value || '').replace(/\D/g, '').slice(0, 6);
+export const isCodeComplete = (value) => /^\d{6}$/.test(value || '');
+
+/** Segundos que quedan hasta `until` (marca de tiempo en ms), nunca negativos. */
+export const secondsLeft = (until, now = Date.now()) => Math.max(0, Math.ceil((until - now) / 1000));
+
+/**
+ * Qué hace la pantalla del código con cada respuesta de error del servidor:
+ *   retry  → se puede volver a escribir el código; resend → hay que pedir uno nuevo; restart → volver al formulario.
+ */
+export function verifyErrorAction(code) {
+  switch (code) {
+    case 'code_invalid': case 'rate_limited': case 'network': case 'verification_unavailable': case 'internal': return 'retry';
+    case 'code_expired': case 'too_many_attempts': case 'code_not_sent': return 'resend';
+    case 'verification_expired': case 'too_many_codes': case 'too_many_submissions': return 'restart';
+    default: return 'retry';
+  }
+}

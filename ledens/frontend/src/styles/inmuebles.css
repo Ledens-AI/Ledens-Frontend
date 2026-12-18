@@ -154,3 +154,13 @@
 .inm-notfound { text-align: center; padding-top: 72px; padding-bottom: 72px; display: grid; justify-items: center; gap: 8px; }
 
 @media (prefers-reduced-motion: reduce) { .inm-card, .inm-sticky { transition: none; } .inm-card:hover { transform: none; } }
+
+/* Verificación del correo (código de 6 cifras) */
+.inm-verify { max-width: 520px; }
+.inm-otp { font-size: 28px; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding-left: 0.4em; min-height: 56px; }
+.inm-otp::placeholder { letter-spacing: 0.4em; color: var(--ink-200); }
+.inm-info { background: var(--ledens-teal-050); color: var(--ledens-teal-700); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+.inm-verify-actions .btn { flex: 1 1 200px; }
+.inm-verify-actions .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.inm-steps li { min-width: 0; }
+@media (max-width: 520px) { .inm-steps { gap: 6px; } .inm-steps li { font-size: 12.5px; } }

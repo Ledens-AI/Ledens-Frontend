@@ -52,7 +52,7 @@ function PrivacidadPageEs() {
           </p>
           <div className="legal-meta">
             <div><i className="ri-calendar-line"></i> Última actualización: <strong>18 de diciembre de 2026</strong></div>
-            <div><i className="ri-file-text-line"></i> Versión <strong>2.2</strong></div>
+            <div><i className="ri-file-text-line"></i> Versión <strong>2.3</strong></div>
             <div><i className="ri-time-line"></i> Lectura: <strong>~8 min</strong></div>
           </div>
         </div>
@@ -253,6 +253,7 @@ function PrivacidadPageEs() {
               <li><strong>Las dos casillas comerciales son independientes y voluntarias</strong>, aparecen desmarcadas y <strong>nunca son necesarias para reservar una visita</strong>. Puedes retirar tu consentimiento en cualquier momento escribiendo a <a href="mailto:dpo@ledens.es">dpo@ledens.es</a>.</li>
               <li>No te pedimos DNI, nóminas, extractos bancarios ni otra documentación financiera. Tus respuestas sobre la compra solo sirven para preparar la visita y para la revisión posterior por una persona del equipo: <strong>no se toman decisiones automatizadas ni se descarta a nadie</strong> por ellas.</li>
               <li>El origen de la visita se guarda únicamente en la memoria de tu navegador mientras navegas por la web, sin cookies, y solo se nos envía si envías el formulario. Los datos del formulario nunca se envían a plataformas de publicidad ni de analítica.</li>
+              <li><strong>Verificación del correo:</strong> antes de guardar tus datos te enviamos un código de 6 cifras a ese correo para comprobar que es tuyo. Mientras no lo introduces, tus respuestas se conservan solo de forma temporal y cifrada (como máximo 30 minutos) y se eliminan si caduca; no se registra ningún consentimiento ni se da acceso a nada. Verificar el correo no supone aceptar comunicaciones comerciales.</li>
               <li>Reservar una visita <strong>no es una reserva del inmueble</strong> ni supone ningún compromiso contractual.</li>
             </ul>
             <h3>Quién más interviene</h3>

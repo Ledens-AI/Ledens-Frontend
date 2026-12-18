@@ -4,13 +4,18 @@ import { getPool, isDbConfigured } from '../db/pool.js';
 import { requireRole } from '../auth/sessions.js';
 import { requireSameOrigin } from '../auth/origin.js';
 import { HttpError, InmueblesService } from '../marketing/service.js';
+import { newToken } from '../marketing/cal.js';
 import { ValidationError } from '../marketing/validation.js';
 
 // /api/inmuebles — comercialización de inmuebles (ver ledens/backend/INMUEBLES.md).
 //   Público (sin sesión, sin devolver datos de otras personas):
 //     GET  /:slug/estado           ¿admite consultas? ¿hay agenda de visitas?
-//     POST /:slug/consultas        formulario de precualificación → código + enlace de reserva
-//     POST /consultas/estado       { token } → estado de la visita de esa consulta
+//     POST /:slug/consultas        formulario de precualificación → verificación pendiente (envía un código al correo;
+//                                  no guarda al contacto ni sus consentimientos hasta verificarlo)
+//     POST /consultas/verificar-email  { verificationId, code } → consolida los datos y devuelve el código de
+//                                  la consulta y el enlace de reserva
+//     POST /consultas/reenviar-codigo  { verificationId } → nuevo código (60 s entre envíos, 3 cada 15 min por correo)
+//     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad)
 //   Solo administradores (panel «Inmuebles» de /plataforma; datos personales y económicos):
 //     GET   /admin/consultas        interesados: filtros, búsqueda, orden y paginación en el servidor
 //     GET   /admin/consultas/:id    ficha: contacto, precualificaciones, visitas, estados, atribución, consentimientos
@@ -29,7 +34,13 @@ const limiter = (windowMs, max) => rateLimit({
 
 function send(res, err) {
   if (err instanceof ValidationError) return res.status(400).json({ error: err.message, code: err.code, field: err.field || undefined });
-  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code });
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({
+      error: err.message, code: err.code,
+      ...(err.attemptsLeft !== undefined ? { attemptsLeft: err.attemptsLeft } : {}),
+      ...(err.retryAfterSeconds !== undefined ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+    });
+  }
   // Nunca se registra el mensaje de error: puede contener valores del formulario.
   console.error('[inmuebles] error interno:', err?.code || err?.name || 'error');
   return res.status(500).json({ error: 'No se pudo completar la solicitud. Inténtalo de nuevo.', code: 'internal' });
@@ -38,7 +49,8 @@ const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e)
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function createInmueblesRouter({
-  pool, service, authenticate = requireRole('admin'), consultLimiter = limiter(15 * 60_000, 8),
+  pool, service, authenticate = requireRole('admin'),
+  consultLimiter = limiter(15 * 60_000, 8), verifyLimiter = limiter(15 * 60_000, 30), resendLimiter = limiter(15 * 60_000, 8),
   // Los cambios del panel llevan la cookie de sesión: solo se aceptan desde nuestro propio origen.
   sameOrigin = requireSameOrigin(), adminLimiter = limiter(60_000, 240),
 } = {}) {
@@ -61,13 +73,21 @@ export function createInmueblesRouter({
     res.set('Cache-Control', 'no-store').json(await get().inquiryState(req.body?.token));
   }));
 
+  router.post('/consultas/verificar-email', verifyLimiter, wrap(async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await get().verifyEmail(req.body?.verificationId, req.body?.code));
+  }));
+
+  router.post('/consultas/reenviar-codigo', resendLimiter, wrap(async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await get().resendCode(req.body?.verificationId));
+  }));
+
   router.post('/:slug/consultas', consultLimiter, wrap(async (req, res) => {
     if (!SLUG.test(req.params.slug)) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
-    // Honeypot: un campo que una persona no ve ni rellena. Al bot se le responde «bien» sin guardar nada.
+    // Honeypot: un campo que una persona no ve ni rellena. Al bot se le responde igual que a todos, sin guardar ni enviar nada.
     if (typeof req.body?.website === 'string' && req.body.website.trim() !== '') {
-      return res.status(201).json({ token: null, status: 'nuevo_interesado', booking: null });
+      return res.status(202).set('Cache-Control', 'no-store').json({ verificationId: newToken(), status: 'pending_verification', resendAfterSeconds: 60, codeValidMinutes: 10 });
     }
-    res.set('Cache-Control', 'no-store').status(201).json(await get().createInquiry(req.params.slug, req.body));
+    res.set('Cache-Control', 'no-store').status(202).json(await get().createInquiry(req.params.slug, req.body));
   }));
 
   // ── Administración ───────────────────────────────────────────────────────

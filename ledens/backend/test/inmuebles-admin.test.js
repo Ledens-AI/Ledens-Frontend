@@ -5,10 +5,12 @@ import fs from 'node:fs/promises';
 import express from 'express';
 import { createInmueblesRouter, createInmueblesWebhookRouter } from '../src/routes/inmuebles.js';
 import { InmueblesService } from '../src/marketing/service.js';
+import { emailVerificationMessage } from '../src/marketing/mensajes.js';
+import { sha256 } from '../src/marketing/cal.js';
 import { requireSameOrigin } from '../src/auth/origin.js';
 import { INQUIRY_STATUSES, cleanNote } from '../src/marketing/validation.js';
 
-// Panel de interesados (Plataforma → Inmuebles) sobre PGlite con las migraciones 060 y 061:
+// Panel de interesados (Plataforma → Inmuebles) sobre PGlite con las migraciones 060, 061 y 062:
 // acceso, listado (filtros, búsqueda, orden, paginación en servidor), indicadores, ficha,
 // cambios de estado y notas (persistencia + auditoría + histórico), retirada de consentimientos,
 // agenda por día de Madrid, estadísticas y no exposición de datos sensibles.
@@ -21,6 +23,9 @@ const SECRET = 'whsec_admin_test';
 const admin = { id: '00000000-0000-4000-8000-000000000001', name: 'Admin Test', role: 'admin' };
 let db, pool, server, base, svc;
 const q = async (sql, params) => (await db.query(sql, params)).rows;
+const OTP_SECRET = 'admin-test-otp-secret-0123456789abcdef0123456789';
+const SVC_ENV = { CAL_BOOKING_URL: 'https://cal.com/ledens/visita', CAL_WEBHOOK_SECRET: SECRET, INMUEBLES_OTP_SECRET: OTP_SECRET };
+process.env.INMUEBLES_OTP_SECRET = OTP_SECRET;
 const iso = (d) => new Date(d).toISOString();
 
 const authenticate = (req, res, next) => {
@@ -85,7 +90,7 @@ before(async () => {
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql']) {
+  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql']) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
   }
   await q(`INSERT INTO marketing.properties (slug, title, locality, price_eur, status) VALUES ($1, 'Otro inmueble de prueba', 'Fuengirola', 250000, 'published')`, [OTHER]);
@@ -119,7 +124,7 @@ before(async () => {
   await seed('maria2', { name: 'María García López', email: 'maria@example.com', slug: OTHER, status: 'nuevo_interesado', source: null,
     captured: '2026-12-18T09:00:00Z', mode: 'valorando', timeframe: 'explorando', consents: both('granted', 'not_granted') });
 
-  svc = new InmueblesService(pool, { env: { CAL_BOOKING_URL: 'https://cal.com/ledens/visita', CAL_WEBHOOK_SECRET: SECRET }, now: () => NOW });
+  svc = new InmueblesService(pool, { env: SVC_ENV, now: () => NOW });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: { CAL_WEBHOOK_SECRET: SECRET } }));
   app.use(express.json({ limit: '64kb' }));
@@ -621,19 +626,30 @@ test('migration 061: existing inquiries get their current status as the first hi
   } finally { await fresh.close(); }
 });
 
-test('form submissions and Cal.com sync write the status history (formulario / cal)', async () => {
-  const out = await svc.createInquiry(SLUG, {
+test('form submissions (after verifying the email) and Cal.com sync write the status history (formulario / cal) and the ficha shows the verification', async () => {
+  const pending = await svc.createInquiry(SLUG, {
     fullName: 'Historial Formulario Prueba', email: 'historial@example.com', phone: '+34 600 999 888', lang: 'es',
     purchaseMode: 'contado', purchaseTimeframe: '1_3m', consents: { propertyAlerts: false, renovationMarketing: false }, consentVersion: 'inmuebles-2026-12-18',
   });
+  assert.equal(pending.status, 'pending_verification');
+  // Nada de esa persona existe todavía: ni contacto, ni consulta, ni historial.
+  assert.equal((await q(`SELECT count(*)::int n FROM marketing.contacts WHERE email = 'historial@example.com'`))[0].n, 0);
+  const [v] = await q('SELECT id, sent_count FROM marketing.email_verifications WHERE challenge_token_hash = $1', [sha256(pending.verificationId)]);
+  const [alert] = await q('SELECT * FROM ledens.transaction_alerts WHERE event_key = $1', [`email_verification:${v.id}:${v.sent_count}`]);
+  const mail = await emailVerificationMessage(pool, alert, { now: () => NOW, env: SVC_ENV });
+  const out = await svc.verifyEmail(pending.verificationId, mail.html.match(/>(\d{6})</)[1]);
   assert.equal(out.status, 'pendiente_de_visita');
+  const correlation = new URL(out.booking.url).searchParams.get('metadata[ledens_inquiry]');
   const [row] = await q(`SELECT i.id FROM marketing.property_inquiries i JOIN marketing.contacts c ON c.id = i.contact_id WHERE c.email = 'historial@example.com'`);
   const raw = JSON.stringify({ triggerEvent: 'BOOKING_CREATED', createdAt: '2026-12-18T09:30:00Z',
-    payload: { uid: 'bk-hist', startTime: '2026-12-29T17:00:00Z', endTime: '2026-12-29T17:30:00Z', metadata: { ledens_inquiry: out.token }, attendees: [{ email: 'historial@example.com' }] } });
+    payload: { uid: 'bk-hist', startTime: '2026-12-29T17:00:00Z', endTime: '2026-12-29T17:30:00Z', metadata: { ledens_inquiry: correlation }, attendees: [{ email: 'historial@example.com' }] } });
   const hook = await fetch(`${base}/api/inmuebles/webhooks/cal`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-cal-signature-256': crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, body: raw });
   assert.equal((await hook.json()).outcome, 'applied');
   const ficha = await getJson(`/admin/consultas/${row.id}`);
   assert.deepEqual(ficha.status_events.map((e) => [e.from_status, e.to_status, e.source]), [['pendiente_de_visita', 'visita_confirmada', 'cal'], [null, 'pendiente_de_visita', 'formulario']]);
+  assert.ok(ficha.identity_verified_at, 'the ficha says when the email was verified');
+  assert.equal((await getJson(`/admin/consultas/${ids.maria}`)).identity_verified_at, null); // sembrada sin verificar (anterior a la verificación)
+  assert.ok(!JSON.stringify(ficha).includes(correlation)); // el código de correlación nunca sale por el panel
 });
 
 test('logs: internal errors log only a code — never names, emails or phones', async () => {

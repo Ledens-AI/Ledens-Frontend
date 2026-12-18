@@ -2,6 +2,7 @@
 // (src/notifications/service.js). En la cola solo se guardan ids: el mensaje se
 // compone al reclamarlo, leyendo la base, y no incluye datos económicos.
 import { VISIT_TZ } from './schedule.js';
+import { OTP_TTL_MS, newOtp, open, otpHash, serverKey } from './verificacion.js';
 
 const esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null);
@@ -17,6 +18,14 @@ const TIMEFRAMES = { lt_30d: 'Menos de 30 días', '1_3m': '1–3 meses', '3_6m':
 const KINDS = {
   inquiry: 'Nuevo interesado', appointment_confirmed: 'Visita confirmada', appointment_rescheduled: 'Visita modificada',
   appointment_cancelled: 'Visita cancelada', appointment_conflict: 'Reserva en conflicto: hora ya ocupada',
+};
+
+const REVIEW_REASONS = {
+  no_token: 'no trae el código de correlación de Ledens (¿se reservó fuera de la página del inmueble?)',
+  token_invalid: 'el código de correlación no existe o ha caducado',
+  not_verified: 'la consulta asociada no tiene el correo verificado',
+  property_mismatch: 'el tipo de evento no corresponde al inmueble de la consulta',
+  attendee_mismatch: 'el correo del asistente no coincide con el del contacto verificado',
 };
 
 const WHATSAPP = 'https://wa.me/34655638219';
@@ -51,18 +60,69 @@ export async function visitReminderMessage(pool, alert) {
   return { to: row.email, subject, html };
 }
 
+/**
+ * Correo con el código de verificación (a quien rellenó el formulario). En la cola solo viajan
+ * el id de la verificación y el número de envío: el código se genera AQUÍ, al reclamar el
+ * mensaje, y en la base solo queda su HMAC. Si la verificación ya no está vigente (consumida,
+ * caducada, invalidada o sustituida por un reenvío posterior) no se envía nada (null).
+ * Entrega al menos una vez: si el correo se reintenta, el último código enviado es el válido.
+ */
+export async function emailVerificationMessage(pool, alert, { now = () => new Date(), env = process.env } = {}) {
+  const id = alert.payload?.verification_id;
+  const n = alert.payload?.sent_count;
+  const key = serverKey(env);
+  if (typeof id !== 'string' || !Number.isInteger(n) || !key) return null;
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const v = (await c.query('SELECT * FROM marketing.email_verifications WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    const t = now();
+    if (!v || v.consumed_at || v.invalidated_at || !v.pending_payload || new Date(v.expires_at) <= t || v.sent_count !== n) {
+      await c.query('COMMIT');
+      return null;
+    }
+    let data;
+    try { data = open(key, id, v.pending_payload); } catch { await c.query('COMMIT'); return null; }
+    const code = newOtp();
+    await c.query('UPDATE marketing.email_verifications SET otp_hash = $2, otp_expires_at = $3, attempts = 0 WHERE id = $1',
+      [id, otpHash(key, id, code), new Date(t.getTime() + OTP_TTL_MS)]);
+    await c.query('COMMIT');
+    const en = data.lang === 'en';
+    const minutes = OTP_TTL_MS / 60_000;
+    const first = esc(String(data.fullName || '').split(' ')[0]);
+    const big = `<p style="font-size:32px;letter-spacing:8px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;margin:16px 0">${esc(code)}</p>`;
+    return {
+      to: data.email,
+      subject: en ? 'Your Ledens verification code' : 'Tu código de verificación de Ledens',
+      html: en
+        ? `<p>Hello ${first},</p><p>Use this code to confirm your email and continue booking your viewing:</p>${big}
+           <p>It is valid for ${minutes} minutes and can only be used once. Never share it with anyone.</p>
+           <p style="color:#6b6b68;font-size:13px">If you did not ask for it, you can ignore this email: nothing has been saved or booked.</p><p>Ledens</p>`
+        : `<p>Hola ${first}:</p><p>Usa este código para confirmar tu correo y continuar con la reserva de tu visita:</p>${big}
+           <p>Es válido durante ${minutes} minutos y solo puede usarse una vez. No lo compartas con nadie.</p>
+           <p style="color:#6b6b68;font-size:13px">Si no lo has pedido, ignora este correo: no se ha guardado ni reservado nada.</p><p>Ledens</p>`,
+    };
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 const row = (k, v) => `<tr><th align="left" style="padding:2px 12px 2px 0">${esc(k)}</th><td>${esc(v)}</td></tr>`;
 
 /** Aviso interno a Ledens (destinatarios fijos). Sin ahorros ni estado de la hipoteca: esos solo están en la base. */
 export async function staffMessage(pool, alert) {
   const p = alert.payload || {};
-  const kind = KINDS[p.kind] ? p.kind : p.kind === 'unmatched' ? 'unmatched' : null;
+  const kind = KINDS[p.kind] ? p.kind : p.kind === 'manual_review' || p.kind === 'unmatched' ? 'manual_review' : null;
   if (!kind) return null;
-  if (kind === 'unmatched') {
+  if (kind === 'manual_review') {
+    const why = REVIEW_REASONS[p.reason] || 'no se pudo asociar con certeza a una consulta verificada';
     return {
-      subject: '[Ledens] Reserva de visita sin consulta asociada',
-      html: `<h2>Reserva de Cal.com sin consulta asociada</h2><p>Cal.com notificó una reserva con un código de consulta que no se reconoce (reserva ${esc(p.booking_uid)}).
-        Revísala en Cal.com y, si corresponde a un interesado, atiéndelo manualmente.</p>`,
+      subject: '[Ledens] Reserva de visita pendiente de revisión manual',
+      html: `<h2>Reserva de Cal.com pendiente de revisión manual</h2><p>Cal.com notificó la reserva ${esc(p.booking_uid)}, pero ${esc(why)}.
+        No se ha guardado ninguna cita ni se ha asociado a ningún comprador. Revísala en Cal.com y atiende al interesado manualmente si corresponde.</p>`,
     };
   }
   const r = (await pool.query(

@@ -139,7 +139,7 @@ export default function Interesados({ toast, readOnly }) {
           <label className="fin-field"><span>Captado desde</span><input type="date" value={filters.desde} max={filters.hasta || undefined} onChange={setFilter('desde')} /></label>
           <label className="fin-field"><span>Captado hasta</span><input type="date" value={filters.hasta} min={filters.desde || undefined} onChange={setFilter('hasta')} /></label>
         </div>
-        <p className="fin-muted" style={{ margin: '12px 0 0', fontSize: 12 }}>El estado de verificación del correo no está disponible: el formulario no verifica el correo, así que no se puede filtrar por él.</p>
+        <p className="fin-muted" style={{ margin: '12px 0 0', fontSize: 12 }}>El estado de verificación del correo se ve en la ficha de cada interesado; todavía no se puede filtrar por él.</p>
       </div>
 
       <div className="fin-card is-flush">

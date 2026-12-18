@@ -5,6 +5,7 @@ import { startPayablesScheduler } from './finanzas/payables.js';
 import { runRepararNombresOnce } from './presupuestos/repararNombres.js';
 import { runRecetasInicialesOnce } from './presupuestos/recetas.js';
 import { syncMateriales } from './presupuestos/materiales.js';
+import { InmueblesService } from './marketing/service.js';
 
 const PORT = Number(process.env.PORT || 4000);
 
@@ -14,6 +15,11 @@ async function start() {
       await runMigrations();
       // Cuentas por pagar: the jornales of each day that passes (hourly, idempotent).
       startPayablesScheduler(getPool());
+      // Inmuebles: borra las verificaciones de correo caducadas (con sus datos personales cifrados), cada hora.
+      const inmuebles = new InmueblesService(getPool());
+      const purge = () => inmuebles.purgeVerifications().catch((e) => console.error('[inmuebles] limpieza de verificaciones fallida:', e.code || 'error'));
+      purge();
+      setInterval(purge, 3600_000).unref();
       // One-off: partida names the old PDF reader cut, restored from the obra's PDF.
       runRepararNombresOnce(getPool()).catch((e) => console.error('[reparar-nombres] failed; retried at next start', e));
       // One-off: first herramientas and materiales of every partida of the base (recetasIniciales.js).
