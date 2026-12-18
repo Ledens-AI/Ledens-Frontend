@@ -24,10 +24,22 @@ const MOBILE_COOKIE = 'oauth_mobile';
 // The web version of Ledens Mobile (/movil/, Safari): `?destino=movil` brings
 // the person back there instead of to the landing page; `?destino=obra`, to
 // the page of a link to share an obra (/obra-compartida), which then joins it.
-// Fixed values, never a URL from the request, so there is no open redirect.
+// `?destino=inmueble.<slug>` brings the person back to that property's page
+// (`/inmuebles/<slug>#visita`) after the account they need to ask for a visit.
+// Fixed values or a slug that must match the slug pattern, never a URL from the
+// request, so there is no open redirect.
 const DEST_COOKIE = 'oauth_destino';
 const DESTINATIONS = { movil: { ok: '/movil/', error: '/movil/acceso' }, obra: { ok: '/obra-compartida', error: '/obra-compartida' } };
-const destinationOf = (v) => (Object.hasOwn(DESTINATIONS, v) ? v : null);
+const INMUEBLE_DEST = /^inmueble\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const destinationOf = (v) => (typeof v === 'string' && v.length <= 100 && (Object.hasOwn(DESTINATIONS, v) || INMUEBLE_DEST.test(v)) ? v : null);
+// Where a login that started from a property page ends: back on it (ok), or on /auth with the
+// error and the same way back (so the person can use another method and still return).
+const propertyPath = (dest) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}#visita` : null; };
+const destOk = (dest) => propertyPath(dest) || DESTINATIONS[dest].ok;
+const destError = (dest, code) => {
+  const p = propertyPath(dest);
+  return p ? `/auth?error=${code}&redirect=${encodeURIComponent(p)}` : `${DESTINATIONS[dest].error}?error=${code}`;
+};
 const AUTH_PATH = '/api/auth';
 const mobileRedirectUri = () => process.env.MOBILE_OAUTH_REDIRECT_URI || 'ledens://auth/callback';
 const flowCookie = (req) => ({ ...sessionCookieOptions(req), path: AUTH_PATH, maxAge: STATE_MAX_AGE_MS });
@@ -42,7 +54,7 @@ function setFlow(req, res, { mobileChallenge = null } = {}) {
   if (dest) res.cookie(DEST_COOKIE, dest, flowCookie(req));
   else res.clearCookie(DEST_COOKIE, { path: AUTH_PATH });
   // A login started from a shared obra's page is not an invitation's, whatever an abandoned attempt left.
-  if (dest === 'obra') res.clearCookie(INVITE_COOKIE, { path: AUTH_PATH });
+  if (dest === 'obra' || (dest && INMUEBLE_DEST.test(dest))) res.clearCookie(INVITE_COOKIE, { path: AUTH_PATH });
 }
 
 const toApp = (params) => `${mobileRedirectUri()}?${new URLSearchParams(params)}`;
@@ -83,7 +95,7 @@ async function signIn(req, res, provider, profile) {
   }
   const { token } = await createSession(user.id, { userAgent: req.get('user-agent'), ip: req.ip });
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions(req));
-  res.redirect(invite ? '/plataforma' : dest ? DESTINATIONS[dest].ok : '/');
+  res.redirect(invite ? '/plataforma' : dest ? destOk(dest) : '/');
 }
 
 // A failed or cancelled provider login goes back to the page it started from:
@@ -97,7 +109,7 @@ function failTo(req, res, code) {
   const dest = destinationOf(req.cookies?.[DEST_COOKIE]);
   if (dest) {
     res.clearCookie(DEST_COOKIE, { path: AUTH_PATH });
-    return res.redirect(`${DESTINATIONS[dest].error}?error=${code}`);
+    return res.redirect(destError(dest, code));
   }
   if (!req.cookies?.[INVITE_COOKIE]) return res.redirect(`/auth?error=${code}`);
   res.clearCookie(INVITE_COOKIE, { path: '/api/auth' });

@@ -12,13 +12,33 @@ export const asksSavings = (mode) => mode === 'hipoteca' || mode === 'condiciona
 /** Solo quien necesita hipoteca indica cómo va su financiación. */
 export const asksMortgage = (mode) => mode === 'hipoteca';
 
-export const emptyForm = () => ({
-  fullName: '', email: '', phone: '', purchaseMode: '', savingsRange: '', mortgageStatus: '', purchaseTimeframe: '',
+export const emptyForm = (account) => ({
+  fullName: accountName(account), phone: '', purchaseMode: '', savingsRange: '', mortgageStatus: '', purchaseTimeframe: '',
   propertyAlerts: false, renovationMarketing: false, website: '',
 });
 
 const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}\p{N} '’.\-]*$/u;
-const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
+
+/** El nombre de la cuenta sirve de punto de partida del formulario salvo que sea el propio correo. */
+export function accountName(account) {
+  const n = String(account?.name || '').replace(/\s+/g, ' ').trim();
+  return n && n.toLowerCase() !== String(account?.email || '').trim().toLowerCase() ? n : '';
+}
+
+/** Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. */
+export const visitPath = (slug) => `/inmuebles/${slug}#visita`;
+
+/** `?destino=` de OAuth para volver a la visita de un inmueble; null si la ruta de retorno no es de un inmueble. */
+export function inmuebleDestino(redirect) {
+  const m = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:#visita)?$/.exec(String(redirect || ''));
+  return m && m[1].length <= 100 ? `inmueble.${m[1]}` : null;
+}
+
+/** Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita. */
+export function oauthHref(provider, redirect) {
+  const d = inmuebleDestino(redirect);
+  return `/api/auth/${provider}${d ? `?destino=${d}` : ''}`;
+}
 
 /** Devuelve { campo: 'código' } con los errores; vacío si todo es válido. Los códigos los traduce el formulario. */
 export function validateForm(f) {
@@ -26,10 +46,6 @@ export function validateForm(f) {
   const name = (f.fullName || '').replace(/\s+/g, ' ').trim();
   if (!name) errors.fullName = 'required';
   else if (name.length < 3 || name.length > 120 || !NAME_RE.test(name) || name.split(' ').length < 2) errors.fullName = 'name';
-
-  const email = (f.email || '').trim();
-  if (!email) errors.email = 'required';
-  else if (email.length > 254 || !EMAIL_RE.test(email) || email.includes('..')) errors.email = 'email';
 
   const phone = (f.phone || '').trim();
   if (!phone) errors.phone = 'required';
@@ -49,7 +65,6 @@ export function validateForm(f) {
 export function buildPayload(f, { lang, consentVersion, attribution }) {
   return {
     fullName: f.fullName.trim(),
-    email: f.email.trim(),
     phone: f.phone.trim(),
     lang,
     purchaseMode: f.purchaseMode,

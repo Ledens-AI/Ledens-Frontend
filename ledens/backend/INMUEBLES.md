@@ -9,7 +9,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Páginas públicas `/inmuebles`, `/inmuebles/:slug` | `frontend/src/components/inmuebles/`, datos en `frontend/src/data/inmuebles.js` |
 | Metadatos SEO (título, descripción, canonical, Open Graph, JSON-LD) | `frontend/src/lib/seoMeta.js`; el plugin de `vite.config.js` pre-renderiza `dist/inmuebles[/slug]/index.html` y añade las rutas a `staticwebapp.config.json` |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage |
-| Esquema `marketing` | `backend/src/db/migrations/060_marketing_inmuebles.sql` y `062_marketing_verificacion_email.sql` (verificación del correo) |
+| Esquema `marketing` | `backend/src/db/migrations/060_marketing_inmuebles.sql`, `062_marketing_verificacion_email.sql` (verificación del correo) y `063_marketing_cuenta_comprador.sql` (cuenta del comprador) |
 | Lógica | `backend/src/marketing/` (`validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`) |
 | API | `backend/src/routes/inmuebles.js` |
 | Panel de gestión comercial (admins) | `/plataforma` → Inmuebles: `frontend/src/components/plataforma/inmuebles/` (Interesados, Agenda de visitas, Captación), estilos `frontend/src/styles/inmueblesAdmin.css`; lógica `backend/src/marketing/admin.js`, migración `061_marketing_panel_interesados.sql` |
@@ -17,7 +17,12 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 
 ## Flujo
 
-Tres pasos en `VisitFlow.jsx`: **1 Tus datos → 2 Verifica tu correo → 3 Elige fecha y hora**.
+**El inmueble se ve sin registrarse; pedir visita exige una cuenta** (migración 063). En `VisitFlow.jsx`: **0 Tu cuenta (Google, Microsoft o correo y contraseña) → 1 Tus datos → 2 Verifica tu correo (solo si la cuenta no lo tiene ya comprobado) → 3 Elige fecha y hora**.
+
+- Sin sesión, la sección muestra una puerta con Google/Microsoft (`/api/auth/<proveedor>?destino=inmueble.<slug>`, que devuelve a `/inmuebles/<slug>#visita`), «Crear cuenta» (`/registro?redirect=…`) y «Ya tengo cuenta» (`/auth?redirect=…`). Las rutas `consultas`, `verificar-email`, `reenviar-codigo` y `mi-consulta` exigen sesión (`requireAuth`, 401 `login_required`); la ficha pública y `GET /:slug/estado` siguen abiertas.
+- El correo es **el de la cuenta** (se ignora el del cuerpo). Cuenta con `users.email_verified = true` (Google/Microsoft de confianza o enlace de invitación): la consulta se guarda en el acto (201, sin código). Cuenta con contraseña sin correo comprobado: flujo con código de 6 cifras ligado al `user_id` (202); acertar el código **no** marca `users.email_verified` (eso lo exige la protección contra el secuestro previo de cuentas); tras un código correcto la cuenta queda recordada (`marketing.contacts.user_id` + consulta con `identity_verified_at`) y no se vuelve a pedir.
+- `GET /api/inmuebles/:slug/mi-consulta` (sesión; `private, no-store`) sustituye al token guardado en el navegador: devuelve estado, contacto, cita y enlace de reserva, y renueva el código de correlación solo si ha caducado. `POST /consultas/estado` (token) queda como compatibilidad.
+- Límite conocido: la URL de reserva de Cal.com es pública; una reserva hecha directamente en cal.com sin código de correlación no se puede impedir desde aquí, y el webhook la deja en `manual_review` / `unmatched` (nunca se asocia por correo).
 
 1. El comprador rellena el formulario (nombre y apellidos, email, teléfono, forma de compra, ahorros —opcional y solo si aplica—, estado de la hipoteca —solo con hipoteca—, plazo). No se pide DNI, nóminas ni extractos. Nunca se rechaza a nadie automáticamente.
 2. `POST /api/inmuebles/:slug/consultas` **no guarda al contacto**: valida, crea una *verificación pendiente* (`marketing.email_verifications`, con los datos cifrados) y encola un correo con un código de 6 cifras. Devuelve solo `{ status: 'pending_verification', verificationId, resendAfterSeconds, codeValidMinutes }`: sin token de acceso, sin enlace de reserva y sin diferencia alguna entre un correo conocido y uno nuevo.
@@ -53,7 +58,8 @@ Se acabó la asociación automática por correo. Una reserva nueva se asocia sol
 | Método | Ruta | Acceso |
 |---|---|---|
 | GET | `/api/inmuebles/:slug/estado` | público: solo si el inmueble está publicado y si la reserva está operativa |
-| POST | `/api/inmuebles/:slug/consultas` | público; 202 con `verificationId`; límite 8 / 15 min por IP; campo trampa `website` (misma respuesta, nada guardado ni enviado); máx. 3 códigos/15 min por correo |
+| GET | `/api/inmuebles/:slug/mi-consulta` | **sesión**; `{ exists: false }` o estado, contacto, cita y enlace de reserva de la propia cuenta |
+| POST | `/api/inmuebles/:slug/consultas` | **sesión** (401 `login_required`); 201 si la cuenta ya tiene el correo comprobado, si no  202 con `verificationId`; límite 8 / 15 min por IP; campo trampa `website` (misma respuesta, nada guardado ni enviado); máx. 3 códigos/15 min por correo |
 | POST | `/api/inmuebles/consultas/verificar-email` | público, `{ verificationId, code }`; límite 30 / 15 min por IP; 200 con token de acceso y enlace de reserva; errores `code_invalid` (+`attemptsLeft`), `code_expired`, `too_many_attempts`, `verification_expired`, `code_not_sent`, `too_many_submissions` (máx. 5 precualificaciones/hora por contacto) |
 | POST | `/api/inmuebles/consultas/reenviar-codigo` | público, `{ verificationId }`; límite 8 / 15 min por IP; 429 `resend_too_soon` (+`retryAfterSeconds`) / `too_many_codes`; 410 `verification_expired` |
 | POST | `/api/inmuebles/consultas/estado` | público, con el token de acceso de la consulta en el cuerpo (nunca en la URL); exige identidad verificada y token vigente; devuelve solo el estado de **esa** consulta |

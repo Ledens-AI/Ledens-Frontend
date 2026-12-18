@@ -13,7 +13,7 @@ import { isWithinVisitHours } from '../src/marketing/schedule.js';
 import { buildBookingUrl, sha256, verifyCalSignature } from '../src/marketing/cal.js';
 import { cleanEntryUrl, cleanReferrer, validateInquiry, validatePhone } from '../src/marketing/validation.js';
 
-// Comercialización de inmuebles (migraciones 060, 061 y 062): verificación del correo con código de
+// Comercialización de inmuebles (migraciones 060 a 063): verificación del correo con código de
 // 6 cifras antes de guardar nada, formulario, precualificación, consentimientos, atribución,
 // webhook de Cal.com (firma, idempotencia, asociación estricta) y panel de administración.
 // Sobre PGlite por defecto; con INMUEBLES_TEST_DATABASE_URL (una base *_test desechable, como en
@@ -39,9 +39,25 @@ const form = (over = {}) => ({
   ...over,
 });
 const post = (path, body, headers = {}) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-const submit = (over) => post(`/api/inmuebles/${SLUG}/consultas`, form(over));
-const verify = (verificationId, code, extra = {}) => post('/api/inmuebles/consultas/verificar-email', { verificationId, code, ...extra });
-const resend = (verificationId) => post('/api/inmuebles/consultas/reenviar-codigo', { verificationId });
+// Pedir una visita exige una cuenta: la prueba hace de sesión con cabeceras (x-test-email / x-test-verified) y la
+// cuenta se crea al vuelo. Por defecto es una cuenta con contraseña y el correo SIN verificar (la que pasa por el código).
+const asUser = (email, verified = false) => ({ 'x-test-email': email, ...(verified ? { 'x-test-verified': '1' } : {}) });
+const owners = new Map(); // verificationId → correo de la cuenta que lo pidió
+const submit = async (over, { as, verified = false, noSession = false } = {}) => {
+  const body = form(over);
+  const email = as ?? body.email;
+  const res = await post(`/api/inmuebles/${SLUG}/consultas`, body, noSession ? {} : asUser(email, verified));
+  const j = await res.clone().json().catch(() => null);
+  if (j?.verificationId) owners.set(j.verificationId, email);
+  return res;
+};
+const sessionOf = (verificationId, opts = {}) => (opts.noSession ? {} : asUser(opts.as ?? owners.get(verificationId) ?? 'maria@example.com', opts.verified));
+const verify = (verificationId, code, extra = {}, opts = {}) => post('/api/inmuebles/consultas/verificar-email', { verificationId, code, ...extra }, sessionOf(verificationId, opts));
+const resend = (verificationId, opts = {}) => post('/api/inmuebles/consultas/reenviar-codigo', { verificationId }, sessionOf(verificationId, opts));
+const userRow = async (email, verified = false) => (await pool.query(
+  `INSERT INTO users (email, email_verified) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET email_verified = users.email_verified OR EXCLUDED.email_verified
+   RETURNING id, email, name, role, email_verified`, [email.toLowerCase(), verified])).rows[0];
+const mine = (email, { slug = SLUG, verified = false } = {}) => fetch(`${base}/api/inmuebles/${slug}/mi-consulta`, { headers: email ? asUser(email, verified) : {} });
 const state = (token) => post('/api/inmuebles/consultas/estado', { token });
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 const count = async (table, where = 'true', params = []) => (await q(`SELECT count(*)::int n FROM ${table} WHERE ${where}`, params))[0].n;
@@ -58,10 +74,11 @@ async function mint(challenge, { env = ENV } = {}) {
 const wrongCode = (code) => (code === '000000' ? '000001' : '000000');
 
 /** Flujo completo: formulario → código por correo → verificación. Avanza el reloj para no chocar con los límites por correo. */
-async function flow(over, { advance = true } = {}) {
+async function flow(over, { advance = true, ...session } = {}) {
   if (advance) tick(16 * MIN);
-  const r = await submit(over);
-  assert.equal(r.status, 202, `submit ${r.status}`);
+  const r = await submit(over, session);
+  // 201: la cuenta ya había demostrado el correo con un código anterior, se registra al momento (sin otro código).
+  if (r.status !== 202) return { res: r, verificationId: null, mail: null, body: await r.clone().json().catch(() => null) };
   const { verificationId } = await r.json();
   const mail = await mint(verificationId);
   const res = await verify(verificationId, mail.code);
@@ -69,7 +86,7 @@ async function flow(over, { advance = true } = {}) {
 }
 const flowOk = async (over, opts) => {
   const f = await flow(over, opts);
-  assert.equal(f.res.status, 200, JSON.stringify(f.body));
+  assert.ok([200, 201].includes(f.res.status), JSON.stringify(f.body));
   return f.body;
 };
 
@@ -85,7 +102,7 @@ const outcome = async (event) => (await (await webhook(event)).json()).outcome;
 
 before(async () => {
   const schema = `
-    CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+    CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, name text, role text DEFAULT 'client', email_verified boolean NOT NULL DEFAULT false);
     CREATE TABLE audit_log(id bigint GENERATED ALWAYS AS IDENTITY, actor_id uuid, actor_label text, action text, target_id uuid, target_label text, detail text);
     CREATE SCHEMA ledens;
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
@@ -102,7 +119,7 @@ before(async () => {
     pool = { query: (...a) => db.query(...a), connect: async () => ({ query: (...a) => db.query(...a), release() {} }) };
   }
   await db.exec(schema);
-  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql']) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
+  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql']) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
   svc = new InmueblesService(pool, { env: ENV, now: () => clock });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: ENV }));
@@ -112,7 +129,19 @@ before(async () => {
     req.user = admin; next();
   };
   const pass = (_q, _r, n) => n();
-  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, consultLimiter: pass, verifyLimiter: pass, resendLimiter: pass, sameOrigin: pass }));
+  // «Sesión» de las pruebas: la cuenta sale de las cabeceras y se crea en `users` si no existe (como tras registrarse).
+  const userAuth = async (req, res, next) => {
+    const email = req.get('x-test-email');
+    if (!email) return res.status(401).json({ error: 'No autenticado' });
+    const verified = req.get('x-test-verified') === '1';
+    const row = (await pool.query(
+      `INSERT INTO users (email, name, email_verified) VALUES ($1, $2, $3)
+       ON CONFLICT (email) DO UPDATE SET email_verified = users.email_verified OR EXCLUDED.email_verified RETURNING id, email, name, role, email_verified`,
+      [email.toLowerCase(), req.get('x-test-name') || null, verified])).rows[0];
+    req.user = row;
+    next();
+  };
+  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate, userAuth, consultLimiter: pass, verifyLimiter: pass, resendLimiter: pass, sameOrigin: pass }));
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -223,13 +252,13 @@ test('inquiry: errors are explicit, honeypot stores and sends nothing, case-inse
   assert.deepEqual(await bad.json(), { error: 'El correo electrónico no es válido', code: 'email_invalid', field: 'email' });
   const verifs = await count('marketing.email_verifications');
   const alerts = await count('ledens.transaction_alerts');
-  const bot = await post(`/api/inmuebles/${SLUG}/consultas`, form({ email: 'bot@example.com', website: 'http://spam.test' }));
+  const bot = await post(`/api/inmuebles/${SLUG}/consultas`, form({ website: 'http://spam.test' }), asUser('bot@example.com'));
   assert.equal(bot.status, 202);
   assert.equal((await bot.json()).status, 'pending_verification'); // al bot se le responde igual que a todos
   assert.equal(await count('marketing.email_verifications'), verifs);
   assert.equal(await count('ledens.transaction_alerts'), alerts);
-  assert.equal((await post(`/api/inmuebles/otro-inmueble/consultas`, form())).status, 404);
-  await flowOk({ email: 'MARIA@Example.com' });
+  assert.equal((await post(`/api/inmuebles/otro-inmueble/consultas`, form(), asUser('maria@example.com'))).status, 404);
+  await flowOk({}, { as: 'MARIA@Example.com' });
   assert.equal(await count('marketing.contacts'), 1);
   // Un envío verificado tras otro no crece sin límite (5 precualificaciones por hora y consulta).
   let last;
@@ -251,9 +280,10 @@ test('inquiry: an unpublished property refuses new inquiries; no calendar config
   const offEnv = { CAL_BOOKING_URL: ENV.CAL_BOOKING_URL, INMUEBLES_OTP_SECRET: OTP_SECRET }; // sin secreto de webhook
   const off = new InmueblesService(pool, { env: offEnv, now: () => clock });
   tick(16 * MIN);
-  const pending = await off.createInquiry(SLUG, form({ email: 'sin-agenda@example.com' }));
+  const acct = await userRow('sin-agenda@example.com');
+  const pending = await off.createInquiry(SLUG, form({ email: 'sin-agenda@example.com' }), acct);
   const mail = await mint(pending.verificationId, { env: offEnv });
-  const out = await off.verifyEmail(pending.verificationId, mail.code);
+  const out = await off.verifyEmail(pending.verificationId, mail.code, acct);
   assert.equal(out.booking, null);
   assert.equal(out.status, 'nuevo_interesado');
   assert.equal(buildBookingUrl({ booking_url: null }, {}, {}), null);
@@ -269,32 +299,53 @@ const snapshot = async (email) => ({
 });
 
 let victim;
-test('security: an unverified request cannot overwrite a contact, add qualifications or consents, rotate its token or reach its bookings', async () => {
+test('security: pedir visita exige sesión; el correo sale de la cuenta y no del cuerpo; otra cuenta no puede tocar los datos de la víctima', async () => {
   victim = await flowOk({ email: 'victima@example.com', fullName: 'Víctor Mena Gil', phone: '+34 611 000 111' });
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-v', token: corrOf(victim), email: 'victima@example.com', start: '2026-12-28T17:00:00Z', end: '2026-12-28T17:30:00Z' })), 'applied');
   const before = await snapshot('victima@example.com');
   assert.equal(before.appts.length, 1);
+  const attack = { email: 'victima@example.com', fullName: 'Atacante Falso', phone: '+34 699 999 999', lang: 'en', savingsRange: 'gt_150k', purchaseMode: 'contado',
+    consents: { propertyAlerts: true, renovationMarketing: true }, attribution: { utm_source: 'fraude' } };
 
+  // Sin sesión no se acepta nada: ni formulario, ni código, ni reenvío, ni «mi consulta».
   tick(16 * MIN);
-  const r = await submit({ email: 'VICTIMA@example.com', fullName: 'Atacante Falso', phone: '+34 699 999 999', lang: 'en', savingsRange: 'gt_150k', purchaseMode: 'contado',
-    consents: { propertyAlerts: true, renovationMarketing: true }, attribution: { utm_source: 'fraude' } });
+  const alerts = await count('ledens.transaction_alerts');
+  assert.equal((await submit(attack, { noSession: true })).status, 401);
+  assert.equal((await verify('x'.repeat(43), '123456', {}, { noSession: true })).status, 401);
+  assert.equal((await resend('x'.repeat(43), { noSession: true })).status, 401);
+  assert.equal((await mine(null)).status, 401);
+  assert.equal(await count('ledens.transaction_alerts'), alerts);
+  assert.deepEqual(await snapshot('victima@example.com'), before);
+
+  // Con SU cuenta, el atacante puede escribir el correo de la víctima en el cuerpo: se ignora. La solicitud
+  // es suya (correo de su cuenta), no trae código de acceso ni enlace de reserva y no toca los datos de la víctima.
+  const r = await submit(attack, { as: 'atacante@example.com' });
   assert.equal(r.status, 202);
   const pending = await r.json();
-  // Solo identificador opaco y estado pendiente: ni código de acceso, ni enlace de reserva, ni cita.
   assert.deepEqual(Object.keys(pending).sort(), ['codeValidMinutes', 'resendAfterSeconds', 'status', 'verificationId']);
-  assert.equal(pending.status, 'pending_verification');
   assert.ok(!/token|booking|manage|cal\.com/i.test(JSON.stringify(pending)));
-  assert.deepEqual(await snapshot('victima@example.com'), before); // nada cambia: ni datos, ni consentimientos, ni citas, ni token
-
-  // El atacante no recibe el código: probar uno al azar no consolida nada.
-  const mail = await mint(pending.verificationId);
-  const guess = await verify(pending.verificationId, wrongCode(mail.code));
-  assert.equal(guess.status, 400);
   assert.deepEqual(await snapshot('victima@example.com'), before);
-  // Y el acceso de la víctima sigue intacto: su código vale y su cita sigue visible solo para ella.
+  const mail = await mint(pending.verificationId);
+  assert.equal(mail.to, 'atacante@example.com'); // el código va a la cuenta que lo pidió, nunca al correo del cuerpo
+  assert.equal((await verify(pending.verificationId, wrongCode(mail.code))).status, 400);
+  assert.deepEqual(await snapshot('victima@example.com'), before);
+
+  // Otra cuenta (la víctima misma, o un tercero) no puede usar ni reenviar la verificación del atacante.
+  assert.equal((await verify(pending.verificationId, mail.code, {}, { as: 'victima@example.com' })).status, 410);
+  assert.equal((await verify(pending.verificationId, mail.code, {}, { as: 'tercero@example.com' })).status, 410);
+  assert.equal((await resend(pending.verificationId, { as: 'tercero@example.com' })).status, 410);
+  assert.deepEqual(await snapshot('victima@example.com'), before);
+
+  // Cuando el atacante supera SU código, solo existe SU contacto: la víctima no cambia.
+  const ok = await verify(pending.verificationId, mail.code);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await snapshot('victima@example.com'), before);
+  assert.equal(await count('marketing.contacts', `lower(email) = 'atacante@example.com'`), 1);
+  // Y el acceso de la víctima sigue intacto, sin enterarse de nada.
   const st = await (await state(victim.token)).json();
   assert.equal(st.status, 'visita_confirmada');
   assert.equal(st.appointment.manageUrl, 'https://cal.com/booking/bk-v');
+  assert.equal((await (await mine('victima@example.com')).json()).appointment.manageUrl, 'https://cal.com/booking/bk-v');
 });
 
 test('security: wrong codes are rejected and counted; five failures lock the code; a resent code starts a fresh count', async () => {
@@ -402,7 +453,9 @@ test('security: at most 3 codes per email every 15 minutes, across new requests 
 test('security: per-IP rate limits protect submit, verify and resend', async () => {
   const app = express();
   app.use(express.json());
-  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate: (_q, _r, n) => n() })); // límites por defecto
+  // Límites por defecto; «sesión» y guarda de origen simuladas (el cuerpo `{ email: 'x' }` falla la validación con 400).
+  const fakeSession = (req, _r, n) => { req.user = { id: crypto.randomUUID(), email: 'x', name: null, role: 'client', email_verified: false }; n(); };
+  app.use('/api/inmuebles', createInmueblesRouter({ service: svc, authenticate: (_q, _r, n) => n(), userAuth: fakeSession, sameOrigin: (_q, _r, n) => n() }));
   const s = app.listen(0, '127.0.0.1');
   await new Promise((r) => s.once('listening', r));
   const url = `http://127.0.0.1:${s.address().port}/api/inmuebles`;
@@ -455,19 +508,23 @@ test('security: verification cannot change the email, the property or the stored
   assert.equal(await count('marketing.consents co JOIN marketing.contacts c ON c.id = co.contact_id', `lower(c.email) = 'original@example.com' AND co.status = 'granted'`), 0);
 });
 
-test('security: contact enumeration is not possible — same answer for known and unknown emails', async () => {
+test('security: contact enumeration is not possible — the body email is ignored, so a known and an unknown address get the same answer and nothing about them', async () => {
   tick(16 * MIN);
-  const known = await submit({ email: 'victima@example.com' });
+  const known = await submit({ email: 'victima@example.com' }, { as: 'curioso1@example.com' });
   tick(16 * MIN);
-  const unknown = await submit({ email: 'nunca-visto@example.com' });
+  const unknown = await submit({ email: 'nunca-visto@example.com' }, { as: 'curioso2@example.com' });
   const [a, b] = [await known.json(), await unknown.json()];
   assert.equal(known.status, unknown.status);
   assert.deepEqual(Object.keys(a), Object.keys(b));
   assert.deepEqual([a.status, a.resendAfterSeconds, a.codeValidMinutes], [b.status, b.resendAfterSeconds, b.codeValidMinutes]);
   assert.match(a.verificationId, /^[A-Za-z0-9_-]{43}$/);
   assert.match(b.verificationId, /^[A-Za-z0-9_-]{43}$/);
-  // Tampoco al verificar mal: la respuesta no depende de si el correo existe.
+  // Los códigos van a las cuentas que preguntan, no a los correos del cuerpo.
   const [ma, mb] = [await mint(a.verificationId), await mint(b.verificationId)];
+  assert.equal(ma.to, 'curioso1@example.com');
+  assert.equal(mb.to, 'curioso2@example.com');
+  assert.equal(await count('marketing.contacts', `lower(email) = 'nunca-visto@example.com'`), 0);
+  // Tampoco al verificar mal: la respuesta es la misma.
   const [ra, rb] = [await verify(a.verificationId, wrongCode(ma.code)), await verify(b.verificationId, wrongCode(mb.code))];
   assert.equal(ra.status, rb.status);
   assert.deepEqual(await ra.json(), await rb.json());
@@ -505,13 +562,18 @@ test('security: it fails closed — without a server secret or a working mail qu
   tick(16 * MIN);
   const bare = new InmueblesService(pool, { env: { CAL_BOOKING_URL: ENV.CAL_BOOKING_URL, CAL_WEBHOOK_SECRET: SECRET }, now: () => clock });
   const rows = await count('marketing.email_verifications');
-  await assert.rejects(bare.createInquiry(SLUG, form({ email: 'sinclave@example.com' })), { status: 503, code: 'verification_unavailable' });
-  await assert.rejects(bare.verifyEmail('A'.repeat(43), '123456'), { status: 503 });
-  await assert.rejects(bare.resendCode('A'.repeat(43)), { status: 503 });
+  const acct = await userRow('sinclave@example.com');
+  const verifiedAcct = await userRow('sinclave-ok@example.com', true);
+  await assert.rejects(bare.createInquiry(SLUG, form({ email: 'sinclave@example.com' }), acct), { status: 503, code: 'verification_unavailable' });
+  // Ni siquiera una cuenta con el correo verificado consolida sin la clave del servidor (no habría código de correlación).
+  await assert.rejects(bare.createInquiry(SLUG, form({ email: 'sinclave-ok@example.com' }), verifiedAcct), { status: 503, code: 'verification_unavailable' });
+  assert.equal(await count('marketing.contacts', `lower(email) = 'sinclave-ok@example.com'`), 0);
+  await assert.rejects(bare.verifyEmail('A'.repeat(43), '123456', acct), { status: 503 });
+  await assert.rejects(bare.resendCode('A'.repeat(43), acct), { status: 503 });
   assert.equal(await count('marketing.email_verifications'), rows);
   // El secreto de JWT ya presente en el servidor sirve como alternativa derivada.
   const viaJwt = new InmueblesService(pool, { env: { ...ENV, INMUEBLES_OTP_SECRET: undefined, JWT_SECRET: 'x'.repeat(40) }, now: () => clock });
-  assert.ok((await viaJwt.createInquiry(SLUG, form({ email: 'jwt@example.com' }))).verificationId);
+  assert.ok((await viaJwt.createInquiry(SLUG, form({ email: 'jwt@example.com' }), await userRow('jwt@example.com'))).verificationId);
   // Sin cola de correo no hay código que enviar: se deshace todo.
   tick(16 * MIN);
   const sends = await count('marketing.email_verification_sends');
@@ -603,6 +665,103 @@ test('access: verifying the same email again rotates both codes for its owner; t
 });
 
 // ── Webhook de Cal.com ───────────────────────────────────────────────────────
+// ── Cuenta obligatoria para pedir visita ─────────────────────────────────────
+test('account: a verified account (Google, Microsoft, link) registers the inquiry at once — no code, no mail — and the contact is tied to the account', async () => {
+  tick(16 * MIN);
+  const alerts = await count('ledens.transaction_alerts');
+  const verifs = await count('marketing.email_verifications');
+  const r = await submit({ email: 'otro-correo@example.com', fullName: 'Gloria Google Pino', phone: '+34 677 111 222' }, { as: 'gloria@example.com', verified: true });
+  assert.equal(r.status, 201);
+  const b = await r.json();
+  assert.ok(b.token && b.booking.url && b.status === 'pendiente_de_visita');
+  assert.equal(await count('marketing.email_verifications'), verifs); // sin verificación pendiente
+  assert.equal(await count('ledens.transaction_alerts'), alerts + 1); // solo el aviso interno al equipo
+  // El correo es el de la cuenta; el del cuerpo se ignora.
+  assert.equal(await count('marketing.contacts', `lower(email) = 'otro-correo@example.com'`), 0);
+  const [c] = await q(`SELECT c.full_name, c.email, c.user_id, u.email AS account FROM marketing.contacts c JOIN users u ON u.id = c.user_id WHERE c.email = 'gloria@example.com'`);
+  assert.equal(c.full_name, 'Gloria Google Pino');
+  assert.equal(c.account, 'gloria@example.com');
+  const [i] = await q(`SELECT identity_verified_at FROM marketing.property_inquiries i JOIN marketing.contacts c ON c.id = i.contact_id WHERE c.email = 'gloria@example.com'`);
+  assert.ok(i.identity_verified_at);
+  assert.equal(new URL(b.booking.url).searchParams.get('email'), 'gloria@example.com');
+});
+
+test('account: a password account without a verified email gets a code for its own address; passing it does NOT mark the account verified, and the account is not asked again', async () => {
+  const email = 'pablo.password@example.com';
+  tick(16 * MIN);
+  const b1 = await flowOk({ fullName: 'Pablo Password Gil' }, { as: email });
+  assert.ok(b1.booking.url);
+  const [u] = await q('SELECT email_verified FROM users WHERE email = $1', [email]);
+  assert.equal(u.email_verified, false); // el código solo vale para la consulta: nunca convierte en «verificada» una cuenta con contraseña sin demostrar
+  // Ya demostró el correo: la siguiente solicitud de esa cuenta se registra sin otro código ni otro correo.
+  tick(16 * MIN);
+  const alerts = await count('ledens.transaction_alerts', `event_type = 'email_verification'`);
+  const r = await submit({ fullName: 'Pablo Password Gil', phone: '+34 600 222 333' }, { as: email });
+  assert.equal(r.status, 201);
+  assert.equal(await count('ledens.transaction_alerts', `event_type = 'email_verification'`), alerts);
+  // Otra cuenta con otro correo sigue necesitando su código.
+  tick(16 * MIN);
+  assert.equal((await submit({}, { as: 'otra.cuenta@example.com' })).status, 202);
+});
+
+test('account: the name comes from the account unless corrected; an account with no name needs one', async () => {
+  const named = await userRow('con.nombre@example.com', true);
+  await pool.query(`UPDATE users SET name = 'Nora Nombre Ruiz' WHERE id = $1`, [named.id]);
+  tick(16 * MIN);
+  const ok = await fetch(`${base}/api/inmuebles/${SLUG}/consultas`, { method: 'POST', headers: { 'content-type': 'application/json', ...asUser('con.nombre@example.com', true), 'x-test-name': 'Nora Nombre Ruiz' }, body: JSON.stringify({ ...form(), fullName: undefined }) });
+  assert.equal(ok.status, 201);
+  assert.equal((await q(`SELECT full_name FROM marketing.contacts WHERE email = 'con.nombre@example.com'`))[0].full_name, 'Nora Nombre Ruiz');
+  // Sin nombre en la cuenta (se creó con el correo como nombre) y sin nombre en el formulario: error claro, nada guardado.
+  const bad = await fetch(`${base}/api/inmuebles/${SLUG}/consultas`, { method: 'POST', headers: { 'content-type': 'application/json', ...asUser('sin.nombre@example.com', true) }, body: JSON.stringify({ ...form(), fullName: '' }) });
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).field, 'fullName');
+  assert.equal(await count('marketing.contacts', `email = 'sin.nombre@example.com'`), 0);
+});
+
+test('account: «mi consulta» is only for the logged-in owner — private, verified, with a fresh booking link only while the booking code is valid', async () => {
+  assert.equal((await mine(null)).status, 401);
+  const email = 'maite.mia@example.com';
+  const none = await mine(email, { verified: true });
+  assert.deepEqual(await none.json(), { exists: false });
+  assert.match(none.headers.get('cache-control'), /no-store/);
+  tick(16 * MIN);
+  const created = await (await submit({ fullName: 'Maite Mía Sanz', phone: '+34 655 000 111' }, { as: email, verified: true })).json();
+  const m1 = await (await mine(email, { verified: true })).json();
+  assert.equal(m1.exists, true);
+  assert.equal(m1.status, 'pendiente_de_visita');
+  assert.deepEqual(m1.contact, { fullName: 'Maite Mía Sanz', phone: '+34655000111' });
+  assert.equal(corrOf(m1), corrOf(created)); // mientras vale el código de reserva, el mismo enlace
+  assert.ok(!/token|access/i.test(JSON.stringify(Object.keys(m1))));
+  // Otra cuenta no ve nada de esa consulta.
+  assert.deepEqual(await (await mine('curiosa@example.com', { verified: true })).json(), { exists: false });
+  // Caducado el código de reserva (7 días), se renueva y el anterior deja de valer ante el webhook.
+  const savedClock = clock;
+  tick(8 * 24 * 3600_000);
+  const m2 = await (await mine(email, { verified: true })).json();
+  assert.notEqual(corrOf(m2), corrOf(created));
+  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-vieja', token: corrOf(created), email, start: '2027-02-02T17:00:00Z', end: '2027-02-02T17:30:00Z' })), 'manual_review');
+  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-nueva', token: corrOf(m2), email, start: '2027-02-02T17:00:00Z', end: '2027-02-02T17:30:00Z' })), 'applied');
+  const m3 = await (await mine(email, { verified: true })).json();
+  assert.equal(m3.status, 'visita_confirmada');
+  assert.equal(m3.booking, null);
+  assert.equal(m3.appointment.manageUrl, 'https://cal.com/booking/bk-nueva');
+  clock = savedClock;
+});
+
+test('account: a pending (unverified) inquiry is not «mi consulta»; deleting the account unlinks the contact but keeps the lead', async () => {
+  const email = 'pendiente.sinprueba@example.com';
+  tick(16 * MIN);
+  const r = await submit({ fullName: 'Pepe Pendiente Cano' }, { as: email });
+  assert.equal(r.status, 202);
+  assert.deepEqual(await (await mine(email)).json(), { exists: false });
+  const acct = await userRow('borrable@example.com', true);
+  tick(16 * MIN);
+  assert.equal((await submit({ fullName: 'Berta Borrable Sol' }, { as: 'borrable@example.com', verified: true })).status, 201);
+  await pool.query('DELETE FROM users WHERE id = $1', [acct.id]);
+  const [c] = await q(`SELECT user_id, full_name FROM marketing.contacts WHERE email = 'borrable@example.com'`);
+  assert.deepEqual(c, { user_id: null, full_name: 'Berta Borrable Sol' });
+});
+
 test('webhook: signature is required and checked on the exact body', async () => {
   const raw = JSON.stringify(calEvent('BOOKING_CREATED'));
   assert.equal((await fetch(`${base}/api/inmuebles/webhooks/cal`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw })).status, 401);
@@ -683,7 +842,7 @@ test('webhook: rescheduling replaces the old booking; cancelling returns the inq
 
 test('webhook: a reschedule is tied to the booking it replaces even without our metadata, but only for the same attendee', async () => {
   const b = await flowOk({ email: 'reprograma@example.com', fullName: 'Rita Reprograma Soler' });
-  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-r1', token: corrOf(b), email: 'reprograma@example.com', start: '2026-12-30T17:00:00Z', end: '2026-12-30T17:30:00Z' })), 'applied');
+  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk-r1', token: corrOf(b), email: 'reprograma@example.com', start: '2027-01-05T17:00:00Z', end: '2027-01-05T17:30:00Z' })), 'applied');
   assert.equal(await outcome(calEvent('BOOKING_RESCHEDULED', { uid: 'bk-r2', email: 'reprograma@example.com', rescheduleUid: 'bk-r1', start: '2026-12-30T17:30:00Z', end: '2026-12-30T18:00:00Z', createdAt: '2026-12-18T12:00:00Z' })), 'applied');
   assert.deepEqual((await q(`SELECT provider_booking_uid u, status FROM marketing.appointments WHERE provider_booking_uid IN ('bk-r1','bk-r2') ORDER BY provider_booking_uid COLLATE "C"`)).map((r) => [r.u, r.status]), [['bk-r1', 'rescheduled'], ['bk-r2', 'confirmed']]);
   // Una «reprogramación» de la reserva de OTRA persona, con otro correo de asistente, no se asocia.
