@@ -23,7 +23,7 @@ const MAX_SUBMISSIONS_PER_HOUR = 5;
 const REMINDER_LEAD_MS = 24 * 3600_000;
 const HANDLED_TRIGGERS = new Set(['BOOKING_CREATED', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED']);
 
-async function tx(pool, fn) {
+export async function tx(pool, fn) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
@@ -79,6 +79,14 @@ const PENDING = (extra = {}) => ({
   status: 'pending_verification', resendAfterSeconds: RESEND_MIN_MS / 1000, codeValidMinutes: OTP_TTL_MS / 60_000, ...extra,
 });
 
+/** El inmueble de un slug; un slug anterior (la ficha cambió de dirección) lleva al mismo inmueble. */
+async function findBySlug(db, slug) {
+  const p = (await db.query('SELECT * FROM marketing.properties WHERE slug = $1', [slug])).rows[0];
+  if (p) return p;
+  return (await db.query(
+    `SELECT p.* FROM marketing.property_slug_history h JOIN marketing.properties p ON p.id = h.property_id WHERE h.slug = $1`, [slug])).rows[0];
+}
+
 export class InmueblesService {
   constructor(pool, { env = process.env, now = () => new Date() } = {}) {
     this.pool = pool;
@@ -89,9 +97,9 @@ export class InmueblesService {
   // ── Público ────────────────────────────────────────────────────────────────
   /** Estado público de un inmueble: ¿admite consultas? ¿hay agenda real de visitas? */
   async publicState(slug) {
-    const p = (await this.pool.query('SELECT * FROM marketing.properties WHERE slug = $1', [slug])).rows[0];
+    const p = await findBySlug(this.pool, slug);
     if (!p) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
-    return { slug: p.slug, status: p.status, acceptsInquiries: p.status === 'published', bookingEnabled: isBookingEnabled(p, this.env) };
+    return { slug: p.slug, status: p.status, acceptsInquiries: p.status === 'published', bookingEnabled: p.status === 'published' && isBookingEnabled(p, this.env) };
   }
 
   #key() {
@@ -116,7 +124,7 @@ export class InmueblesService {
     const accountName = user.name && user.name !== user.email ? user.name : '';
     const data = validateInquiry({ ...raw, email: user.email, fullName: typeof raw.fullName === 'string' && raw.fullName.trim() ? raw.fullName : accountName }, this.now());
     const key = this.#key();
-    const prop = (await this.pool.query('SELECT id, slug, status FROM marketing.properties WHERE slug = $1', [slug])).rows[0];
+    const prop = await findBySlug(this.pool, slug);
     if (!prop) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
     if (prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
     const now = this.now();
@@ -347,7 +355,7 @@ export class InmueblesService {
   async inquiryState(token) {
     if (!isToken(token)) throw new HttpError(404, 'inquiry_not_found', 'Consulta no encontrada');
     const row = (await this.pool.query(
-      `SELECT i.id, i.status, i.correlation_rotation, p.slug, p.title, p.status AS property_status, p.booking_url, c.full_name, c.email, c.language
+      `SELECT i.id, i.status, i.correlation_rotation, p.slug, p.title, p.status AS property_status, p.booking_url, p.booking_enabled, c.full_name, c.email, c.language
          FROM marketing.property_inquiries i
          JOIN marketing.properties p ON p.id = i.property_id
          JOIN marketing.contacts c ON c.id = i.contact_id
@@ -357,7 +365,8 @@ export class InmueblesService {
       `SELECT starts_at, ends_at, manage_url FROM marketing.appointments
         WHERE inquiry_id = $1 AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1`, [row.id])).rows[0];
     const key = serverKey(this.env);
-    const bookingOn = isBookingEnabled(row, this.env) && key;
+    // Ya no se ofrece reservar si el inmueble dejó de estar publicado o se apagó la reserva online.
+    const bookingOn = row.property_status === 'published' && isBookingEnabled(row, this.env) && key;
     return {
       status: row.status,
       property: { slug: row.slug },

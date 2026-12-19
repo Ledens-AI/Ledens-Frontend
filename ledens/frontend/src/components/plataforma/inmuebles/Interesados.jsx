@@ -39,8 +39,8 @@ function Visit({ at }) {
  * indicadores) lo calcula el servidor sobre TODOS los registros: nada se suma en el navegador a
  * partir de una página. Los datos personales solo viven en memoria mientras la pantalla está
  * abierta: no se guardan en localStorage ni en la URL. */
-export default function Interesados({ toast, readOnly }) {
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+export default function Interesados({ toast, readOnly, inmueble = '' }) {
+  const [filters, setFilters] = useState({ ...EMPTY_FILTERS, inmueble });
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState({ orden: 'captacion', dir: 'desc' });
   const [page, setPage] = useState(1);

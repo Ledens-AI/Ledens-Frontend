@@ -10,8 +10,8 @@ const RANGES = [['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Esta semana']
 
 /* Agenda de visitas: las citas vigentes que Cal.com ha comunicado (tabla marketing.appointments), por día
  * y en hora de Madrid. No reserva, no mueve ni cancela nada: eso se hace en Cal.com. */
-export default function Agenda({ toast, readOnly }) {
-  const [range, setRange] = useState('semana'), [property, setProperty] = useState('');
+export default function Agenda({ toast, readOnly, inmueble = '' }) {
+  const [range, setRange] = useState('semana'), [property, setProperty] = useState(inmueble);
   const [data, setData] = useState(null), [options, setOptions] = useState({ properties: [] });
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [reload, setReload] = useState(0);
   const [open, setOpen] = useState(null);

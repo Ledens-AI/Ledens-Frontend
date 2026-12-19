@@ -1,0 +1,171 @@
+/* ============================================================
+ * Inmuebles (admin) — /plataforma → components/plataforma/inmuebles
+ * Reuses the platform's .fin-* base (finanzas.css); everything specific is .inma-*.
+ * ============================================================ */
+.inma-pad { padding: 20px; }
+.inma-sub { font-size: 13px; margin: 4px 0 0; }
+.inma-empty { padding: 12px 0; }
+.inma-err { color: #D14A4A; font-size: 12.5px; font-weight: 600; }
+.inma-hint { color: #6B6B68; font-size: 12.5px; font-weight: 400; }
+.inma-count { align-self: flex-end; color: #6B6B68; font-size: 12px; font-weight: 400; }
+.inma-warnline { background: #FFF8E6; border: 1px solid #F0D58A; color: #6A4B00; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+
+/* Form grid & fields */
+.inma-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 18px; }
+.inma-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.inma-field.is-wide { grid-column: 1 / -1; }
+.inma-field > label, .inma-label { font-size: 13px; font-weight: 600; color: #3A3A38; }
+.inma-field input[type="text"], .inma-field input[type="number"], .inma-field input[type="email"], .inma-field input[type="url"], .inma-field input[type="date"], .inma-field input[type="search"], .inma-field input:not([type]),
+.inma-field select, .inma-field textarea { font: inherit; font-size: 15px; min-height: 42px; padding: 8px 10px; border: 1px solid #D9D9D9; border-radius: 8px; background: #fff; color: #1D1D1B; width: 100%; box-sizing: border-box; }
+.inma-field textarea { resize: vertical; line-height: 1.45; }
+.inma-field input:focus, .inma-field select:focus, .inma-field textarea:focus { outline: 2px solid #5567AE; outline-offset: -1px; border-color: #5567AE; }
+.inma-field.has-error input, .inma-field.has-error select, .inma-field.has-error textarea { border-color: #D14A4A; background: #FFFAFA; }
+.inma-field input[aria-invalid="true"], .inma-field select[aria-invalid="true"] { border-color: #D14A4A; }
+.inma-check label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.inma-check input { width: 18px; height: 18px; accent-color: #5567AE; }
+.inma-unit { position: relative; display: block; }
+.inma-unit input { padding-right: 70px; }
+.inma-unit em { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12.5px; color: #6B6B68; pointer-events: none; }
+.inma-slugrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inma-slugrow input { flex: 1 1 240px; min-width: 0; }
+.inma-slugpre { color: #6B6B68; font-size: 14px; }
+.inma-section + .inma-section { margin-top: 20px; }
+.inma-section .fin-card-head h2 { margin-bottom: 0; }
+
+/* Chips (orientation) and location levels */
+.inma-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.inma-chip { min-width: 46px; min-height: 38px; padding: 6px 12px; border-radius: 99px; border: 1px solid #D9D9D9; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.inma-chip.is-on { background: #5567AE; border-color: #5567AE; color: #fff; }
+.inma-levels { list-style: none; margin: 14px 0 6px; padding: 0; display: grid; gap: 6px; }
+.inma-levels li { padding: 8px 12px; border-radius: 8px; background: #F4F4F1; color: #8A8A86; font-size: 14px; }
+.inma-levels li.is-on { background: #DCF1E6; color: #1F7A4D; font-weight: 600; }
+.inma-levels li.is-on::before { content: '✓ '; }
+
+/* Features */
+.inma-features { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; }
+.inma-features li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #F0F0EC; }
+.inma-features label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.inma-features input { width: 18px; height: 18px; accent-color: #5567AE; }
+
+/* Summary (dl) */
+.inma-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; margin: 0 0 14px; }
+.inma-summary > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #F0F0EC; }
+.inma-summary dt { color: #6B6B68; font-size: 14px; }
+.inma-summary dd { margin: 0; font-weight: 700; text-align: right; }
+.inma-summary .is-total dd { color: #0C062B; }
+.inma-private-banner { background: #F2F4FA; border: 1px solid #D5DAEE; color: #3E4D85; border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+
+/* Editor layout */
+.inma-editor { padding-bottom: 8px; }
+.inma-topbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.inma-titlebox { flex: 1 1 280px; min-width: 0; }
+.inma-titlebox h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.inma-titlebox p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+.inma-topactions { display: flex; gap: 8px; flex-wrap: wrap; }
+.inma-statusbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: #fff; border: 1px solid #EDEDEA; border-radius: 12px; }
+.inma-counts { margin-left: auto; font-size: 13px; }
+.inma-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.inma-side { position: sticky; top: 90px; }
+.inma-side h2 { margin-bottom: 10px; }
+.inma-meter { height: 10px; background: #EDEDEA; border-radius: 99px; overflow: hidden; margin-bottom: 14px; }
+.inma-meter i { display: block; height: 100%; background: linear-gradient(90deg, #5567AE, #1F7A4D); border-radius: 99px; transition: width 200ms; }
+.inma-missing { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.inma-missing li { display: flex; flex-direction: column; font-size: 14px; }
+.inma-missing small { color: #6B6B68; }
+.inma-missing.is-soft li { font-size: 13px; }
+.inma-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; border-bottom: 1px solid #EDEDEA; margin-bottom: 18px; scrollbar-width: thin; }
+.inma-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #6B6B68; cursor: pointer; white-space: nowrap; min-height: 44px; }
+.inma-tabs button:hover { color: #3E4D85; }
+.inma-tabs button.is-on { color: #0C062B; border-bottom-color: #5567AE; }
+.inma-tabs button.has-error { color: #D14A4A; }
+.inma-dot { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #FFF1D6; color: #7A4E0E; font-size: 11px; font-weight: 700; }
+.inma-dot.is-bad { background: #D14A4A; color: #fff; }
+.inma-savebar { position: sticky; bottom: 0; z-index: 40; margin-top: 16px; border-radius: 12px 12px 0 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 24px; background: #fff; border-top: 1px solid #EDEDEA; box-shadow: 0 -4px 14px rgba(12, 6, 43, .06); }
+.inma-savebar > span { margin-right: auto; font-size: 14px; color: #6B6B68; }
+.inma-savebar.is-dirty > span { color: #7A4E0E; font-weight: 700; }
+
+/* Photos */
+.inma-uploadbar { margin-bottom: 10px; }
+.inma-uploadroom { display: inline-flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.inma-uploadroom select { font: inherit; min-height: 38px; border: 1px solid #D9D9D9; border-radius: 8px; padding: 6px 8px; }
+.inma-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 26px 16px; border: 2px dashed #C9CDE3; border-radius: 12px; background: #FAFBFE; transition: background 120ms, border-color 120ms; }
+.inma-drop.is-over { background: #EEF1FB; border-color: #5567AE; }
+.inma-drop > i { font-size: 34px; color: #5567AE; }
+.inma-queue { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.inma-queue li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #EDEDEA; border-radius: 8px; font-size: 14px; flex-wrap: wrap; }
+.inma-queue li.is-error { border-color: #F1C9C9; background: #FFFAFA; }
+.inma-queue-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.inma-bar { flex: 1 1 120px; display: block; height: 8px; background: #EDEDEA; border-radius: 99px; overflow: hidden; min-width: 80px; }
+.inma-bar i { display: block; height: 100%; background: #5567AE; transition: width 120ms; }
+.inma-photos { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.inma-photos li { position: relative; display: flex; flex-direction: column; border: 1px solid #EDEDEA; border-radius: 12px; overflow: hidden; background: #fff; cursor: grab; }
+.inma-photos li.is-cover { border-color: #5567AE; box-shadow: 0 0 0 2px rgba(85, 103, 174, .25); }
+.inma-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #F4F4F1; }
+.inma-photos .fin-badge { position: absolute; top: 8px; left: 8px; }
+.inma-photo-meta { padding: 8px 10px 2px; display: flex; flex-direction: column; font-size: 13px; min-width: 0; }
+.inma-photo-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inma-photo-actions { display: flex; justify-content: space-between; padding: 4px 6px 6px; }
+.inma-del-thumb { max-width: 220px; border-radius: 8px; margin-top: 8px; }
+
+/* Documents, table, menu */
+.inma-actions-cell { white-space: nowrap; text-align: right; }
+.inma-table td { vertical-align: middle; }
+.inma-cell-main { display: flex; align-items: center; gap: 12px; text-align: left; min-width: 220px; }
+.inma-cell-main img, .inma-nophoto { width: 64px; height: 48px; border-radius: 8px; object-fit: cover; flex: none; background: #F4F4F1; }
+.inma-nophoto { display: grid; place-items: center; color: #9A9A96; font-size: 20px; }
+.inma-cell-main span { display: flex; flex-direction: column; min-width: 0; }
+.inma-menu { position: relative; display: inline-block; }
+.inma-menu-list { position: absolute; right: 0; top: 100%; z-index: 30; min-width: 210px; margin: 4px 0 0; padding: 6px; list-style: none; background: #fff; border: 1px solid #EDEDEA; border-radius: 10px; box-shadow: 0 10px 28px rgba(12, 6, 43, .14); text-align: left; }
+.inma-menu-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.inma-menu-list button:hover { background: #F2F4FA; }
+.inma-menu-list button.is-danger { color: #D14A4A; }
+
+/* Status dialog */
+.inma-reqs { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.inma-reqs li { display: flex; gap: 8px; align-items: flex-start; }
+.inma-reqs i { color: #D14A4A; font-size: 18px; }
+.inma-reqs small { display: block; color: #6B6B68; }
+.inma-confirm-photos { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+.inma-confirm-photos img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; }
+.inma-confirm { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.inma-confirm input { width: 18px; height: 18px; margin-top: 2px; accent-color: #5567AE; }
+
+/* SEO */
+.inma-previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.inma-serp { background: #fff; border: 1px solid #EDEDEA; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; font-family: Arial, sans-serif; }
+.inma-serp-url { color: #202124; font-size: 13px; }
+.inma-serp-title { color: #1a0dab; font-size: 19px; line-height: 1.25; }
+.inma-serp-desc { color: #4d5156; font-size: 14px; line-height: 1.5; }
+.inma-share { border: 1px solid #DADDE1; border-radius: 10px; overflow: hidden; background: #F0F2F5; max-width: 420px; }
+.inma-share img, .inma-share-empty { width: 100%; aspect-ratio: 1.91 / 1; object-fit: cover; display: grid; place-items: center; background: #DADDE1; color: #6B6B68; }
+.inma-share > div:last-child { padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; font-family: Arial, sans-serif; }
+.inma-share-host { font-size: 12px; color: #65676B; letter-spacing: .02em; }
+.inma-share strong { color: #050505; font-size: 16px; line-height: 1.25; }
+.inma-share span { color: #65676B; font-size: 14px; }
+.inma-recs { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 6px; }
+.inma-recs li { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.inma-recs .is-ok i { color: #1F7A4D; } .inma-recs .is-warn i { color: #B7791F; }
+.inma-utm { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
+.inma-utm li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.inma-utm input { font: inherit; font-size: 13px; min-height: 38px; padding: 6px 8px; border: 1px solid #D9D9D9; border-radius: 8px; background: #FAFAF8; min-width: 0; }
+.inma-utm-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+/* Preview overlay */
+.inma-preview { position: fixed; inset: 0; z-index: 100; background: #F4F4F1; display: flex; flex-direction: column; }
+.inma-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #EDEDEA; }
+.inma-preview-body { flex: 1; overflow: auto; background: #fff; }
+
+@media (max-width: 1100px) {
+  .inma-layout { grid-template-columns: minmax(0, 1fr); }
+  .inma-side { position: static; order: -1; }
+}
+@media (max-width: 600px) {
+  .inma-grid, .inma-features, .inma-summary { grid-template-columns: minmax(0, 1fr); }
+  .inma-titlebox h1 { font-size: 22px; }
+  .inma-utm li { grid-template-columns: minmax(0, 1fr); }
+  .inma-savebar { padding: 10px 12px; flex-wrap: wrap; }
+  .inma-savebar > span { flex: 1 1 100%; }
+  .inma-savebar .fin-btn { flex: 1; }
+  .inma-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inma-counts { margin-left: 0; flex-basis: 100%; }
+}

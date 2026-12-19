@@ -41,8 +41,8 @@ const TOOLS_HOME = { worker: 'w_tools', admin: 'a_tools' };
 const scannedToken = () => { try { const t = new URLSearchParams(window.location.search).get('herramienta'); return t && /^[A-Za-z0-9_-]{8,40}$/.test(t) ? t : null; } catch { return null; } };
 // Asistente IA (./asistente/, jefe de obra and admin): questions answered from the platform's data.
 const ASISTENTE_SCREENS = ['w_asistente', 'a_asistente'];
-// Screens drawn by ./inmuebles/Inmuebles.jsx (Inmuebles en venta: interesados, agenda de visitas y captación; admin only).
-const INMUEBLES_SCREEN = { a_inm_interesados: 'interesados', a_inm_agenda: 'agenda', a_inm_captacion: 'captacion' };
+// Screens drawn by ./inmuebles/Inmuebles.jsx (Inmuebles en venta, admin only): gestión de inmuebles, interesados, agenda de visitas y captación.
+const INMUEBLES_SCREEN = { a_inm: 'propiedades', a_inm_interesados: 'interesados', a_inm_agenda: 'agenda', a_inm_captacion: 'captacion' };
 const OBRAS_SCREEN = { c_home: 'home', c_presupuestos: 'presupuestos', c_obras: 'obras', w_home: 'home', w_obras: 'presupuestos', w_avance: 'avance', w_recursos: 'recursos', a_presu: 'presupuestos', a_avance: 'avance', a_propuestas: 'propuestas', a_partidas: 'partidas', a_materiales: 'materiales', a_recursos: 'recursos' };
 
 class PlataformaView extends React.Component {
@@ -51,7 +51,7 @@ class PlataformaView extends React.Component {
   // Screens belong to one role each (c_ client, w_ jefe de obra, a_ admin);
   // anything else is ignored. The backend enforces the same split for data.
   // Gestión financiera is w_fin / a_fin (jefe de obra and admin), never c_.
-  go=(screen,x)=>{if(!screen.startsWith(PREFIX[this.state.role]))return;this.setState(st=>Object.assign({screen,notifOpen:false,navOpen:false,materialId:null,navTick:(st.navTick||0)+1},x||{}));window.scrollTo(0,0);};
+  go=(screen,x)=>{if(!screen.startsWith(PREFIX[this.state.role]))return;if(window.__ledensLeaveGuard&&window.__ledensLeaveGuard())return;this.setState(st=>Object.assign({screen,notifOpen:false,navOpen:false,materialId:null,navTick:(st.navTick||0)+1},x||{}));window.scrollTo(0,0);};
   // Phones (≤900px, plataforma.css): the sidebar is a drawer opened from the top bar.
   toggleNav=()=>this.setState(st=>({navOpen:!st.navOpen,notifOpen:false}));
   closeNav=()=>this.state.navOpen&&this.setState({navOpen:false});
@@ -96,7 +96,7 @@ class PlataformaView extends React.Component {
       :[mk('Panel','ri-dashboard-3-line','a_home'),mk('Asistente IA','ri-sparkling-2-line','a_asistente'),mk('Usuarios','ri-group-line','a_users',rowsAll.filter(u=>u.issues.length).length,['a_users','a_user']),mk('Auditoría','ri-history-line','a_audit'),
         {header:'Operaciones'},mk('Presupuestos y obras','ri-file-list-3-line','a_presu',pc.cambios||0),mk('Actualizar avance','ri-bar-chart-horizontal-line','a_avance'),mk('Partidas propuestas','ri-add-box-line','a_propuestas',s.propuestas||0),mk('Partidas','ri-stack-line','a_partidas'),mk('Materiales','ri-shopping-basket-2-line','a_materiales'),mk('Recursos','ri-team-line','a_recursos'),
         {header:'Herramientas'},mk('Panel de herramientas','ri-hammer-line','a_tools'),mk('Inventario','ri-archive-stack-line','a_tools_inv'),mk('Solicitudes','ri-inbox-archive-line','a_tool_req',ta('aprobar')),mk('Operaciones','ri-truck-line','a_tools_ops',ta('recepcion')),
-        {header:'Inmuebles'},mk('Interesados','ri-user-search-line','a_inm_interesados'),mk('Agenda de visitas','ri-calendar-event-line','a_inm_agenda'),mk('Captación','ri-bar-chart-2-line','a_inm_captacion')];
+        {header:'Inmuebles'},mk('Gestión de inmuebles','ri-home-4-line','a_inm'),mk('Interesados','ri-user-search-line','a_inm_interesados'),mk('Agenda de visitas','ri-calendar-event-line','a_inm_agenda'),mk('Captación','ri-bar-chart-2-line','a_inm_captacion')];
     const finScreen=PREFIX[role]+'fin',isFin=s.screen===finScreen;
     // Admin-only finance tabs follow the panel on screen: an admin in the jefe
     // panel (or viewing as a jefe) sees the jefe's tabs.
@@ -104,9 +104,9 @@ class PlataformaView extends React.Component {
       return {label,icon,badge:k==='pendientes'?s.finPending:k==='cliente'?s.finClientPending:k==='pendiente-trabajador'?eurBadge(s.finWorkerPending):k==='conciliacion'?s.finConciliationPending:k==='concepto'?s.finConceptPending:0,go:()=>this.go(finScreen,{finTab:k}),bg:on?'#F2F4FA':'transparent',fg:on?'#3E4D85':'#3A3A38',fw:on?700:500};}));
     const U=this.props.user,shown=s.viewAs||U,meName=shown.name||shown.email;
     const me={name:meName,initials:initials(meName),role:shown.role&&shown.role!=='client'?ROLE_LABEL[shown.role]:L.clientRole,avBg:role==='client'?'#EC6090':role==='worker'?'#68C0B5':'#0C062B'};
-    const titles={c_home:[L.nav.home],c_obras:[L.nav.obras],c_presupuestos:[L.nav.presupuestos],c_perfil:[L.nav.perfil],w_home:['Hoy'],w_obras:['Obras asignadas'],a_home:['Panel de administración'],a_users:['Usuarios'],a_user:['Usuarios',user.name],a_audit:['Auditoría'],a_presu:['Presupuestos y obras'],w_avance:['Actualizar avance'],a_avance:['Actualizar avance'],a_propuestas:['Partidas propuestas'],a_partidas:['Partidas'],a_materiales:['Materiales'],w_recursos:['Recursos'],a_recursos:['Recursos'],w_tools:['Herramientas'],w_tool_req:['Mis solicitudes'],a_tools:['Herramientas','Panel'],a_tools_inv:['Herramientas','Inventario'],a_tool_req:['Herramientas','Solicitudes'],a_tools_ops:['Herramientas','Operaciones'],w_asistente:['Asistente IA'],a_asistente:['Asistente IA'],a_inm_interesados:['Inmuebles','Interesados'],a_inm_agenda:['Inmuebles','Agenda de visitas'],a_inm_captacion:['Inmuebles','Captación']};
+    const titles={c_home:[L.nav.home],c_obras:[L.nav.obras],c_presupuestos:[L.nav.presupuestos],c_perfil:[L.nav.perfil],w_home:['Hoy'],w_obras:['Obras asignadas'],a_home:['Panel de administración'],a_users:['Usuarios'],a_user:['Usuarios',user.name],a_audit:['Auditoría'],a_presu:['Presupuestos y obras'],w_avance:['Actualizar avance'],a_avance:['Actualizar avance'],a_propuestas:['Partidas propuestas'],a_partidas:['Partidas'],a_materiales:['Materiales'],w_recursos:['Recursos'],a_recursos:['Recursos'],w_tools:['Herramientas'],w_tool_req:['Mis solicitudes'],a_tools:['Herramientas','Panel'],a_tools_inv:['Herramientas','Inventario'],a_tool_req:['Herramientas','Solicitudes'],a_tools_ops:['Herramientas','Operaciones'],w_asistente:['Asistente IA'],a_asistente:['Asistente IA'],a_inm:['Inmuebles','Gestión de inmuebles'],a_inm_interesados:['Inmuebles','Interesados'],a_inm_agenda:['Inmuebles','Agenda de visitas'],a_inm_captacion:['Inmuebles','Captación']};
     titles[finScreen]=['Gestión financiera',(FIN_TABS.find(t=>t[0]===s.finTab)||FIN_TABS[0])[1]];
-    const parent={a_user:'a_users',a_inm_interesados:'a_inm_interesados',a_inm_agenda:'a_inm_interesados',a_inm_captacion:'a_inm_interesados'};
+    const parent={a_user:'a_users',a_inm:'a_inm',a_inm_interesados:'a_inm_interesados',a_inm_agenda:'a_inm_interesados',a_inm_captacion:'a_inm_interesados'};
     const tt=titles[s.screen];const crumbs=tt.map((l,i)=>({label:l,sep:i>0,fg:i===tt.length-1?'#1D1D1B':'#6B6B68',fw:i===tt.length-1?700:500,go:()=>i<tt.length-1&&(isFin?this.go(finScreen,{finTab:'resumen'}):this.go(parent[s.screen]))}));
     const NT=role==='client'&&pc.pendiente?[['ri-file-list-3-line',pc.pendiente===1?L.pendingOne:L.pendingMany(pc.pendiente),L.pendingSub,()=>this.go('c_presupuestos')]]
       :role!=='client'&&pc.cambios?[['ri-chat-3-line',pc.cambios===1?'Un cliente ha pedido cambios':pc.cambios+' presupuestos con cambios pedidos','Prepara la versión nueva',()=>this.go(role==='admin'?'a_presu':'w_obras')]]:[];
@@ -341,7 +341,7 @@ class PlataformaView extends React.Component {
           ) : null}
           {v.inmueblesScreen ? (
             <React.Suspense fallback={<div style={{ padding: "32px", color: "#6B6B68" }}>{"Cargando inmuebles…"}</div>}>
-              <Inmuebles key={(v.viewAs?.id || 'self') + v.inmueblesScreen} screen={v.inmueblesScreen} viewAs={!!v.viewAs} toast={v.flash} />
+              <Inmuebles key={v.viewAs?.id || 'self'} screen={v.inmueblesScreen} nav={v.navTick} viewAs={!!v.viewAs} readOnly={!!v.viewAs} toast={v.flash} />
             </React.Suspense>
           ) : null}
           {v.is_c_perfil ? (
