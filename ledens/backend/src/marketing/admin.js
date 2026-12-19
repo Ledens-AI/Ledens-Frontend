@@ -204,7 +204,7 @@ export async function detail(pool, id, now) {
   const row = (await pool.query(
     `SELECT i.id, i.status, i.internal_note, i.created_at, i.updated_at, ${CAPTURED} AS captured_at,
             i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.entry_url, i.referrer, i.identity_verified_at,
-            c.id AS contact_id, c.full_name, c.email, c.phone, c.language, c.created_at AS contact_created_at,
+            c.id AS contact_id, c.user_id IS NOT NULL AS has_account, c.full_name, c.email, c.phone, c.language, c.created_at AS contact_created_at,
             p.slug, p.title AS property_title, p.locality, p.status AS property_status
        FROM marketing.property_inquiries i
        JOIN marketing.properties p ON p.id = i.property_id
@@ -234,7 +234,7 @@ export async function detail(pool, id, now) {
     // Cuándo demostró el comprador que el correo es suyo (código de 6 cifras); NULL en las consultas anteriores a la verificación.
     identity_verified_at: row.identity_verified_at,
     property: { slug: row.slug, title: row.property_title, locality: row.locality, status: row.property_status },
-    contact: { full_name: row.full_name, email: row.email, phone: row.phone, language: row.language, created_at: row.contact_created_at },
+    contact: { has_account: row.has_account, full_name: row.full_name, email: row.email, phone: row.phone, language: row.language, created_at: row.contact_created_at },
     qualifications,
     appointments,
     next_visit: live.length ? live[live.length - 1] : null,

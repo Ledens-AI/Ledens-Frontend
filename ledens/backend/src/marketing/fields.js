@@ -43,7 +43,7 @@ export const FIELDS = [
   ['descriptionEn', 'description_en', multi(8000)],
   ['featured', 'featured', bool({ req: true })],
   ['depositMonths', 'deposit_months', int(0, 12)],
-  // Contenido editorial de la ficha (064): todo opcional; ausente ⇒ el módulo no se muestra.
+  // Contenido editorial de la ficha (065): todo opcional; ausente ⇒ el módulo no se muestra.
   ['highlightsEs', 'highlights_es', multi(600)],
   ['highlightsEn', 'highlights_en', multi(600)],
   ['nearbyEs', 'nearby_es', multi(900)],

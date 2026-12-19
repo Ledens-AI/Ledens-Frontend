@@ -110,22 +110,32 @@ export class InmueblesService {
   }
 
   /**
-   * Paso 1. Valida el formulario y deja una VERIFICACIÓN PENDIENTE; no toca contactos, consultas,
-   * precualificaciones ni consentimientos (nada de lo que escribe quien no ha demostrado que el
-   * correo es suyo puede afectar a datos existentes ni conceder acceso a reservas). La respuesta
-   * es la misma exista o no el correo en la base de datos y solo trae un identificador opaco.
+   * Pide una visita. Exige una cuenta con sesión (`user`, de requireAuth): el correo es el de la
+   * cuenta (nunca el que llegue en el cuerpo) y el nombre, el de la cuenta salvo que se corrija.
+   *  · Cuenta con el correo verificado (Google, Microsoft de confianza, enlace) o que ya demostró
+   *    el correo para una consulta anterior → se consolida al momento y devuelve el enlace de reserva.
+   *  · Cuenta con contraseña sin correo verificado → VERIFICACIÓN PENDIENTE (código de 6 cifras al
+   *    correo de la cuenta); no se toca contacto, consulta, precualificación ni consentimiento
+   *    hasta que el código sea correcto. La respuesta solo trae un identificador opaco.
    */
-  async createInquiry(slug, body) {
-    const data = validateInquiry(body, this.now());
+  async createInquiry(slug, body, user) {
+    if (!user?.id || !user.email) throw new HttpError(401, 'login_required', 'Para pedir una visita necesitas iniciar sesión.');
+    const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+    const accountName = user.name && user.name !== user.email ? user.name : '';
+    const data = validateInquiry({ ...raw, email: user.email, fullName: typeof raw.fullName === 'string' && raw.fullName.trim() ? raw.fullName : accountName }, this.now());
     const key = this.#key();
     const prop = await findBySlug(this.pool, slug);
     if (!prop) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
     if (prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
+    const now = this.now();
+
+    if (user.email_verified === true || await this.#accountProvedEmail(this.pool, user)) {
+      return tx(this.pool, (db) => this.#consolidate(db, key, prop.id, data, now, user.id));
+    }
 
     const id = randomUUID();
     const challenge = newToken();
     const hash = emailHash(key, data.email);
-    const now = this.now();
     await this.purgeVerifications().catch(() => {});
     await tx(this.pool, async (db) => {
       // Serializa las solicitudes del mismo correo para que el límite no se salte con peticiones simultáneas.
@@ -136,13 +146,22 @@ export class InmueblesService {
         `UPDATE marketing.email_verifications SET invalidated_at = $3, otp_hash = NULL, pending_payload = NULL
           WHERE property_id = $1 AND email_hash = $2 AND consumed_at IS NULL AND invalidated_at IS NULL`, [prop.id, hash, now]);
       await db.query(
-        `INSERT INTO marketing.email_verifications (id, property_id, email_hash, challenge_token_hash, pending_payload, sent_count, last_sent_at, created_at, expires_at)
-         VALUES ($1, $2, $3, $4, $5, 1, $6, $6, $7)`,
-        [id, prop.id, hash, sha256(challenge), seal(key, id, data), now, new Date(now.getTime() + REQUEST_TTL_MS)]);
+        `INSERT INTO marketing.email_verifications (id, property_id, email_hash, challenge_token_hash, pending_payload, sent_count, last_sent_at, created_at, expires_at, user_id)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, $6, $7, $8)`,
+        [id, prop.id, hash, sha256(challenge), seal(key, id, data), now, new Date(now.getTime() + REQUEST_TTL_MS), user.id]);
       await db.query('INSERT INTO marketing.email_verification_sends (email_hash, sent_at) VALUES ($1, $2)', [hash, now]);
       await enqueueStrict(db, { key: `email_verification:${id}:1`, type: 'email_verification', payload: { verification_id: id, sent_count: 1 } });
     });
     return PENDING({ verificationId: challenge });
+  }
+
+  /** ¿Esta cuenta ya demostró, con el código, que el correo es suyo? (contacto enlazado solo al consolidar con identidad verificada) */
+  async #accountProvedEmail(db, user) {
+    const { rows } = await db.query(
+      `SELECT 1 FROM marketing.contacts c
+         JOIN marketing.property_inquiries i ON i.contact_id = c.id AND i.identity_verified_at IS NOT NULL
+        WHERE c.user_id = $1 AND lower(c.email) = lower($2) LIMIT 1`, [user.id, user.email]);
+    return rows.length > 0;
   }
 
   async #assertSendAllowed(db, hash, now) {
@@ -154,13 +173,13 @@ export class InmueblesService {
   }
 
   /** Reenvío del código de una verificación pendiente (mínimo 60 s entre envíos; 3 por correo cada 15 min). */
-  async resendCode(verificationId) {
+  async resendCode(verificationId, user) {
     if (!isToken(verificationId)) throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
     this.#key(); // sin secreto el nuevo código no podría generarse: falla cerrado
     const now = this.now();
     return tx(this.pool, async (db) => {
       const row = (await db.query('SELECT * FROM marketing.email_verifications WHERE challenge_token_hash = $1 FOR UPDATE', [sha256(verificationId)])).rows[0];
-      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now) {
+      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now || !user?.id || row.user_id !== user.id) {
         throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
       }
       const wait = RESEND_MIN_MS - (now.getTime() - new Date(row.last_sent_at).getTime());
@@ -188,7 +207,7 @@ export class InmueblesService {
    * sale de lo guardado al pedir el código: la petición solo aporta el identificador y el
    * código, así que no puede cambiar el correo, el inmueble ni los datos.
    */
-  async verifyEmail(verificationId, code) {
+  async verifyEmail(verificationId, code, user) {
     if (!isToken(verificationId)) throw new HttpError(410, 'verification_expired', 'La verificación ha caducado. Vuelve a empezar.');
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new HttpError(400, 'code_invalid', 'El código no es correcto.');
     const key = this.#key();
@@ -197,7 +216,8 @@ export class InmueblesService {
       // El bloqueo de la fila hace atómicos la comprobación y el consumo: dos verificaciones
       // simultáneas se turnan y la segunda ya encuentra el código consumido.
       const row = (await db.query('SELECT * FROM marketing.email_verifications WHERE challenge_token_hash = $1 FOR UPDATE', [sha256(verificationId)])).rows[0];
-      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now || !row.pending_payload) {
+      // Solo la cuenta que pidió el código puede usarlo (otra sesión recibe lo mismo que ante un código caducado).
+      if (!row || row.consumed_at || row.invalidated_at || new Date(row.expires_at) <= now || !row.pending_payload || !user?.id || row.user_id !== user.id) {
         return { fail: new HttpError(410, 'verification_expired', 'La verificación ha caducado o ya se usó. Vuelve a empezar.') };
       }
       if (!row.otp_hash) return { fail: new HttpError(409, 'code_not_sent', 'Todavía no te hemos enviado el código. Puede tardar unos minutos.') };
@@ -221,7 +241,7 @@ export class InmueblesService {
       // Se consume en esta misma transacción: o se consolida todo, o no se gasta el código.
       await db.query(
         `UPDATE marketing.email_verifications SET verified_at = $2, consumed_at = $2, otp_hash = NULL, otp_expires_at = NULL, pending_payload = NULL WHERE id = $1`, [row.id, now]);
-      return { ok: await this.#consolidate(db, key, row.property_id, data, now) };
+      return { ok: await this.#consolidate(db, key, row.property_id, data, now, row.user_id) };
     });
     if (out.fail) throw out.fail;
     return out.ok;
@@ -232,7 +252,7 @@ export class InmueblesService {
    * código de acceso a SU consulta y el enlace de reserva. Repetir el proceso con el mismo correo no
    * duplica nada: reutiliza el contacto y la consulta del inmueble y añade una precualificación.
    */
-  async #consolidate(db, key, propertyId, data, now) {
+  async #consolidate(db, key, propertyId, data, now, userId) {
     const prop = (await db.query('SELECT * FROM marketing.properties WHERE id = $1', [propertyId])).rows[0];
     if (!prop || prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
     const bookingOn = isBookingEnabled(prop, this.env);
@@ -245,6 +265,9 @@ export class InmueblesService {
        RETURNING id`,
       [data.fullName, data.email, data.phone, data.lang],
     )).rows[0];
+    // El contacto queda enlazado a la cuenta que lo ha demostrado (a lo sumo un contacto por cuenta).
+    await db.query('UPDATE marketing.contacts SET user_id = NULL WHERE user_id = $1 AND id <> $2', [userId, contact.id]);
+    await db.query('UPDATE marketing.contacts SET user_id = $2 WHERE id = $1', [contact.id, userId]);
 
     const prev = (await db.query(
       'SELECT status FROM marketing.property_inquiries WHERE property_id = $1 AND contact_id = $2', [prop.id, contact.id])).rows[0];
@@ -352,6 +375,51 @@ export class InmueblesService {
         ? { url: buildBookingUrl(row, { token: correlationToken(key, row.id, row.correlation_rotation), name: row.full_name, email: row.email, lang: row.language }, this.env) }
         : null,
     };
+  }
+
+  /**
+   * Estado de la consulta de ESTA cuenta para un inmueble (sustituye al código de acceso guardado en
+   * el navegador: la sesión es la credencial). Solo una consulta con identidad verificada. Si falta
+   * la cita y la reserva está activa, devuelve el enlace de reserva; su código de correlación se
+   * renueva solo cuando ha caducado, para no invalidar un enlace ya abierto en otra pestaña.
+   */
+  async myInquiry(slug, user) {
+    if (!user?.id) throw new HttpError(401, 'login_required', 'Para pedir una visita necesitas iniciar sesión.');
+    const now = this.now();
+    return tx(this.pool, async (db) => {
+      const row = (await db.query(
+        `SELECT i.id, i.status, i.correlation_rotation, i.booking_correlation_expires_at, p.slug, p.booking_url, p.status AS property_status,
+                c.full_name, c.email, c.phone, c.language
+           FROM marketing.property_inquiries i
+           JOIN marketing.properties p ON p.id = i.property_id
+           JOIN marketing.contacts c ON c.id = i.contact_id
+          WHERE p.slug = $1 AND c.user_id = $2 AND i.identity_verified_at IS NOT NULL
+          FOR UPDATE OF i`, [slug, user.id])).rows[0];
+      if (!row) return { exists: false };
+      const appt = (await db.query(
+        `SELECT starts_at, ends_at, manage_url FROM marketing.appointments
+          WHERE inquiry_id = $1 AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1`, [row.id])).rows[0];
+      const key = serverKey(this.env);
+      let booking = null;
+      if (!appt && key && isBookingEnabled(row, this.env) && row.property_status === 'published') {
+        let rotation = row.correlation_rotation;
+        if (!row.booking_correlation_expires_at || new Date(row.booking_correlation_expires_at) <= now) {
+          rotation = (await db.query('UPDATE marketing.property_inquiries SET correlation_rotation = correlation_rotation + 1 WHERE id = $1 RETURNING correlation_rotation', [row.id])).rows[0].correlation_rotation;
+          const fresh = correlationToken(key, row.id, rotation);
+          await db.query('UPDATE marketing.property_inquiries SET booking_correlation_hash = $2, booking_correlation_expires_at = $3 WHERE id = $1',
+            [row.id, sha256(fresh), new Date(now.getTime() + ACCESS_TTL_MS)]);
+        }
+        booking = { url: buildBookingUrl(row, { token: correlationToken(key, row.id, rotation), name: row.full_name, email: row.email, lang: row.language }, this.env) };
+      }
+      return {
+        exists: true,
+        status: row.status,
+        property: { slug: row.slug },
+        contact: { fullName: row.full_name, phone: row.phone },
+        appointment: appt ? { startsAt: appt.starts_at, endsAt: appt.ends_at, manageUrl: appt.manage_url } : null,
+        booking,
+      };
+    });
   }
 
   // ── Webhook de Cal.com ─────────────────────────────────────────────────────

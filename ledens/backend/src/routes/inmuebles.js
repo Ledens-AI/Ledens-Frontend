@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { getPool, isDbConfigured } from '../db/pool.js';
-import { requireRole } from '../auth/sessions.js';
+import { requireAuth, requireRole } from '../auth/sessions.js';
 import { requireSameOrigin } from '../auth/origin.js';
 import { HttpError, InmueblesService } from '../marketing/service.js';
 import { newToken } from '../marketing/cal.js';
@@ -21,12 +21,14 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     GET  /documentos/:id         documento público de un inmueble publicado
 //     GET  /seo/:slug              HTML con título, Open Graph y JSON-LD al día (ver SEO dinámico)
 //     GET  /:slug/estado           ¿admite consultas? ¿hay agenda de visitas?
-//     POST /:slug/consultas        formulario de precualificación → verificación pendiente (envía un código al correo;
-//                                  no guarda al contacto ni sus consentimientos hasta verificarlo)
-//     POST /consultas/verificar-email  { verificationId, code } → consolida los datos y devuelve el código de
-//                                  la consulta y el enlace de reserva
+//     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad; heredado)
+//   Con cuenta (sesión de cualquier rol; pedir una visita exige registrarse con Google, Microsoft o correo + contraseña):
+//     GET  /:slug/mi-consulta      estado de MI consulta y enlace de reserva
+//     POST /:slug/consultas        formulario de precualificación. El correo es el de la cuenta. Con el correo verificado
+//                                  registra la consulta (201); si no, deja una verificación pendiente (202) y envía un
+//                                  código al correo de la cuenta, sin guardar al contacto ni sus consentimientos
+//     POST /consultas/verificar-email  { verificationId, code } → consolida (solo la cuenta que pidió el código)
 //     POST /consultas/reenviar-codigo  { verificationId } → nuevo código (60 s entre envíos, 3 cada 15 min por correo)
-//     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad)
 //   Solo administradores (panel «Inmuebles» de /plataforma; datos personales y económicos):
 //     GET   /admin/consultas        interesados: filtros, búsqueda, orden y paginación en el servidor
 //     GET   /admin/consultas/:id    ficha: contacto, precualificaciones, visitas, estados, atribución, consentimientos
@@ -93,6 +95,8 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function createInmueblesRouter({
   pool, service, properties, assets, storage, env = process.env, authenticate = requireRole('admin'),
+  // Pedir visita exige una cuenta (cualquier rol); es la sesión, no el cuerpo, quien dice quién es el comprador.
+  userAuth = requireAuth,
   consultLimiter = limiter(15 * 60_000, 8), verifyLimiter = limiter(15 * 60_000, 30), resendLimiter = limiter(15 * 60_000, 8),
   origin = process.env.CORS_ORIGIN, fetchShell,
   // Los cambios del panel llevan la cookie de sesión: solo se aceptan desde nuestro propio origen.
@@ -169,21 +173,32 @@ export function createInmueblesRouter({
     res.set('Cache-Control', 'no-store').json(await get().inquiryState(req.body?.token));
   }));
 
-  router.post('/consultas/verificar-email', verifyLimiter, wrap(async (req, res) => {
-    res.set('Cache-Control', 'no-store').json(await get().verifyEmail(req.body?.verificationId, req.body?.code));
+  // Pedir una visita exige cuenta: sesión (cookie o, en la app, Bearer) y origen propio en cada
+  // escritura. El inmueble y su estado público siguen abiertos; solo esto pide cuenta.
+  const privateAnswer = (res) => res.set({ 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Cookie' });
+
+  router.get('/:slug/mi-consulta', read, userAuth, wrap(async (req, res) => {
+    if (!SLUG.test(req.params.slug)) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
+    privateAnswer(res).json(await get().myInquiry(req.params.slug, req.user));
   }));
 
-  router.post('/consultas/reenviar-codigo', resendLimiter, wrap(async (req, res) => {
-    res.set('Cache-Control', 'no-store').json(await get().resendCode(req.body?.verificationId));
+  router.post('/consultas/verificar-email', verifyLimiter, userAuth, sameOrigin, wrap(async (req, res) => {
+    privateAnswer(res).json(await get().verifyEmail(req.body?.verificationId, req.body?.code, req.user));
   }));
 
-  router.post('/:slug/consultas', consultLimiter, wrap(async (req, res) => {
+  router.post('/consultas/reenviar-codigo', resendLimiter, userAuth, sameOrigin, wrap(async (req, res) => {
+    privateAnswer(res).json(await get().resendCode(req.body?.verificationId, req.user));
+  }));
+
+  router.post('/:slug/consultas', consultLimiter, userAuth, sameOrigin, wrap(async (req, res) => {
     if (!SLUG.test(req.params.slug)) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
     // Honeypot: un campo que una persona no ve ni rellena. Al bot se le responde igual que a todos, sin guardar ni enviar nada.
     if (typeof req.body?.website === 'string' && req.body.website.trim() !== '') {
-      return res.status(202).set('Cache-Control', 'no-store').json({ verificationId: newToken(), status: 'pending_verification', resendAfterSeconds: 60, codeValidMinutes: 10 });
+      return privateAnswer(res).status(202).json({ verificationId: newToken(), status: 'pending_verification', resendAfterSeconds: 60, codeValidMinutes: 10 });
     }
-    res.set('Cache-Control', 'no-store').status(202).json(await get().createInquiry(req.params.slug, req.body));
+    const out = await get().createInquiry(req.params.slug, req.body, req.user);
+    // 202: falta el código del correo (nada guardado todavía). 201: consulta registrada.
+    privateAnswer(res).status(out.status === 'pending_verification' ? 202 : 201).json(out);
   }));
 
   // ── Administración ───────────────────────────────────────────────────────

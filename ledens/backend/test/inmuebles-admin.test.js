@@ -10,7 +10,7 @@ import { sha256 } from '../src/marketing/cal.js';
 import { requireSameOrigin } from '../src/auth/origin.js';
 import { INQUIRY_STATUSES, cleanNote } from '../src/marketing/validation.js';
 
-// Panel de interesados (Plataforma → Inmuebles) sobre PGlite con las migraciones 060, 061 y 062:
+// Panel de interesados (Plataforma → Inmuebles) sobre PGlite con las migraciones 060 a 063:
 // acceso, listado (filtros, búsqueda, orden, paginación en servidor), indicadores, ficha,
 // cambios de estado y notas (persistencia + auditoría + histórico), retirada de consentimientos,
 // agenda por día de Madrid, estadísticas y no exposición de datos sensibles.
@@ -84,13 +84,13 @@ before(async () => {
   db = new PGlite();
   pool = { query: (...a) => db.query(...a), connect: async () => ({ query: (...a) => db.query(...a), release() {} }) };
   await db.exec(`
-    CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+    CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, name text, role text DEFAULT 'client', email_verified boolean NOT NULL DEFAULT false);
     CREATE TABLE audit_log(id bigint GENERATED ALWAYS AS IDENTITY, actor_id uuid, actor_label text, action text, target_id uuid, target_label text, detail text);
     CREATE SCHEMA ledens;
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_gestion_inmuebles.sql', '064_marketing_ficha_contenido.sql']) {
+  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql']) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
   }
   await q(`INSERT INTO marketing.properties (slug, title, locality, price_eur, status) VALUES ($1, 'Otro inmueble de prueba', 'Fuengirola', 250000, 'published')`, [OTHER]);
@@ -627,17 +627,18 @@ test('migration 061: existing inquiries get their current status as the first hi
 });
 
 test('form submissions (after verifying the email) and Cal.com sync write the status history (formulario / cal) and the ficha shows the verification', async () => {
+  const acct = (await pool.query(`INSERT INTO users (email, name, email_verified) VALUES ('historial@example.com', 'Historial Formulario Prueba', false) RETURNING id, email, name, email_verified`)).rows[0];
   const pending = await svc.createInquiry(SLUG, {
-    fullName: 'Historial Formulario Prueba', email: 'historial@example.com', phone: '+34 600 999 888', lang: 'es',
+    fullName: 'Historial Formulario Prueba', email: 'otro-correo-ignorado@example.com', phone: '+34 600 999 888', lang: 'es',
     purchaseMode: 'contado', purchaseTimeframe: '1_3m', consents: { propertyAlerts: false, renovationMarketing: false }, consentVersion: 'inmuebles-2026-12-18',
-  });
+  }, acct);
   assert.equal(pending.status, 'pending_verification');
   // Nada de esa persona existe todavía: ni contacto, ni consulta, ni historial.
   assert.equal((await q(`SELECT count(*)::int n FROM marketing.contacts WHERE email = 'historial@example.com'`))[0].n, 0);
   const [v] = await q('SELECT id, sent_count FROM marketing.email_verifications WHERE challenge_token_hash = $1', [sha256(pending.verificationId)]);
   const [alert] = await q('SELECT * FROM ledens.transaction_alerts WHERE event_key = $1', [`email_verification:${v.id}:${v.sent_count}`]);
   const mail = await emailVerificationMessage(pool, alert, { now: () => NOW, env: SVC_ENV });
-  const out = await svc.verifyEmail(pending.verificationId, mail.html.match(/>(\d{6})</)[1]);
+  const out = await svc.verifyEmail(pending.verificationId, mail.html.match(/>(\d{6})</)[1], acct);
   assert.equal(out.status, 'pendiente_de_visita');
   const correlation = new URL(out.booking.url).searchParams.get('metadata[ledens_inquiry]');
   const [row] = await q(`SELECT i.id FROM marketing.property_inquiries i JOIN marketing.contacts c ON c.id = i.contact_id WHERE c.email = 'historial@example.com'`);

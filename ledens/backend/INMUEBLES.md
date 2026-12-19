@@ -10,7 +10,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Visitas) | `frontend/src/components/plataforma/inmuebles/`, estilos `frontend/src/styles/inmuebles-admin.css`; solo rol `admin` |
 | SEO dinámico (título, descripción, canonical, Open Graph, JSON-LD) | `backend/src/marketing/seo.js`, `GET /api/inmuebles/seo[/:slug]` (shell del SPA con la `<head>` ya resuelta). Textos propios o generados por defecto con los datos guardados |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage |
-| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` y `063_marketing_gestion_inmuebles.sql` y `064_marketing_ficha_contenido.sql` |
+| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) y `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha) |
 | Lógica | `backend/src/marketing/` (gestión: `properties`, `fields`, `readiness`, `publicView`, `files`, `images`, `assets`, `storage`, `seo`, `labels`, `common`; consultas: `validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`, `admin`) |
 | API | `backend/src/routes/inmuebles.js` (público + consultas + webhook + panel comercial) y `backend/src/routes/inmueblesAdmin.js` (gestión de fichas) |
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Agenda de visitas, Captación) | `frontend/src/components/plataforma/inmuebles/` (gestión: `Lista`, `Editor`, `apiPropiedades.js`, estilos `inmuebles-admin.css`; comercial: `Interesados`, `Agenda`, `Captacion`, `api.js`, estilos `inmueblesAdmin.css`); solo rol `admin` |
@@ -29,7 +29,12 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 
 ## Flujo del comprador
 
-Tres pasos en `VisitFlow.jsx`: **1 Tus datos → 2 Verifica tu correo → 3 Elige fecha y hora**.
+**El inmueble se ve sin registrarse; pedir visita exige una cuenta** (migración 063). En `VisitFlow.jsx`: **0 Tu cuenta (Google, Microsoft o correo y contraseña) → 1 Tus datos → 2 Verifica tu correo (solo si la cuenta no lo tiene ya comprobado) → 3 Elige fecha y hora**.
+
+- Sin sesión, la sección muestra una puerta con Google/Microsoft (`/api/auth/<proveedor>?destino=inmueble.<slug>`, que devuelve a `/inmuebles/<slug>#visita`), «Crear cuenta» (`/registro?redirect=…`) y «Ya tengo cuenta» (`/auth?redirect=…`). Las rutas `consultas`, `verificar-email`, `reenviar-codigo` y `mi-consulta` exigen sesión (`requireAuth`, 401 `login_required`); la ficha pública y `GET /:slug/estado` siguen abiertas.
+- El correo es **el de la cuenta** (se ignora el del cuerpo). Cuenta con `users.email_verified = true` (Google/Microsoft de confianza o enlace de invitación): la consulta se guarda en el acto (201, sin código). Cuenta con contraseña sin correo comprobado: flujo con código de 6 cifras ligado al `user_id` (202); acertar el código **no** marca `users.email_verified` (eso lo exige la protección contra el secuestro previo de cuentas); tras un código correcto la cuenta queda recordada (`marketing.contacts.user_id` + consulta con `identity_verified_at`) y no se vuelve a pedir.
+- `GET /api/inmuebles/:slug/mi-consulta` (sesión; `private, no-store`) sustituye al token guardado en el navegador: devuelve estado, contacto, cita y enlace de reserva, y renueva el código de correlación solo si ha caducado. `POST /consultas/estado` (token) queda como compatibilidad.
+- Límite conocido: la URL de reserva de Cal.com es pública; una reserva hecha directamente en cal.com sin código de correlación no se puede impedir desde aquí, y el webhook la deja en `manual_review` / `unmatched` (nunca se asocia por correo).
 
 1. El comprador rellena el formulario (nombre y apellidos, email, teléfono, forma de compra, ahorros —opcional y solo si aplica—, estado de la hipoteca —solo con hipoteca—, plazo). No se pide DNI, nóminas ni extractos. Nunca se rechaza a nadie automáticamente.
 2. `POST /api/inmuebles/:slug/consultas` **no guarda al contacto**: valida, crea una *verificación pendiente* (`marketing.email_verifications`, con los datos cifrados) y encola un correo con un código de 6 cifras. Devuelve solo `{ status: 'pending_verification', verificationId, resendAfterSeconds, codeValidMinutes }`: sin token de acceso, sin enlace de reserva y sin diferencia alguna entre un correo conocido y uno nuevo.
@@ -72,7 +77,8 @@ Se acabó la asociación automática por correo. Una reserva nueva se asocia sol
 | GET | `/api/inmuebles/documentos/:id` | público: solo documentos públicos de un inmueble publicado |
 | GET | `/api/inmuebles/seo`, `/api/inmuebles/seo/:slug` | público: SPA con `<head>` dinámica; 301 si el slug cambió |
 | GET | `/api/inmuebles/:slug/estado` | público: solo si el inmueble está publicado y si la reserva está operativa |
-| POST | `/api/inmuebles/:slug/consultas` | público; 202 con `verificationId`; límite 8 / 15 min por IP; campo trampa `website` (misma respuesta, nada guardado ni enviado); máx. 3 códigos/15 min por correo |
+| GET | `/api/inmuebles/:slug/mi-consulta` | **sesión**; `{ exists: false }` o estado, contacto, cita y enlace de reserva de la propia cuenta |
+| POST | `/api/inmuebles/:slug/consultas` | **sesión** (401 `login_required`); 201 si la cuenta ya tiene el correo comprobado, si no  202 con `verificationId`; límite 8 / 15 min por IP; campo trampa `website` (misma respuesta, nada guardado ni enviado); máx. 3 códigos/15 min por correo |
 | POST | `/api/inmuebles/consultas/verificar-email` | público, `{ verificationId, code }`; límite 30 / 15 min por IP; 200 con token de acceso y enlace de reserva; errores `code_invalid` (+`attemptsLeft`), `code_expired`, `too_many_attempts`, `verification_expired`, `code_not_sent`, `too_many_submissions` (máx. 5 precualificaciones/hora por contacto) |
 | POST | `/api/inmuebles/consultas/reenviar-codigo` | público, `{ verificationId }`; límite 8 / 15 min por IP; 429 `resend_too_soon` (+`retryAfterSeconds`) / `too_many_codes`; 410 `verification_expired` |
 | POST | `/api/inmuebles/consultas/estado` | público, con el token de acceso de la consulta en el cuerpo (nunca en la URL); exige identidad verificada y token vigente; devuelve solo el estado de **esa** consulta |
@@ -135,7 +141,7 @@ Mientras falte `CAL_BOOKING_URL` **o** `CAL_WEBHOOK_SECRET`, la página guarda l
 
 Usa la infraestructura existente, sin proveedor nuevo: la cola `ledens.transaction_alerts` (`event_type = 'email_verification'`, `payload` solo con `verification_id` y `sent_count`) y la Logic App `ledens-transaction-alerts` (cuenta de Microsoft 365 de Ledens). El destinatario, el asunto y el código se construyen al reclamar (`emailVerificationMessage` en `mensajes.js`); el asunto no lleva el código. Un envío sustituido por un reenvío o por una solicitud nueva, o ya verificado/caducado, se cierra sin enviar. **No se simula el envío en producción**: sin cola no hay código y el formulario falla cerrado.
 
-**Latencia:** la Logic App consulta la cola **cada 5 minutos**, de modo que el código puede tardar hasta ~5 min en llegar. El código vale 10 min desde que se genera al reclamar, pero la experiencia mejora mucho bajando la recurrencia a 1 minuto (`ledens/infra/build-transaction-alerts-logicapp.mjs`, `Every_5_minutes` → `interval: 1`, y volver a desplegar la Logic App; no está hecho). La entrega es *at-least-once*: un reintento de la cola vuelve a generar un código y solo el último vale.
+**Latencia:** la Logic App consulta la cola **cada minuto** (`ledens/infra/build-transaction-alerts-logicapp.mjs`, `Every_minute`; hasta el 18 Dic 2026 era cada 5 minutos), de modo que el código suele llegar en 1–2 min. El cambio solo rige cuando se vuelve a desplegar la Logic App con `ledens/infra/deploy-transaction-alerts.ps1 -AuthorizedSecretRead -Enable` (sin `-Enable` el script la deja desactivada). El código vale 10 min desde que se genera al reclamar. La entrega es *at-least-once*: un reintento de la cola vuelve a generar un código y solo el último vale.
 
 ## Configuración pendiente en Cal.com (paso a paso)
 
@@ -205,7 +211,7 @@ Tres pantallas, en el menú de administración antes de «Gestión financiera»:
 - Fuera de alcance: campañas, WhatsApp masivo, CRM genérico, scoring, documentos de solvencia, verificación bancaria, embudos configurables, integraciones publicitarias, exportación masiva, ofertas y arras.
 - Solo español (como el resto de paneles de equipo). En «Ver como» el módulo no muestra datos.
 
-## Contenido editorial de la ficha (migración 064)
+## Contenido editorial de la ficha (migración 065)
 
 Tres módulos opcionales del diseño «Ficha de inmueble» que se editan en el panel y no necesitan despliegue:
 

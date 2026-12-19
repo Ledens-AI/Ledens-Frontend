@@ -1,23 +1,31 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { CONSENT_VERSION, consents as consentTexts } from '../../data/inmuebles.js';
 import {
-  MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction,
+  MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateForm, verifyErrorAction, visitPath,
 } from '../../lib/inmuebleForm.js';
 import { getAttribution } from '../../lib/attribution.js';
 import Icon from './Icons.jsx';
 
-const FLOW_KEY = 'ledens.inmueble.flow.v1'; // { slug, token }: el código de la consulta ya verificada, sin datos personales
+// Pedir visita exige una cuenta: la consulta se recupera con la sesión (`mi-consulta`), sin guardar nada en el navegador.
+// Solo se borra el rastro de la versión anterior, que guardaba un código de acceso en sessionStorage.
+const OLD_FLOW_KEY = 'ledens.inmueble.flow.v1';
 // El identificador de la verificación pendiente vive solo en memoria: recargar la página la descarta.
 const POLL_MS = 5000;
 
 const TXT = {
   es: {
-    kicker: 'Concertar visita', title: 'Reserva tu visita en tres pasos',
-    steps: ['Tus datos', 'Verifica tu correo', 'Elige fecha y hora'],
+    kicker: 'Concertar visita', title: 'Reserva tu visita',
+    steps: ['Tu cuenta', 'Tus datos', 'Verifica tu correo', 'Elige fecha y hora'],
+    gateTitle: 'Para pedir una visita necesitas una cuenta',
+    gateIntro: 'Puedes ver toda la información del inmueble sin registrarte. Solo si quieres visitarlo te pedimos una cuenta: así sabemos quién reserva y podemos retomar tu solicitud desde cualquier dispositivo.',
+    gateWith: 'Continúa con', gateOr: 'o con tu correo y contraseña', gateCreate: 'Crear cuenta', gateLogin: 'Ya tengo cuenta',
+    gateNote: 'Después de entrar te pediremos unos datos para preparar la visita.', checking: 'Comprobando tu sesión…',
+    account: 'Cuenta', accountHint: 'Usaremos el correo de tu cuenta para la visita.',
     intro: 'Cuéntanos brevemente cómo piensas comprar para preparar mejor la visita. No pedimos documentación ni datos bancarios, y tus respuestas no descartan a nadie.',
-    contact: 'Datos de contacto', fullName: 'Nombre y apellidos', email: 'Correo electrónico', phone: 'Teléfono (con prefijo si es extranjero)',
+    contact: 'Datos de contacto', fullName: 'Nombre y apellidos', phone: 'Teléfono (con prefijo si es extranjero)',
     mode: '¿Cómo piensas comprar?', modes: { contado: 'Compra al contado', hipoteca: 'Compra mediante financiación hipotecaria', condicionada_venta: 'Compra condicionada a la venta de otra vivienda', valorando: 'Todavía estoy valorando mis opciones' },
     savings: 'Ahorros disponibles para entrada y gastos', optional: '(opcional)', choose: 'Selecciona…',
     savingsOptions: { lt_50k: 'Menos de 50.000 €', '50k_75k': 'Entre 50.000 € y 75.000 €', '75k_100k': 'Entre 75.000 € y 100.000 €', '100k_150k': 'Entre 100.000 € y 150.000 €', gt_150k: 'Más de 150.000 €', prefiero_comentarlo: 'Prefiero comentarlo personalmente' },
@@ -28,16 +36,17 @@ const TXT = {
     privacyLink: 'Política de privacidad',
     optionalConsents: 'Comunicaciones comerciales (opcionales)',
     consentNote: 'Marcar estas casillas no es necesario para reservar la visita. Puedes retirar tu consentimiento cuando quieras.',
-    submit: 'Continuar y verificar mi correo', submitting: 'Enviando…',
-    verifyTitle: 'Verifica tu correo', verifyIntro: (mail) => <>Te hemos enviado un código de 6 cifras a <strong>{mail}</strong>. Escríbelo aquí para continuar. Tus datos solo se guardan cuando lo verificas.</>,
+    submit: 'Continuar', submitting: 'Enviando…',
+    verifyTitle: 'Verifica tu correo', verifyIntro: (mail) => <>Te hemos enviado un código de 6 cifras a <strong>{mail}</strong>, el correo de tu cuenta. Escríbelo aquí para continuar. Tus datos solo se guardan cuando lo verificas.</>,
     verifyLate: 'El correo puede tardar unos minutos en llegar. Mira también en la carpeta de spam o correo no deseado.',
     codeLabel: 'Código de verificación', codeHint: (m) => `Es válido durante ${m} minutos.`, verifyBtn: 'Verificar y continuar', verifying: 'Verificando…',
     resend: 'Enviar un código nuevo', resendIn: (n) => `Podrás pedir otro código en ${n} s`, resending: 'Enviando…', resent: 'Te hemos enviado un código nuevo. Solo vale el más reciente.',
-    fixEmail: 'Corregir mi correo o mis datos', verifyNote: 'Verificar el correo no supone aceptar comunicaciones comerciales.',
-    errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', email: 'El correo electrónico no es válido', phone: 'El teléfono no es válido' },
+    fixEmail: 'Corregir mis datos', verifyNote: 'Verificar el correo no supone aceptar comunicaciones comerciales.',
+    errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', phone: 'El teléfono no es válido' },
     fix: 'Revisa los campos marcados.',
     previewOnly: 'Vista previa: el formulario no envía consultas desde aquí.',
     server: {
+      login_required: 'Tu sesión ha caducado. Inicia sesión de nuevo para pedir la visita.',
       rate_limited: 'Demasiados intentos. Espera unos minutos y vuelve a probar.', too_many_submissions: 'Has enviado el formulario varias veces seguidas. Inténtalo más tarde o escríbenos por WhatsApp.',
       property_unavailable: 'Este inmueble ya no admite nuevas consultas.', db_unavailable: 'El servicio no está disponible ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.',
       verification_unavailable: 'No podemos enviar el código de verificación ahora mismo. Inténtalo en unos minutos o escríbenos por WhatsApp.',
@@ -61,10 +70,15 @@ const TXT = {
     whatsapp: 'Escríbenos por WhatsApp',
   },
   en: {
-    kicker: 'Book a viewing', title: 'Book your viewing in three steps',
-    steps: ['Your details', 'Verify your email', 'Pick a date and time'],
+    kicker: 'Book a viewing', title: 'Book your viewing',
+    steps: ['Your account', 'Your details', 'Verify your email', 'Pick a date and time'],
+    gateTitle: 'You need an account to request a viewing',
+    gateIntro: 'You can see all the information about the property without signing up. We only ask for an account if you want to visit it: that way we know who is booking and you can pick up your request from any device.',
+    gateWith: 'Continue with', gateOr: 'or with your email and password', gateCreate: 'Create an account', gateLogin: 'I already have an account',
+    gateNote: 'Once you are in, we will ask for a few details to prepare the viewing.', checking: 'Checking your session…',
+    account: 'Account', accountHint: 'We will use your account email for the viewing.',
     intro: 'Tell us briefly how you plan to buy so we can prepare the viewing. We do not ask for documents or bank details, and your answers do not rule anyone out.',
-    contact: 'Contact details', fullName: 'Full name', email: 'Email', phone: 'Phone (with country code if abroad)',
+    contact: 'Contact details', fullName: 'Full name', phone: 'Phone (with country code if abroad)',
     mode: 'How do you plan to buy?', modes: { contado: 'Cash purchase', hipoteca: 'Purchase with a mortgage', condicionada_venta: 'Purchase subject to selling another property', valorando: 'I am still weighing my options' },
     savings: 'Savings available for deposit and costs', optional: '(optional)', choose: 'Select…',
     savingsOptions: { lt_50k: 'Less than €50,000', '50k_75k': '€50,000 to €75,000', '75k_100k': '€75,000 to €100,000', '100k_150k': '€100,000 to €150,000', gt_150k: 'More than €150,000', prefiero_comentarlo: 'I prefer to discuss it in person' },
@@ -75,16 +89,17 @@ const TXT = {
     privacyLink: 'Privacy policy',
     optionalConsents: 'Marketing communications (optional)',
     consentNote: 'You do not need to tick these boxes to book a viewing. You can withdraw your consent at any time.',
-    submit: 'Continue and verify my email', submitting: 'Sending…',
-    verifyTitle: 'Verify your email', verifyIntro: (mail) => <>We have sent a 6-digit code to <strong>{mail}</strong>. Enter it here to continue. Your details are only saved once you verify it.</>,
+    submit: 'Continue', submitting: 'Sending…',
+    verifyTitle: 'Verify your email', verifyIntro: (mail) => <>We have sent a 6-digit code to <strong>{mail}</strong>, your account email. Enter it here to continue. Your details are only saved once you verify it.</>,
     verifyLate: 'The email can take a few minutes to arrive. Please also check your spam or junk folder.',
     codeLabel: 'Verification code', codeHint: (m) => `It is valid for ${m} minutes.`, verifyBtn: 'Verify and continue', verifying: 'Verifying…',
     resend: 'Send a new code', resendIn: (n) => `You can ask for another code in ${n} s`, resending: 'Sending…', resent: 'We have sent you a new code. Only the latest one works.',
-    fixEmail: 'Correct my email or details', verifyNote: 'Verifying your email does not mean accepting marketing communications.',
-    errors: { required: 'This field is required', name: 'Please enter your first name and surname', email: 'The email address is not valid', phone: 'The phone number is not valid' },
+    fixEmail: 'Correct my details', verifyNote: 'Verifying your email does not mean accepting marketing communications.',
+    errors: { required: 'This field is required', name: 'Please enter your first name and surname', phone: 'The phone number is not valid' },
     fix: 'Please check the highlighted fields.',
     previewOnly: 'Preview: the form does not send enquiries from here.',
     server: {
+      login_required: 'Your session has expired. Please sign in again to request the viewing.',
       rate_limited: 'Too many attempts. Please wait a few minutes and try again.', too_many_submissions: 'You have submitted the form several times in a row. Please try later or message us on WhatsApp.',
       property_unavailable: 'This property no longer accepts new enquiries.', db_unavailable: 'The service is not available right now. Please try again in a few minutes or message us on WhatsApp.',
       verification_unavailable: 'We cannot send the verification code right now. Please try again in a few minutes or message us on WhatsApp.',
@@ -110,14 +125,12 @@ const TXT = {
 };
 
 async function api(path, body) {
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let data = null;
   try { data = await res.json(); } catch { /* sin cuerpo */ }
   return { ok: res.ok, status: res.status, data };
 }
 
-const readFlow = () => { try { return JSON.parse(sessionStorage.getItem(FLOW_KEY)); } catch { return null; } };
-const writeFlow = (v) => { try { v ? sessionStorage.setItem(FLOW_KEY, JSON.stringify(v)) : sessionStorage.removeItem(FLOW_KEY); } catch { /* sin almacenamiento */ } };
 
 function Field({ id, label, error, children, hint }) {
   return (
@@ -148,12 +161,13 @@ function RadioGroup({ name, legend, options, labels, value, onChange, error }) {
 export default function VisitFlow({ property, preview = false }) {
   const t = useT(TXT);
   const { lang, locale } = useI18n();
-  const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed
-  const [form, setForm] = useState(emptyForm);
+  const { user, loading: authLoading, refresh } = useAuth();
+  const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed (sin cuenta: se muestra la puerta)
+  const [form, setForm] = useState(() => emptyForm(user));
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
-  const [token, setToken] = useState(null);
+  const [resumed, setResumed] = useState(false); // ya se ha consultado «mi consulta» con esta sesión
   const [bookingUrl, setBookingUrl] = useState(null);
   const [appointment, setAppointment] = useState(null);
   const [verification, setVerification] = useState(null); // { id, email }: la solicitud pendiente, solo en memoria
@@ -175,31 +189,54 @@ export default function VisitFlow({ property, preview = false }) {
     else setStep('received');
   }, []);
 
-  // Recupera la consulta de esta pestaña (p. ej. tras recargar): solo guarda un código, ningún dato personal.
+  // Con sesión, la consulta se recupera del servidor (no hay nada guardado en el navegador): si ya existe,
+  // se retoma donde estaba y el formulario parte de los datos de contacto ya dados.
   useEffect(() => {
-    const saved = readFlow();
-    if (!saved || saved.slug !== property.slug || !saved.token) return;
-    api('/api/inmuebles/consultas/estado', { token: saved.token }).then(({ ok, status, data }) => {
-      if (ok) { setToken(saved.token); apply(data); }
-      else if (status === 404) writeFlow(null);
-    }).catch(() => {});
-  }, [property.slug, apply]);
+    try { sessionStorage.removeItem(OLD_FLOW_KEY); } catch { /* sin almacenamiento */ }
+  }, []);
+
+  const userId = user?.id;
+  useEffect(() => {
+    setResumed(false);
+    if (!userId) return undefined;
+    let stop = false;
+    api(`/api/inmuebles/${property.slug}/mi-consulta`).then(({ ok, status, data }) => {
+      if (stop) return;
+      if (status === 401) { refresh(); return; }
+      if (ok && data?.exists) {
+        setForm((f) => ({ ...f, fullName: data.contact?.fullName || f.fullName, phone: data.contact?.phone || f.phone }));
+        apply(data);
+      }
+    }).catch(() => {}).finally(() => { if (!stop) setResumed(true); });
+    return () => { stop = true; };
+  }, [userId, property.slug, apply, refresh]);
+
+  // El nombre de la cuenta rellena el formulario si la persona aún no ha escrito nada.
+  useEffect(() => {
+    const n = accountName(user);
+    if (n) setForm((f) => (f.fullName ? f : { ...f, fullName: n }));
+  }, [user]);
+
+  // Volver de Google/Microsoft o del registro lleva a #visita: se muestra la sección.
+  useEffect(() => {
+    if (!authLoading && window.location.hash === '#visita') sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [authLoading, userId]);
 
   // Mientras se elige hora, consulta si la visita ya consta (la reserva la confirma Cal.com por webhook).
   useEffect(() => {
-    if (step !== 'booking' || !token) return undefined;
+    if (step !== 'booking' || !userId) return undefined;
     let stop = false;
     const tick = async () => {
       if (document.hidden) return;
       try {
-        const { ok, data } = await api('/api/inmuebles/consultas/estado', { token });
-        if (!stop && ok && data.appointment) apply(data);
+        const { ok, data } = await api(`/api/inmuebles/${property.slug}/mi-consulta`);
+        if (!stop && ok && data?.appointment) apply(data);
       } catch { /* se reintenta en el siguiente ciclo */ }
     };
     const id = setInterval(tick, POLL_MS);
     document.addEventListener('visibilitychange', tick);
     return () => { stop = true; clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [step, token, apply]);
+  }, [step, userId, property.slug, apply]);
 
   // Cuenta atrás para poder pedir otro código.
   useEffect(() => {
@@ -233,6 +270,7 @@ export default function VisitFlow({ property, preview = false }) {
       const payload = buildPayload(form, { lang, consentVersion: CONSENT_VERSION, attribution: getAttribution() });
       const { ok, status, data } = await api(`/api/inmuebles/${property.slug}/consultas`, payload);
       if (!ok) {
+        if (status === 401) { setServerError(t.server.login_required); refresh(); return; }
         if (status === 400 && data?.field && data?.code) {
           setErrors({ [data.field]: data.code.startsWith('email') ? 'email' : data.code.startsWith('phone') ? 'phone' : data.code.startsWith('name') ? 'name' : 'required' });
           setServerError(t.fix);
@@ -241,9 +279,11 @@ export default function VisitFlow({ property, preview = false }) {
         }
         return;
       }
+      // Cuenta con el correo ya comprobado (Google/Microsoft o una verificación anterior): la consulta queda guardada.
+      if (status === 201 && !data?.verificationId) { apply(data); return; }
       if (!data?.verificationId) { setServerError(t.server.internal); return; }
-      // Todavía no hay acceso a nada: el servidor solo ha enviado un código al correo.
-      setVerification({ id: data.verificationId, email: form.email.trim() });
+      // Todavía no hay acceso a nada: el servidor solo ha enviado un código al correo de la cuenta.
+      setVerification({ id: data.verificationId, email: user.email });
       setCode(''); setCodeError(null); setInfo('');
       setResendAt(Date.now() + (data.resendAfterSeconds || 60) * 1000);
       setStep('verify');
@@ -269,12 +309,11 @@ export default function VisitFlow({ property, preview = false }) {
     try {
       const { ok, status, data } = await api('/api/inmuebles/consultas/verificar-email', { verificationId: verification.id, code });
       if (!ok) {
-        const c = data?.code || (status === 429 ? 'rate_limited' : 'internal');
+        const c = data?.code || (status === 401 ? 'login_required' : status === 429 ? 'rate_limited' : 'internal');
         setCodeError({ message: failMessage({ ...data, code: c }, status), action: verifyErrorAction(c) });
         if (c === 'code_invalid') { setCode(''); codeRef.current?.focus(); }
         return;
       }
-      if (data.token) { setToken(data.token); writeFlow({ slug: property.slug, token: data.token }); }
       setVerification(null); setCode('');
       apply(data);
     } catch {
@@ -310,15 +349,15 @@ export default function VisitFlow({ property, preview = false }) {
   };
   const privacyLink = <Link to="/privacidad" target="_blank" rel="noopener">{t.privacyLink}</Link>;
   const e = (k) => (errors[k] ? t.errors[errors[k]] || t.errors.required : null);
-  const stepIndex = { form: 0, verify: 1, booking: 2, received: 2, confirmed: 2 }[step];
+  const stepIndex = !user ? 0 : { form: 1, verify: 2, booking: 3, received: 3, confirmed: 3 }[step];
   const wait = secondsLeft(resendAt, now);
 
   return (
     <section id="visita" className="inm-visit" ref={sectionRef} aria-labelledby="visita-title">
       <div className="inm-visit-head">
         <span className="inm-kicker">{t.kicker}</span>
-        <h2 id="visita-title">{step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : step === 'verify' ? t.verifyTitle : t.title}</h2>
-        {(step === 'form' || step === 'verify' || step === 'booking') && (
+        <h2 id="visita-title">{!user ? t.title : step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : step === 'verify' ? t.verifyTitle : t.title}</h2>
+        {(!user || step === 'form' || step === 'verify' || step === 'booking') && (
           <ol className="inm-steps" aria-label={t.title}>
             {t.steps.map((s, i) => (
               <li key={s} className={i === stepIndex ? 'on' : i < stepIndex ? 'done' : ''} aria-current={i === stepIndex ? 'step' : undefined}>
@@ -329,7 +368,29 @@ export default function VisitFlow({ property, preview = false }) {
         )}
       </div>
 
-      {step === 'form' && (
+      {authLoading && <p className="inm-intro" role="status">{t.checking}</p>}
+
+      {!authLoading && !user && (
+        <div className="inm-form inm-gate">
+          <h3>{t.gateTitle}</h3>
+          <p className="inm-intro">{t.gateIntro}</p>
+          <div className="inm-actions">
+            <span className="inm-hint">{t.gateWith}</span>
+            <a className="btn btn-md btn-outline" href={oauthHref('google', visitPath(property.slug))}>Google</a>
+            <a className="btn btn-md btn-outline" href={oauthHref('microsoft', visitPath(property.slug))}>Microsoft</a>
+          </div>
+          <p className="inm-hint">{t.gateOr}</p>
+          <div className="inm-actions">
+            <Link className="btn btn-md btn-blue" to={`/registro?redirect=${encodeURIComponent(visitPath(property.slug))}`}>{t.gateCreate}</Link>
+            <Link className="btn btn-md btn-outline" to={`/auth?redirect=${encodeURIComponent(visitPath(property.slug))}`}>{t.gateLogin}</Link>
+          </div>
+          <p className="inm-fine">{t.gateNote}</p>
+        </div>
+      )}
+
+      {user && !resumed && !authLoading && step === 'form' && <p className="inm-intro" role="status">{t.checking}</p>}
+
+      {user && resumed && step === 'form' && (
         <form className="inm-form" onSubmit={onSubmit} noValidate>
           <p className="inm-intro">{t.intro}</p>
           {serverError && <div className="inm-alert" role="alert">{serverError}</div>}
@@ -340,9 +401,8 @@ export default function VisitFlow({ property, preview = false }) {
               <input id="f-fullName" name="fullName" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} maxLength={120}
                 aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'f-fullName-err' : undefined} />
             </Field>
-            <Field id="f-email" label={t.email} error={e('email')}>
-              <input id="f-email" name="email" type="email" inputMode="email" autoComplete="email" value={form.email} onChange={set('email')} maxLength={254}
-                aria-invalid={!!errors.email} aria-describedby={errors.email ? 'f-email-err' : undefined} />
+            <Field id="f-account" label={t.account} hint={t.accountHint}>
+              <input id="f-account" name="account" type="email" value={user?.email || ''} readOnly autoComplete="email" />
             </Field>
             <Field id="f-phone" label={t.phone} error={e('phone')}>
               <input id="f-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} maxLength={40}
@@ -403,7 +463,7 @@ export default function VisitFlow({ property, preview = false }) {
         </form>
       )}
 
-      {step === 'verify' && verification && (
+      {user && step === 'verify' && verification && (
         <form className="inm-form inm-verify" onSubmit={onVerify} noValidate>
           <p className="inm-intro" id="otp-intro">{t.verifyIntro(maskEmail(verification.email))}</p>
           <p className="inm-hint">{t.verifyLate}</p>

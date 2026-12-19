@@ -54,3 +54,19 @@ test('?destino=movil keeps working; anything else is not a destination', async (
   const cb = await fetch(`${base}/google/callback?error=access_denied`, { redirect: 'manual', headers: { Cookie: 'oauth_destino=toString' } });
   assert.equal(cb.headers.get('location'), '/auth?error=google_cancelled', 'a forged cookie value goes to /auth');
 });
+
+test('?destino=inmueble.<slug>: a login started from a property comes back to its visit section, also when cancelled', async () => {
+  const start = await fetch(`${base}/google?destino=inmueble.mijas-diamante-44`, { redirect: 'manual', headers: { Cookie: 'ledens_invitacion=abandoned' } });
+  assert.equal(start.status, 302);
+  const dest = cookie(start, 'oauth_destino');
+  assert.equal(dest, 'oauth_destino=inmueble.mijas-diamante-44');
+  assert.ok(cleared(start, 'ledens_invitacion'), 'an invitation attempt left in the browser cannot take over this login');
+  const cancelled = await fetch(`${base}/google/callback?error=access_denied`, { redirect: 'manual', headers: { Cookie: dest } });
+  assert.equal(cancelled.headers.get('location'), `/auth?error=google_cancelled&redirect=${encodeURIComponent('/inmuebles/mijas-diamante-44#visita')}`);
+  assert.ok(cleared(cancelled, 'oauth_destino'));
+  // Solo un slug de inmueble: nada que parezca una ruta o una URL.
+  for (const value of ['inmueble.', 'inmueble.A', 'inmueble.a/b', 'inmueble.a..b', 'inmueble.-a', 'inmueble.https://evil.example', `inmueble.${'a'.repeat(101)}`]) {
+    const r = await fetch(`${base}/google?destino=${encodeURIComponent(value)}`, { redirect: 'manual' });
+    assert.ok(cleared(r, 'oauth_destino'), `«${value}» is not a destination`);
+  }
+});

@@ -3,7 +3,7 @@
 -- y la web no pinta el módulo (nunca un texto de relleno). Se escribe desde el panel de
 -- administración («Gestión de inmuebles»); no hay datos iniciales inventados.
 --
--- Es ADITIVA sobre `marketing.properties` (migraciones 060 y 063): no toca ninguna columna
+-- Es ADITIVA sobre `marketing.properties` (migraciones 060 y 064): no toca ninguna columna
 -- existente ni los interesados, consentimientos o citas que cuelgan de ella.
 --
 --   highlights_*       destacados breves, uno por línea (máx. 6)

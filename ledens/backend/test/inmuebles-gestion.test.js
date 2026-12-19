@@ -15,7 +15,7 @@ import { evaluate } from '../src/marketing/readiness.js';
 import { normalizeField, slugify } from '../src/marketing/fields.js';
 import { sniffImage } from '../src/marketing/images.js';
 
-// Gestión de inmuebles desde el panel sobre PGlite (migraciones 060–063): migración del
+// Gestión de inmuebles desde el panel sobre PGlite (migraciones 060–065): migración del
 // inmueble existente, permisos, persistencia, flujo de publicación, separación público /
 // privado, subida y procesado de archivos, SEO dinámico y bloqueo de concurrencia.
 const ORIGIN = 'https://panel.test';
@@ -23,7 +23,7 @@ const ENV = { CAL_BOOKING_URL: 'https://cal.com/ledens/visita', CAL_WEBHOOK_SECR
 const admin = { id: '00000000-0000-4000-8000-000000000001', name: 'Admin Test', role: 'admin' };
 const EXISTING = 'mijas-diamante-44';
 let db, pool, server, base, tmp, store, shell;
-let existing; // estado del inmueble existente antes de la 063
+let existing; // estado del inmueble existente antes de la 064
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 
 const adminFetch = (method, p, body, { headers = {}, raw } = {}) => fetch(`${base}/api/inmuebles${p}`, {
@@ -70,7 +70,7 @@ before(async () => {
   await db.exec(await mig('061_marketing_panel_interesados.sql'));
   await db.exec(await mig('062_marketing_verificacion_email.sql'));
 
-  // Actividad real sobre el inmueble existente ANTES de la migración 063 (se inserta directamente:
+  // Actividad real sobre el inmueble existente ANTES de la migración 064 (se inserta directamente:
   // el alta pública pasa ahora por la verificación del correo, que no es lo que se prueba aquí).
   const propId = (await q('SELECT id FROM marketing.properties WHERE slug = $1', [EXISTING]))[0].id;
   const contactId = (await q(`INSERT INTO marketing.contacts (full_name, email, phone, language) VALUES ('María García López', 'maria@example.com', '+34 600 111 222', 'es') RETURNING id`))[0].id;
@@ -87,8 +87,8 @@ before(async () => {
     counts: { inq: (await q('SELECT count(*)::int n FROM marketing.property_inquiries'))[0].n, consents: (await q('SELECT count(*)::int n FROM marketing.consents'))[0].n,
       appts: (await q('SELECT count(*)::int n FROM marketing.appointments'))[0].n, contacts: (await q('SELECT count(*)::int n FROM marketing.contacts'))[0].n },
   };
-  await db.exec(await mig('063_marketing_gestion_inmuebles.sql'));
-  await db.exec(await mig('064_marketing_ficha_contenido.sql'));
+  await db.exec(await mig('064_marketing_gestion_inmuebles.sql'));
+  await db.exec(await mig('065_marketing_ficha_contenido.sql'));
 
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'inmuebles-'));
   store = createInmueblesStorage({ INMUEBLES_DIR: tmp });
@@ -110,7 +110,7 @@ before(async () => {
 after(async () => { server?.close(); await db?.close(); await fs.rm(tmp, { recursive: true, force: true }); });
 
 // ── Migración del inmueble existente ─────────────────────────────────────────
-test('migration 063: the existing property keeps its id, slug, price, status, booking link and every contact, consent and visit', async () => {
+test('migration 064: the existing property keeps its id, slug, price, status, booking link and every contact, consent and visit', async () => {
   const now = (await q('SELECT * FROM marketing.properties WHERE slug = $1', [EXISTING]))[0];
   for (const col of ['id', 'slug', 'status', 'booking_url', 'created_at', 'title', 'locality']) assert.deepEqual(now[col], existing.prop[col], col);
   assert.equal(Number(now.price_eur), 365000);
@@ -134,7 +134,7 @@ test('migration 063: the existing property keeps its id, slug, price, status, bo
   assert.equal(now.reference, 'INM-0001');
   // Es idempotente: volver a aplicarla no pisa ediciones posteriores.
   await db.query(`UPDATE marketing.properties SET title_es = 'Editado a mano' WHERE slug = $1`, [EXISTING]);
-  await db.exec(await fs.readFile(new URL('../src/db/migrations/063_marketing_gestion_inmuebles.sql', import.meta.url), 'utf8'));
+  await db.exec(await fs.readFile(new URL('../src/db/migrations/064_marketing_gestion_inmuebles.sql', import.meta.url), 'utf8'));
   assert.equal((await q('SELECT title_es FROM marketing.properties WHERE slug = $1', [EXISTING]))[0].title_es, 'Editado a mano');
   await db.query(`UPDATE marketing.properties SET title_es = 'Vivienda recién reformada de 130 m² en Mijas' WHERE slug = $1`, [EXISTING]);
 });
