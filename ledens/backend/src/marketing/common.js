@@ -5,7 +5,10 @@ export { HttpError, tx } from './service.js';
 
 export const notFound = (what = 'Inmueble') => new HttpError(404, 'not_found', `${what} no encontrado`);
 export const uuidOr404 = (id, what) => { if (!isUuid(id)) throw notFound(what); return String(id).toLowerCase(); };
-export const targetOf = (row) => ({ id: row.id, label: `${row.reference || 'Inmueble'} · ${row.slug}` });
+// audit_log.target_id es una clave ajena a users (004_roles_and_audit.sql): un inmueble no es un
+// usuario, así que va solo en la etiqueta (la referencia INM-000n no cambia), como hacen las demás
+// auditorías sin usuario. Con su id ahí, cada cambio de una ficha fallaba (23503) y se deshacía.
+export const targetOf = (row) => ({ id: null, label: `${row.reference || 'Inmueble'} · ${row.slug}` });
 
 const mb = (v, def) => { const n = Number(v); return (Number.isFinite(n) && n > 0 ? n : def) * 1024 * 1024; };
 const count = (v, def) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : def; };
