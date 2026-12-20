@@ -331,7 +331,7 @@ test('photos: files that only look like images, wrong formats, oversize and dupl
   await assert.rejects(() => none.addPhoto(admin, id, ok, {}), { status: 503 });
 });
 
-test('photos: reorder, cover (always first), metadata, delete and promotion, without touching the form version', async () => {
+test('photos: reorder, cover (the first one), metadata, delete and promotion, without touching the form version', async () => {
   const d = await newDraft({ titleEs: 'Orden' });
   const id = d.property.id;
   const ids = [];
@@ -339,13 +339,22 @@ test('photos: reorder, cover (always first), metadata, delete and promotion, wit
   const ver = (await A('GET', `/admin/propiedades/${id}`)).body.property.version;
   assert.equal(ver, 1, 'subir fotografías no cambia la versión del formulario');
   const order = (await A('PUT', `/admin/propiedades/${id}/fotos/orden`, { ids: [ids[2], ids[0], ids[1]] })).body.order;
-  assert.deepEqual(order, [ids[0], ids[2], ids[1]], 'la portada sigue siendo la primera');
+  assert.deepEqual(order, [ids[2], ids[0], ids[1]], 'la foto que queda la primera es la portada');
+  let cur = (await A('GET', `/admin/propiedades/${id}`)).body.photos;
+  assert.deepEqual(cur.map((p) => [p.id, p.isCover]), [[ids[2], true], [ids[0], false], [ids[1], false]], 'arrastrar otra foto al primer puesto cambia la portada (y solo hay una)');
+  const back = (await A('PUT', `/admin/propiedades/${id}/fotos/orden`, { ids: [ids[0], ids[2], ids[1]] })).body.order;
+  assert.deepEqual(back, [ids[0], ids[2], ids[1]]);
+  cur = (await A('GET', `/admin/propiedades/${id}`)).body.photos;
+  assert.deepEqual(cur.map((p) => p.isCover), [true, false, false], 'volver a poner la primera restablece la portada');
+  const keep = (await A('PUT', `/admin/propiedades/${id}/fotos/orden`, { ids: [ids[0], ids[1], ids[2]] })).body.order;
+  assert.deepEqual(keep, [ids[0], ids[1], ids[2]], 'reordenar el resto no toca la portada');
   assert.equal((await A('PUT', `/admin/propiedades/${id}/fotos/orden`, { ids: [ids[0], ids[0]] })).status, 400);
   assert.equal((await A('PUT', `/admin/propiedades/${id}/fotos/orden`, { ids: ['00000000-0000-4000-8000-0000000000cc'] })).status, 409);
   const cover = await A('POST', `/admin/fotos/${ids[1]}/portada`);
   assert.deepEqual(cover.body.order, [ids[1], ids[0], ids[2]]);
   const got = (await A('GET', `/admin/propiedades/${id}`)).body;
   assert.deepEqual(got.photos.map((p) => p.id), [ids[1], ids[0], ids[2]]);
+  assert.equal(got.photos[0].isCover, true);
   assert.equal(got.photos.filter((p) => p.isCover).length, 1);
   const upd = await A('PATCH', `/admin/fotos/${ids[0]}`, { title: 'Salón', altEs: 'Salón luminoso', altEn: 'Bright living room', room: 'living_room' });
   assert.equal(upd.body.altEn, 'Bright living room');
