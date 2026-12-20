@@ -121,7 +121,7 @@ export class PropertyAssetsService {
     });
   }
 
-  /** Reordena. Las que no se mencionan (p. ej. subidas a la vez) se añaden al final; la portada siempre es la primera. */
+  /** Reordena. Las que no se mencionan (p. ej. subidas a la vez) se añaden al final. La portada es siempre la primera: la foto que queda en primer lugar pasa a ser la portada. */
   async reorderPhotos(actor, propertyId, ids) {
     propertyId = uuidOr404(propertyId);
     if (!Array.isArray(ids) || ids.length > 500 || ids.some((i) => !isUuid(i)) || new Set(ids).size !== ids.length) bad('ids', 'ids_invalid', 'Orden no válido');
@@ -133,12 +133,16 @@ export class PropertyAssetsService {
       if (wanted.some((i) => !have.has(i))) throw new HttpError(409, 'stale_order', 'Alguna fotografía ya no existe: recarga la lista');
       const order = [...wanted, ...cur.map((r) => r.id).filter((i) => !wanted.includes(i))];
       const cover = cur.find((r) => r.is_cover)?.id;
-      if (cover) order.splice(order.indexOf(cover), 1), order.unshift(cover);
+      if (order.length && order[0] !== cover) {
+        // La primera fotografía es la portada: mover otra al primer puesto la convierte en portada (y la anterior deja de serlo).
+        await db.query('UPDATE marketing.property_media SET is_cover = false, updated_at = now() WHERE property_id = $1 AND is_cover', [propertyId]);
+        await db.query('UPDATE marketing.property_media SET is_cover = true, updated_at = now() WHERE id = $1', [order[0]]);
+      }
       await db.query(
         'UPDATE marketing.property_media m SET sort_order = v.ord, updated_at = now() FROM unnest($2::uuid[], $3::int[]) AS v(id, ord) WHERE m.id = v.id AND m.property_id = $1',
         [propertyId, order, order.map((_x, i) => i)]);
       await this.#touch(db, actor, propertyId);
-      await audit({ actor, action: 'Fotografías de inmueble reordenadas', target: targetOf(prop), detail: `${order.length} fotografías` }, db);
+      await audit({ actor, action: 'Fotografías de inmueble reordenadas', target: targetOf(prop), detail: `${order.length} fotografías${order[0] !== cover ? ` · portada ${order[0]}` : ''}` }, db);
       return order;
     });
   }

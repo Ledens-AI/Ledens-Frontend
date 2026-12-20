@@ -37,7 +37,8 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
   const active = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const list = order ? order.map((id) => photos.find((p) => p.id === id)).filter(Boolean).concat(photos.filter((p) => !order.includes(p.id))) : photos;
+  // La portada es siempre la primera: mientras se guarda un orden nuevo, la marca ya se ve en la que queda primera.
+  const list = order ? order.map((id) => photos.find((p) => p.id === id)).filter(Boolean).concat(photos.filter((p) => !order.includes(p.id))).map((p, i) => ({ ...p, isCover: i === 0 })) : photos;
   useEffect(() => { setOrder(null); }, [photos]);
 
   const run = useCallback(() => {
@@ -89,7 +90,7 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
 
   const pending = items.current.filter((x) => x.status !== 'done');
   return (
-    <Section title="Fotografías" hint="Solo fotografías reales del inmueble. La primera es la portada y la imagen al compartir. Se convierten a WebP, se reducen y se les quitan los datos EXIF (incluida la ubicación GPS).">
+    <Section title="Fotografías" hint="Solo fotografías reales del inmueble. La primera es la portada y la imagen al compartir: arrastra otra al primer puesto, o usa la ★, para cambiarla. Se convierten a WebP, se reducen y se les quitan los datos EXIF (incluida la ubicación GPS).">
       {!readOnly && (
         <>
           <div className="inma-uploadbar">

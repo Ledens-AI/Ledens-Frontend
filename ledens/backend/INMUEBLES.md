@@ -159,7 +159,7 @@ La cola de notificaciones y la Logic App deben estar activas para que lleguen lo
 
 1. **Crear**: «Gestión de inmuebles» → «Nuevo inmueble» (título y municipio; nace en borrador con referencia `INM-000n`).
 2. **Rellenar** las pestañas General, Ubicación, Características, Equipamiento, Gastos, Energía, Fotografías, Documentos, Reservas, SEO y enlaces y Privado. El indicador lateral dice qué falta para publicar. «Guardar cambios» envía solo lo modificado; «Privado» se guarda aparte.
-3. **Fotos**: arrastrar o elegir archivos (JPG/PNG/WebP; la primera es la portada y la imagen para compartir). Se pueden reordenar, cambiar de portada, titular y describir en ES/EN.
+3. **Fotos**: arrastrar o elegir archivos (JPG/PNG/WebP; la primera es la portada y la imagen para compartir; mover otra al primer puesto o pulsar ★ la cambia). Se pueden reordenar, cambiar de portada, titular y describir en ES/EN.
 4. **Vista previa** (ES/EN) muestra lo guardado con la misma pieza que la web pública.
 5. **Publicar**: botón «Publicar» → el diálogo lista los requisitos pendientes y pide confirmar las fotos. «Despublicar», «Marcar reservado», «Marcar vendido» y «Archivar» siguen la tabla de transiciones.
 6. **SEO y enlaces**: títulos/descripciones propios (si se dejan vacíos se generan), imagen para compartir, previsualizaciones de Google y redes, y generador de enlaces con UTM para Idealista, Fotocasa, Habitaclia, Pisos.com, Facebook, Instagram, Google y WhatsApp.
