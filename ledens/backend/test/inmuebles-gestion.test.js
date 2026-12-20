@@ -60,7 +60,10 @@ before(async () => {
   pool = { query: (...a) => db.query(...a), connect: async () => ({ query: (...a) => db.query(...a), release() {} }) };
   await db.exec(`
     CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid());
-    CREATE TABLE audit_log(id bigint GENERATED ALWAYS AS IDENTITY, actor_id uuid, actor_label text, action text, target_id uuid, target_label text, detail text);
+    INSERT INTO users(id) VALUES ('${admin.id}');
+    -- Como en producción (004_roles_and_audit.sql): target_id solo admite usuarios.
+    CREATE TABLE audit_log(id bigint GENERATED ALWAYS AS IDENTITY, actor_id uuid REFERENCES users(id) ON DELETE SET NULL, actor_label text, action text,
+      target_id uuid REFERENCES users(id) ON DELETE SET NULL, target_label text, detail text);
     CREATE SCHEMA ledens;
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
@@ -478,7 +481,8 @@ test('publishing: requirements are enforced server-side, then the public page fo
     const s = await A('POST', `/admin/propiedades/${id}/estado`, { to });
     assert.equal(s.status, 200, to); assert.equal(s.body.property.status, to);
   }
-  const statusLog = await q(`SELECT detail FROM audit_log WHERE action = 'Estado de inmueble modificado' AND target_id = $1 ORDER BY id`, [id]);
+  const statusLog = await q(`SELECT detail FROM audit_log WHERE action = 'Estado de inmueble modificado'
+    AND target_label LIKE (SELECT reference FROM marketing.properties WHERE id = $1) || ' · %' ORDER BY id`, [id]);
   assert.deepEqual(statusLog.map((x) => x.detail), ['draft → published', 'published → reserved', 'reserved → sold', 'sold → published']);
 
   // Despublicar: desaparece de la web pero conserva datos y archivos.
