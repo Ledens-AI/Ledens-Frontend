@@ -102,3 +102,12 @@
   .imb-filter-grid { grid-template-columns: 1fr; }
   .imb-drawer { width: 100vw; }
 }
+
+/* Llamadas telefónicas: resultado y nota por llamada, y acciones de la agenda. */
+.imb-call-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.imb-call-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.imb-call-next { display: grid; gap: 6px; justify-items: start; margin-top: 12px; }
+.imb-calls > li { gap: 8px; }
+.imb-h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: #3A3A38; }
+.imb-visit.is-call .imb-call-actions .fin-btn[aria-pressed="true"] { background: #E8E4F7; color: #4B3FA0; }
+@media (max-width: 600px) { .imb-visit > .fin-btn, .imb-visit > a.fin-btn { grid-column: 1 / -1; } }

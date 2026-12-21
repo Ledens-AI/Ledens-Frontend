@@ -26,7 +26,7 @@ put('caracteristicas', ['builtAreaM2', 'usableAreaM2', 'declaredAreaM2', 'terrac
 put('equipamiento', ['featureKeys']);
 put('gastos', ['ibiAnnual', 'communityFeeMonthly', 'wasteFeeAnnual', 'pendingAssessments', 'pendingAssessmentsAmount', 'additionalExpenses', 'garageIncludedInPrice', 'storageIncludedInPrice', 'parkingSpaces', 'economicNotesEs', 'economicNotesEn', 'expensesPublic']);
 put('energia', ['energyStatus', 'energyExemptReason', 'energyRating', 'energyConsumption', 'emissionsRating', 'emissionsKgCo2', 'energyIssuedOn', 'energyExpiresOn', 'energyRegistryNumber']);
-put('reservas', ['bookingUrl', 'calEventId', 'bookingEnabled', 'bookingMode', 'visitDurationMinutes', 'visitScheduleEs', 'visitScheduleEn', 'visitInstructionsEs', 'visitInstructionsEn', 'contactPhone', 'contactEmail']);
+put('reservas', ['bookingUrl', 'calEventId', 'bookingEnabled', 'bookingMode', 'visitDurationMinutes', 'visitScheduleEs', 'visitScheduleEn', 'visitInstructionsEs', 'visitInstructionsEn', 'contactPhone', 'contactEmail', 'callEnabled', 'callBookingUrl', 'callEventId', 'callDurationMinutes']);
 put('seo', ['seoTitleEs', 'seoTitleEn', 'seoDescriptionEs', 'seoDescriptionEn', 'ogMediaId', 'campaignId']);
 const SECTION_TAB = { general: 'general', location: 'ubicacion', features: 'caracteristicas', amenities: 'equipamiento', photos: 'fotos', energy: 'energia', documents: 'documentos', expenses: 'gastos', booking: 'reservas' };
 

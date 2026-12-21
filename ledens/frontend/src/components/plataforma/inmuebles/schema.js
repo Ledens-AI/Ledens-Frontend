@@ -2,10 +2,10 @@
 // backend is the authority); this only converts between inputs (strings) and the API.
 export const NUM = ['price', 'previousPrice', 'builtAreaM2', 'usableAreaM2', 'declaredAreaM2', 'terraceAreaM2', 'plotAreaM2', 'latitude', 'longitude',
   'ibiAnnual', 'communityFeeMonthly', 'wasteFeeAnnual', 'pendingAssessmentsAmount', 'additionalExpenses', 'energyConsumption', 'emissionsKgCo2'];
-export const INT = ['depositMonths', 'bedrooms', 'bathrooms', 'toilets', 'floorLevel', 'buildingFloors', 'yearBuilt', 'yearRenovated', 'parkingSpaces', 'visitDurationMinutes'];
+export const INT = ['depositMonths', 'bedrooms', 'bathrooms', 'toilets', 'floorLevel', 'buildingFloors', 'yearBuilt', 'yearRenovated', 'parkingSpaces', 'visitDurationMinutes', 'callDurationMinutes'];
 // Yes / No / Unknown (unknown is NOT «no»).
 export const TRI = ['exterior', 'equippedKitchen', 'accessible', 'pendingAssessments', 'garageIncludedInPrice', 'storageIncludedInPrice'];
-export const BOOL = ['featured', 'expensesPublic', 'bookingEnabled', 'renovationShowcase'];
+export const BOOL = ['featured', 'expensesPublic', 'bookingEnabled', 'callEnabled', 'renovationShowcase'];
 export const ARR = ['orientation'];
 export const KEYS = ['reference', 'internalTitle', 'slug', 'titleEs', 'titleEn', 'operation', 'propertyType', 'price', 'previousPrice', 'descriptionEs', 'descriptionEn', 'featured', 'depositMonths',
   'highlightsEs', 'highlightsEn', 'nearbyEs', 'nearbyEn', 'renovationShowcase', 'renovationWorksEs', 'renovationWorksEn', 'renovationMaterialsEs', 'renovationMaterialsEn',
@@ -16,6 +16,7 @@ export const KEYS = ['reference', 'internalTitle', 'slug', 'titleEs', 'titleEn',
   'economicNotesEs', 'economicNotesEn', 'expensesPublic',
   'energyStatus', 'energyExemptReason', 'energyRating', 'energyConsumption', 'emissionsRating', 'emissionsKgCo2', 'energyIssuedOn', 'energyExpiresOn', 'energyRegistryNumber',
   'bookingUrl', 'calEventId', 'bookingEnabled', 'bookingMode', 'visitDurationMinutes', 'visitScheduleEs', 'visitScheduleEn', 'visitInstructionsEs', 'visitInstructionsEn', 'contactPhone', 'contactEmail',
+  'callEnabled', 'callBookingUrl', 'callEventId', 'callDurationMinutes',
   'seoTitleEs', 'seoTitleEn', 'seoDescriptionEs', 'seoDescriptionEn', 'ogMediaId', 'campaignId'];
 
 const isNum = new Set(NUM); const isInt = new Set(INT); const isTri = new Set(TRI); const isBool = new Set(BOOL); const isArr = new Set(ARR);
