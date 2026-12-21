@@ -10,7 +10,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Visitas) | `frontend/src/components/plataforma/inmuebles/`, estilos `frontend/src/styles/inmuebles-admin.css`; solo rol `admin` |
 | SEO dinámico (título, descripción, canonical, Open Graph, JSON-LD) | `backend/src/marketing/seo.js`, `GET /api/inmuebles/seo[/:slug]` (shell del SPA con la `<head>` ya resuelta). Textos propios o generados por defecto con los datos guardados |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage del navegador; lo que debe sobrevivir a Google/Microsoft, al registro o a una recarga se guarda 2 h en el servidor con un identificador opaco (ver «Atribución») · `backend/src/marketing/atribucion.js` |
-| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha) y `066_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual) |
+| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha), `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) y `068_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual) |
 | Lógica | `backend/src/marketing/` (gestión: `properties`, `fields`, `readiness`, `publicView`, `files`, `images`, `assets`, `storage`, `seo`, `labels`, `common`; consultas: `validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`, `admin`) |
 | API | `backend/src/routes/inmuebles.js` (público + consultas + webhook + panel comercial) y `backend/src/routes/inmueblesAdmin.js` (gestión de fichas) |
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Agenda de visitas, Captación) | `frontend/src/components/plataforma/inmuebles/` (gestión: `Lista`, `Editor`, `apiPropiedades.js`, estilos `inmuebles-admin.css`; comercial: `Interesados`, `Agenda`, `Captacion`, `api.js`, estilos `inmueblesAdmin.css`); solo rol `admin` |
@@ -223,7 +223,7 @@ Objetivo: que el origen con el que llegó el comprador (p. ej. `utm_source=fotoc
 - Los nombres de campo del payload de Cal.com usados para endurecer la asociación (`type`/`eventType.slug`, `rescheduleUid`, `metadata`, `attendees[].email`) siguen basados en la documentación y **no se han probado contra el servicio real**; si Cal.com no devolviera `metadata`, las reservas irán a revisión manual en lugar de asociarse mal.
 - La migración 062 anula los tokens de acceso de las consultas anteriores (no estaban verificados): enlaces de estado antiguos dejan de funcionar; quien vuelva a verificar su correo recupera el acceso.
 - La reserva directa en la URL pública de Cal.com no pasa por nuestro formulario y no lleva atribución (queda en `manual_review`/`unmatched`).
-- Las consultas anteriores a la migración 066 no tienen `utm_term` ni origen manual; las que no capturaron nada se muestran como «Desconocido», no «Directo».
+- Las consultas anteriores a la migración 068 no tienen `utm_term` ni origen manual; las que no capturaron nada se muestran como «Desconocido», no «Directo».
 - Meta Pixel (ya existente, solo tras aceptar cookies de marketing) carga en toda la web; el formulario no envía eventos ni datos personales.
 
 ## Panel de gestión comercial (`/plataforma` → Inmuebles, solo administradores)
@@ -250,3 +250,14 @@ Tres módulos opcionales del diseño «Ficha de inmueble» que se editan en el p
 - **Reforma** (pestaña Reforma): interruptor `renovationShowcase` (actívalo solo si la reforma la hizo Ledens), trabajos y materiales (hasta 8 líneas cada uno) y el comparador antes/después, que usa las fotografías con estancia «Antes de la reforma» y «Después de la reforma» (necesita las dos).
 
 Todo vale `NULL` hasta que se escribe y la web no pinta el módulo vacío; nunca hay texto de relleno. La API pública devuelve `highlights`, `nearby` y `renovation` (esta última `null` si no está activada o no hay nada que mostrar). Las fotos de antes/después no se repiten en la galería.
+
+## Particular o inmobiliaria (migración 067)
+
+El formulario de la visita pregunta primero **quién consulta**: un particular (por defecto) o una inmobiliaria.
+
+- **Particular**: igual que antes (precualificación de compra, ahorros, hipoteca, plazo).
+- **Inmobiliaria**: no responde nada económico. Se guardan sus datos de contacto básicos y obligatorios —**nombre de la inmobiliaria**, **persona de contacto** (nombre y apellidos), **teléfono** y el correo de su cuenta, verificado como siempre— y, opcional, **lo que quiere contarnos** (texto libre, hasta 1.000 caracteres). Después **reserva una cita con la misma reserva de Cal.com** que una visita (mismo enlace, misma correlación y mismo webhook): lo único que cambia son los textos («cita» en vez de «visita»).
+- Se guarda en la precualificación (`buyer_qualifications.buyer_type|agency_name|agency_message`; vale la última): `purchase_mode` y `purchase_timeframe` pasan a admitir NULL y un `CHECK` impide que una inmobiliaria lleve respuestas económicas o que un particular no las tenga. Las filas anteriores son todas de particulares.
+- Servidor: `validateQualification` (sin `buyerType` ⇒ particular; tipo fuera de lista ⇒ 400 `buyer_type_invalid`; inmobiliaria sin nombre ⇒ 400 `agency_name_required`). `GET /:slug/mi-consulta` devuelve `buyerType` y `agencyName` para retomar el formulario.
+- Panel: filtro «Tipo de interesado», la búsqueda también encuentra por nombre de la inmobiliaria, insignia «Inmobiliaria» con su nombre bajo el del contacto, sección «Lo que la inmobiliaria quiere contarnos» en la ficha, y «Particulares e inmobiliarias» en Captación (`buyer_types`). «Ahorros sin indicar» no incluye inmobiliarias.
+- El aviso interno a Ledens dice que es una inmobiliaria y su nombre; el mensaje libre solo está en el panel.

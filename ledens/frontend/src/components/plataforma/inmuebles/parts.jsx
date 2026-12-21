@@ -1,6 +1,6 @@
 import React from 'react';
 import { Badge } from '../finanzas/ui.jsx';
-import { mailtoUrl, modeInfo, originKindInfo, sourceLabel, statusInfo, telUrl, whatsappUrl } from './format.js';
+import { buyerTypeInfo, isAgency, mailtoUrl, modeInfo, originKindInfo, sourceLabel, statusInfo, telUrl, whatsappUrl } from './format.js';
 
 // Piezas pequeñas compartidas por Interesados, Agenda y la ficha.
 export function StatusBadge({ id }) {
@@ -26,6 +26,12 @@ export function OriginCell({ r }) {
       {detail ? <span className="imb-sub">{detail}</span> : null}
     </>
   );
+}
+
+/** Una inmobiliaria se marca como tal; un particular, por su modalidad de compra. */
+export function BuyerBadge({ r }) {
+  if (isAgency(r)) { const b = buyerTypeInfo('inmobiliaria'); return <Badge bg={b.bg} fg={b.fg} icon={b.icon}>{b.label}</Badge>; }
+  return <ModeBadge id={r?.purchase_mode} />;
 }
 
 const stop = (e) => e.stopPropagation();

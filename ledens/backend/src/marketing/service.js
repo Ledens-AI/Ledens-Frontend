@@ -336,9 +336,9 @@ export class InmueblesService {
 
     const q = data.qualification;
     const qual = (await db.query(
-      `INSERT INTO marketing.buyer_qualifications (inquiry_id, purchase_mode, savings_range, mortgage_status, purchase_timeframe)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [inquiry.id, q.purchaseMode, q.savingsRange, q.mortgageStatus, q.purchaseTimeframe],
+      `INSERT INTO marketing.buyer_qualifications (inquiry_id, buyer_type, agency_name, agency_message, purchase_mode, savings_range, mortgage_status, purchase_timeframe)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [inquiry.id, q.buyerType, q.agencyName, q.agencyMessage, q.purchaseMode, q.savingsRange, q.mortgageStatus, q.purchaseTimeframe],
     )).rows[0];
 
     // Un registro por finalidad, solo con lo que esta persona marcó expresamente en la solicitud
@@ -424,6 +424,9 @@ export class InmueblesService {
       const appt = (await db.query(
         `SELECT starts_at, ends_at, manage_url FROM marketing.appointments
           WHERE inquiry_id = $1 AND status = 'confirmed' ORDER BY starts_at DESC LIMIT 1`, [row.id])).rows[0];
+      // Tipo y nombre comercial vigentes: el formulario y los textos de la reserva se retoman con ellos.
+      const qual = (await db.query(
+        `SELECT buyer_type, agency_name FROM marketing.buyer_qualifications WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [row.id])).rows[0];
       const key = serverKey(this.env);
       let booking = null;
       if (!appt && key && isBookingEnabled(row, this.env) && row.property_status === 'published') {
@@ -441,6 +444,8 @@ export class InmueblesService {
         status: row.status,
         property: { slug: row.slug },
         contact: { fullName: row.full_name, phone: row.phone },
+        buyerType: qual?.buyer_type || 'particular',
+        agencyName: qual?.agency_name || null,
         appointment: appt ? { startsAt: appt.starts_at, endsAt: appt.ends_at, manageUrl: appt.manage_url } : null,
         booking,
       };

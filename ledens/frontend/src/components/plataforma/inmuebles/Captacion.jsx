@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { MODE, TIMEFRAME, originKindInfo, pct, sourceLabel } from './format.js';
+import { BUYER_TYPE, MODE, TIMEFRAME, originKindInfo, pct, sourceLabel } from './format.js';
 import { num } from '../finanzas/format.js';
 import { ErrorBox, Kpi } from '../finanzas/ui.jsx';
 
@@ -43,6 +43,7 @@ export default function Captacion() {
     label: [sourceLabel(c.source), c.medium !== '—' ? c.medium : null, c.campaign !== '—' ? c.campaign : null].filter(Boolean).join(' · '),
     n: c.contacts, extra: c.inquiries !== c.contacts ? `${num(c.inquiries)} consultas` : '',
   }));
+  const types = (data?.buyer_types || []).map((m) => ({ label: BUYER_TYPE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const modes = (data?.purchase_modes || []).map((m) => ({ label: MODE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const times = (data?.timeframes || []).map((m) => ({ label: TIMEFRAME[m.value]?.[1] || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const hasAny = !!sc && sc.inquiries > 0;
@@ -83,8 +84,10 @@ export default function Captacion() {
               <div className="fin-card"><h3 className="imb-h3">Visitas confirmadas por origen</h3>
                 {visits.length ? <Bars rows={visits} second /> : <p className="fin-muted">Todavía no hay visitas confirmadas.</p>}
                 <p className="imb-footnote">Consultas con una visita confirmada en Cal.com.</p></div>
+              <div className="fin-card"><h3 className="imb-h3">Particulares e inmobiliarias</h3>
+                <Bars rows={types} /><p className="imb-footnote">Contactos únicos; las consultas, si difieren, se indican al lado.</p></div>
               <div className="fin-card"><h3 className="imb-h3">Modalidad de compra</h3>
-                <Bars rows={modes} /><p className="imb-footnote">Contactos únicos; las consultas, si difieren, se indican al lado. Solo cuentan quienes han precualificado.</p></div>
+                <Bars rows={modes} /><p className="imb-footnote">Contactos únicos; las consultas, si difieren, se indican al lado. Solo cuentan los particulares que han precualificado; las inmobiliarias no responden esta parte.</p></div>
               <div className="fin-card"><h3 className="imb-h3">Plazo de compra</h3>
                 <Bars rows={times} second /><p className="imb-footnote">Contactos únicos; datos declarados por el interesado.</p></div>
             </div>

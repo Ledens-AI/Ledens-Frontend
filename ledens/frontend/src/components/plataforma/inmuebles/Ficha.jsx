@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { ContactLinks, ModeBadge, OriginBadge, StatusBadge } from './parts.jsx';
+import { BuyerBadge, ContactLinks, ModeBadge, OriginBadge, StatusBadge } from './parts.jsx';
 import {
   CONSENT_PURPOSE, EVENT_SOURCE, LANGUAGE, STATUS_IDS, WITHDRAWAL_VIAS, consentInfo, consentSource, fmtDateTime, mortgageInfo, savingsLabel,
   ORIGIN_KIND, originLabel, sourceLabel, statusInfo, timeframeLabel, visitInfo,
@@ -107,6 +107,18 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
 
   const q = rec?.qualifications?.[0];
   const mort = q ? mortgageInfo(q.mortgage_status) : null;
+  const agency = q?.buyer_type === 'inmobiliaria';
+  const history = rec && rec.qualifications.length > 1 ? (
+    <>
+      <h3 style={{ marginTop: 14 }}>Histórico de precualificaciones ({rec.qualifications.length})</h3>
+      <ul className="imb-timeline">{rec.qualifications.map((x, i) => (
+        <li key={x.id}>
+          <span className="imb-when">{fmtDateTime(x.created_at)}{i === 0 ? ' · vigente' : ''}</span>
+          <span>{x.buyer_type === 'inmobiliaria' ? <><BuyerBadge r={x} /> {x.agency_name}</> : <ModeBadge id={x.purchase_mode} />} {savingsLabel(x.savings_range, true) ? `· ahorros: ${savingsLabel(x.savings_range)} ` : ''}{x.mortgage_status ? `· ${mortgageInfo(x.mortgage_status).label} ` : ''}{x.buyer_type === 'inmobiliaria' ? '' : `· plazo: ${timeframeLabel(x.purchase_timeframe)}`}</span>
+        </li>
+      ))}</ul>
+    </>
+  ) : null;
   const hasConfirmedVisit = !!rec?.next_visit;
 
   return (
@@ -115,7 +127,7 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
         <div className="fin-drawer-head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong style={{ fontSize: 17 }}>{rec ? rec.contact.full_name : 'Ficha del interesado'}</strong>
-            {rec ? <span className="imb-sub">{rec.property.title}</span> : null}
+            {rec ? <span className="imb-sub">{agency ? `${q.agency_name} · ` : ''}{rec.property.title}</span> : null}
           </div>
           {rec ? <StatusBadge id={rec.status} /> : null}
           <button type="button" className="fin-iconbtn" aria-label="Cerrar la ficha" onClick={close}><i className="ri-close-line"></i></button>
@@ -128,9 +140,11 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
               <div className="imb-head-actions"><ContactLinks phone={rec.contact.phone} email={rec.contact.email} variant="buttons" /></div>
 
               <section className="imb-section">
-                <h3><i className="ri-user-3-line"></i>Datos personales</h3>
+                <h3><i className="ri-user-3-line"></i>{agency ? 'Persona de contacto' : 'Datos personales'}</h3>
                 <dl className="fin-dl">
-                  <dt>Nombre y apellidos</dt><dd>{rec.contact.full_name}</dd>
+                  <dt>Tipo de interesado</dt><dd><BuyerBadge r={q} /></dd>
+                  {agency ? <><dt>Inmobiliaria</dt><dd><strong>{q.agency_name}</strong></dd></> : null}
+                  <dt>{agency ? 'Persona de contacto' : 'Nombre y apellidos'}</dt><dd>{rec.contact.full_name}</dd>
                   <dt>Teléfono</dt><dd>{rec.contact.phone}</dd>
                   <dt>Correo electrónico</dt><dd>{rec.contact.email}</dd>
                   <dt>Idioma preferido</dt><dd>{LANGUAGE[rec.contact.language] || rec.contact.language}</dd>
@@ -142,6 +156,18 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                 </dl>
               </section>
 
+              {agency ? (
+                <section className="fin-section imb-section">
+                  <h3><i className="ri-building-2-line"></i>Lo que la inmobiliaria quiere contarnos</h3>
+                  {q.agency_message
+                    ? <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{q.agency_message}</p>
+                    : <p className="fin-muted">No ha dejado ningún mensaje: lo contará en la cita.</p>}
+                  <p className="fin-muted" style={{ fontSize: 12, margin: '8px 0 0' }}>Texto escrito por la propia inmobiliaria. Las inmobiliarias no responden la parte económica de compra.</p>
+                  {history}
+                </section>
+              ) : null}
+
+              {!agency ? (
               <section className="fin-section imb-section">
                 <h3><i className="ri-wallet-3-line"></i>Información económica declarada</h3>
                 <p className="imb-notice"><i className="ri-information-line"></i><span>Datos <strong>declarados por el propio interesado</strong> en el formulario. No son una acreditación bancaria de solvencia, no se han verificado y nunca se usan para descartar a nadie automáticamente.</span></p>
@@ -154,18 +180,9 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                     <dt>Última precualificación</dt><dd>{fmtDateTime(q.created_at)}</dd>
                   </dl>
                 ) : <p className="fin-muted">Sin precualificación registrada.</p>}
-                {rec.qualifications.length > 1 ? (
-                  <>
-                    <h3 style={{ marginTop: 14 }}>Histórico de precualificaciones ({rec.qualifications.length})</h3>
-                    <ul className="imb-timeline">{rec.qualifications.map((x, i) => (
-                      <li key={x.id}>
-                        <span className="imb-when">{fmtDateTime(x.created_at)}{i === 0 ? ' · vigente' : ''}</span>
-                        <span><ModeBadge id={x.purchase_mode} /> {savingsLabel(x.savings_range, true) ? `· ahorros: ${savingsLabel(x.savings_range)} ` : ''}{x.mortgage_status ? `· ${mortgageInfo(x.mortgage_status).label} ` : ''}· plazo: {timeframeLabel(x.purchase_timeframe)}</span>
-                      </li>
-                    ))}</ul>
-                  </>
-                ) : null}
+                {history}
               </section>
+              ) : null}
 
               <section className="fin-section imb-section" id="imb-sec-notas">
                 <h3><i className="ri-briefcase-line"></i>Información comercial</h3>

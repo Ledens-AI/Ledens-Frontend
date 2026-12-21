@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CONSENT_VERSION, consents } from '../src/data/inmuebles.js';
-import { accountName, asksMortgage, asksSavings, buildPayload, emptyForm, inmuebleDestino, oauthHref, visitPath, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction } from '../src/lib/inmuebleForm.js';
+import { accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isAgency, inmuebleDestino, oauthHref, visitPath, isCodeComplete, maskEmail, normalizeCode, secondsLeft, validateForm, verifyErrorAction } from '../src/lib/inmuebleForm.js';
 import { parseAttribution } from '../src/lib/attribution.js';
 import { buildListingSeo, renderPageHtml } from '../src/lib/seoMeta.js';
 import { CONDITION, DOC_TYPE, TYPE, pick } from '../src/components/inmuebles/labels.js';
@@ -74,6 +74,29 @@ test('form: savings and mortgage questions only when they apply; savings optiona
   const payload = buildPayload(cash, { lang: 'es', consentVersion: CONSENT_VERSION });
   assert.equal(payload.mortgageStatus, undefined);
   assert.equal(payload.savingsRange, undefined);
+});
+
+test('form: a particular is the default; an agency gives its name and an optional message instead of the purchase answers', () => {
+  assert.equal(emptyForm().buyerType, 'particular');
+  assert.equal(isAgency(emptyForm()), false);
+  assert.equal(validateForm({ ...valid(), buyerType: '' }).buyerType, 'required');
+  // Particular: la precualificación sigue siendo obligatoria y no envía nada de la inmobiliaria.
+  assert.equal(validateForm({ ...valid(), purchaseMode: '' }).purchaseMode, 'required');
+  const part = buildPayload({ ...valid(), agencyName: 'Costa Casas', agencyMessage: 'hola' }, { lang: 'es', consentVersion: CONSENT_VERSION });
+  assert.deepEqual([part.buyerType, part.agencyName, part.agencyMessage], ['particular', undefined, undefined]);
+  // Inmobiliaria: el nombre es obligatorio y no se piden modalidad, ahorros, hipoteca ni plazo.
+  const ag = { ...valid(), buyerType: 'inmobiliaria', agencyName: '', purchaseMode: '', purchaseTimeframe: '' };
+  assert.deepEqual(validateForm(ag), { agencyName: 'required' });
+  assert.equal(validateForm({ ...ag, agencyName: 'X' }).agencyName, 'agency');
+  assert.equal(validateForm({ ...ag, agencyName: 'Costa Casas', agencyMessage: 'a'.repeat(1001) }).agencyMessage, 'message');
+  assert.deepEqual(validateForm({ ...ag, agencyName: 'Costa Casas', agencyMessage: 'a'.repeat(1000) }), {});
+  // El nombre de contacto y el teléfono siguen exigiéndose.
+  assert.equal(validateForm({ ...ag, agencyName: 'Costa Casas', phone: '' }).phone, 'required');
+  const p = buildPayload({ ...ag, agencyName: '  Costa   Casas ', agencyMessage: '  Tenemos un comprador  ', savingsRange: 'gt_150k', mortgageStatus: 'preaprobada', purchaseMode: 'hipoteca', purchaseTimeframe: '1_3m' },
+    { lang: 'es', consentVersion: CONSENT_VERSION });
+  assert.deepEqual([p.buyerType, p.agencyName, p.agencyMessage], ['inmobiliaria', 'Costa Casas', 'Tenemos un comprador']);
+  assert.deepEqual([p.purchaseMode, p.savingsRange, p.mortgageStatus, p.purchaseTimeframe], [undefined, undefined, undefined, undefined]);
+  assert.equal(buildPayload({ ...ag, agencyName: 'Costa Casas', agencyMessage: '   ' }, { lang: 'es', consentVersion: CONSENT_VERSION }).agencyMessage, undefined);
 });
 
 test('form: consent boxes start unticked and are never required', () => {
