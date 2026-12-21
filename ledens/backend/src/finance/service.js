@@ -107,6 +107,10 @@ export class FinanceService {
    // pending its lines) gets no project: its concepts are assigned once they exist.
    // Taking a project away (no allocations) stays possible.
    if(item.allocations.length&&await this.pendingSegregation(c,r))fail(409,'segregation_required');
+   // A Pago de servicios still standing in for its invoice (066) carries its obra to the invoice's
+   // records only whole: one project for the full amount. A split (or a partial share) would be
+   // lost when the invoice replaces it, so it waits until the invoice does.
+   if(item.allocations.length&&await this.provisionalService(c,r)&&(item.allocations.length>1||cents(item.allocations[0].amount)!==cents(r.gross_amount)))fail(409,'provisional_service_split');
    const seen=new Set();let sum=0n;const capacity=cents(r.gross_amount);
    for(const a of item.allocations){
      const amount=cents(a.amount);
@@ -134,6 +138,11 @@ export class FinanceService {
    if(r.category==='subcontract')return false;
    if(r.invoice_line_id&&(await c.query('SELECT 1 FROM ledens.invoice_lines WHERE id=$1 AND line_number=10000',[r.invoice_line_id])).rows.length)return true;
    if(!r.material_id||!(await c.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok)return false;
+   return (await c.query('SELECT 1 FROM ledens.provisional_material_payments WHERE material_id=$1 AND replaced_at IS NULL',[r.material_id])).rows.length>0;
+ }
+ // A Pago de servicios provisional (066) whose invoice has not replaced it yet.
+ async provisionalService(c,r){
+   if(r.category!=='subcontract'||!r.material_id||!(await c.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok)return false;
    return (await c.query('SELECT 1 FROM ledens.provisional_material_payments WHERE material_id=$1 AND replaced_at IS NULL',[r.material_id])).rows.length>0;
  }
  async bulk(user,body){

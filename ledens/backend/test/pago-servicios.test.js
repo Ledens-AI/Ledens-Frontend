@@ -63,6 +63,19 @@ test('a payment with nothing registered becomes a provisional Pago de servicios:
  await assert.rejects(classify(b,'servicios'),{status:409});
 });
 
+test('a provisional service goes whole to one obra, never split: the invoice that replaces it could not carry a split',async()=>{
+ const b=await bankRow(-300,'Subcontrata de pintura');
+ const res=await classify(b,'servicios');
+ const row=(await tab('servicio')).find(r=>r.id===res.materialId);
+ const otra=(await q("INSERT INTO ledens.projects(name,project_id) VALUES('Otra obra','P-SRV2') RETURNING id")).rows[0].id;
+ const parts=[{projectId:obra,amount:'100'},{projectId:otra,amount:'200'}];
+ await assert.rejects(asAdmin().distribute({type:row.type,id:row.id,parts,version:row.version,requestId:crypto.randomUUID()}),{status:409});
+ // A single share of less than the whole payment is refused too; the whole one is accepted.
+ await assert.rejects(asAdmin().distribute({type:row.type,id:row.id,parts:[{projectId:obra,amount:'100'}],version:row.version,requestId:crypto.randomUUID()}),{status:409});
+ const ok=await asAdmin().distribute({type:row.type,id:row.id,parts:[{projectId:obra,amount:'300'}],version:row.version,requestId:crypto.randomUUID()});
+ assert.equal(ok.changed,true);
+});
+
 test('its invoice replaces the provisional payment, inherits the class and the obra, and the cost counts once',async()=>{
  const b=await bankRow(-300,'Transporte escombros');
  const {materialId}=await classify(b,'servicios');
