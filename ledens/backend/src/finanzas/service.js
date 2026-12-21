@@ -63,7 +63,7 @@ export function bankLinkBlock(b,remaining){
  if(Number(remaining)===0)return 'Ya está conciliado por completo.';
  return null;
 }
-const CASH_TARGETS={trabajadores:'pago',materiales:'pago',clientes:'cobro'};
+const CASH_TARGETS={trabajadores:'pago',materiales:'pago',servicios:'pago',clientes:'cobro'};
 const SCOPE=`($1 OR (NOT EXISTS(SELECT 1 FROM ledens.project_financial_allocations ax WHERE ax.record_id=f.id AND NOT EXISTS
  (SELECT 1 FROM ledens.finance_project_permissions fp WHERE fp.user_id=$2 AND fp.project_id=ax.project_id)) AND
  (EXISTS(SELECT 1 FROM ledens.project_financial_allocations ax WHERE ax.record_id=f.id) OR
@@ -104,7 +104,7 @@ const baseSql=prov=>`WITH base AS (
  CASE WHEN a.n=1 AND a.allocated=f.gross_amount THEN 0 ELSE coalesce(a.n,0) END parts,
  coalesce(rv.needs_review,false) needs_review,rv.review_note,abs(f.gross_amount)>coalesce(a.used,0) sin_proyecto,
  CASE ws.role WHEN 'oficial' THEN 'Oficial' WHEN 'ayudante' THEN 'Ayudante' ELSE po.name END rol,
- CASE WHEN ${prov?"EXISTS(SELECT 1 FROM ledens.provisional_material_payments pm WHERE pm.material_id=f.material_id AND pm.replaced_at IS NULL)":'false'}
+ CASE WHEN f.category='subcontract' THEN NULL WHEN ${prov?"EXISTS(SELECT 1 FROM ledens.provisional_material_payments pm WHERE pm.material_id=f.material_id AND pm.replaced_at IS NULL)":'false'}
   THEN CASE WHEN ${prov?"EXISTS(SELECT 1 FROM ledens.provisional_material_payments pm JOIN ledens.bank_document_allocations ba ON ba.bank_movement_id=pm.bank_movement_id AND ba.state='Confirmado' WHERE pm.material_id=f.material_id)":'false'}
    THEN 'sin_conceptos' ELSE 'provisional' END
   WHEN il.line_number=${ENVELOPE_LINE} THEN 'desglose' END segregar
@@ -128,9 +128,10 @@ const baseSql=prov=>`WITH base AS (
 // «Movimientos conciliados»: the three business classes map onto canonical
 // categories; a reclassification changes financial_records.category only, never
 // moves a row between the imported source tables.
-export const CLASES={materiales:'materials',trabajadores:'labor',clientes:'revenue'};
+// «Servicios» (Pago de servicios) is the canonical category 'subcontract': a cost with no tab of its own before.
+export const CLASES={materiales:'materials',trabajadores:'labor',servicios:'subcontract',clientes:'revenue'};
 const CLASE_SQL=`CASE WHEN l.category IN ('materials','overhead') THEN 'materiales' WHEN l.category='labor' THEN 'trabajadores'
- WHEN l.category IN ('revenue','advance') THEN 'clientes' WHEN l.category='unclassified' THEN 'sin_clasificar' ELSE 'otros' END`;
+ WHEN l.category='subcontract' THEN 'servicios' WHEN l.category IN ('revenue','advance') THEN 'clientes' WHEN l.category='unclassified' THEN 'sin_clasificar' ELSE 'otros' END`;
 // A record is a payment or a receipt by its document, else its source, else its bank movement.
 const direction=r=>r.doc_tipo==='Cobrar'||r.customer_payment_id?'cobro':r.doc_tipo==='Pagar'||r.material_id||r.worker_payment_id?'pago':
  r.bank_total!==null&&r.bank_total!==undefined?(Number(r.bank_total)<0?'pago':'cobro'):null;
@@ -141,14 +142,18 @@ const TYPE_FILTER={
  // A material whose movement was sent back to «Pendiente de clasificación» is
  // unclassified (material records are created as 'materials'): it leaves
  // Materiales until the movement is classified again.
- material:t=>`((l.type=${t} AND l.category NOT IN ('labor','unclassified')) OR (l.type<>${t} AND l.type<>'cliente' AND l.category='materials'))`,
- trabajador:t=>`((l.type=${t} AND l.category NOT IN ('materials','overhead')) OR (l.type<>${t} AND l.type<>'cliente' AND l.category='labor'))`,
+ material:t=>`((l.type=${t} AND l.category NOT IN ('labor','unclassified','subcontract')) OR (l.type<>${t} AND l.type<>'cliente' AND l.category='materials'))`,
+ trabajador:t=>`((l.type=${t} AND l.category NOT IN ('materials','overhead','subcontract')) OR (l.type<>${t} AND l.type<>'cliente' AND l.category='labor'))`,
+ // «Servicios» follows the category alone: whatever its source (a provisional payment
+ // registered as a material, an invoice's concept, a cash payment), a record
+ // classified as Pago de servicios lives here and leaves Materiales.
+ servicio:t=>`(${t}::text IS NOT NULL AND l.type<>'cliente' AND l.category='subcontract')`,
  cliente:t=>`(l.type=${t} OR (l.type='concepto' AND l.category='revenue'))`,
 };
 // «Concepto de movimientos»: the class a record gives its movement ('x' = not one
 // of the three, so the movement stays pending).
-const CAT_CLASE=c=>`CASE WHEN ${c} IN ('materials','overhead') THEN 'materiales' WHEN ${c}='labor' THEN 'trabajadores' WHEN ${c} IN ('revenue','advance') THEN 'clientes' ELSE 'x' END`;
-export const MOVEMENT_CLASSES=['pendiente','materiales','trabajadores','clientes','reembolso_proveedor','transferencia','mixto'];
+const CAT_CLASE=c=>`CASE WHEN ${c} IN ('materials','overhead') THEN 'materiales' WHEN ${c}='labor' THEN 'trabajadores' WHEN ${c}='subcontract' THEN 'servicios' WHEN ${c} IN ('revenue','advance') THEN 'clientes' ELSE 'x' END`;
+export const MOVEMENT_CLASSES=['pendiente','materiales','trabajadores','servicios','clientes','reembolso_proveedor','transferencia','mixto'];
 // «Gastos operacionales»: the company's own running costs are imputed to a
 // project of its own; it is one by its name («Gastos operacionales», «Gastos
 // operativos», «Gastos de operación», any case). The kind of cost follows the
@@ -220,7 +225,7 @@ const movementsSql=purchases=>`WITH links AS(SELECT bank_movement_id,document_id
   CASE WHEN c.importe<0 THEN 'pago' ELSE 'cobro' END sentido FROM cls c)`;
 // A movement's version: its active records and their versions (same as movementsSql's).
 const movementVersion=records=>createHash('md5').update(records.map(r=>r.id+':'+r.version).join(',')).digest('hex');
-const CLASE_TEXT={materiales:'pago de materiales',trabajadores:'pago a trabajadores',clientes:'cobro de clientes',reembolso_proveedor:'reembolso de proveedor',transferencia:'transferencia entre cuentas',mixto:'varias clases'};
+const CLASE_TEXT={materiales:'pago de materiales',trabajadores:'pago a trabajadores',servicios:'pago de servicios',clientes:'cobro de clientes',reembolso_proveedor:'reembolso de proveedor',transferencia:'transferencia entre cuentas',mixto:'varias clases'};
 // One row of «Concepto de movimientos» (list and single movement).
 const MOVEMENT_COLUMNS=' SELECT id,tipo,origin,fecha::text fecha,tercero,concepto,referencia,importe::text importe,documentos,clase,conocidas,sentido,version,registros,lote,obramat,propia,'+
  "CASE WHEN transferencia THEN 'transferencia' WHEN obramat AND solo_compras THEN 'compra_obramat' WHEN devolucion_anticipo THEN 'devolucion_anticipo' WHEN provisional THEN 'provisional' WHEN reembolso THEN 'registro' WHEN n_docs>0 THEN 'bridge' WHEN lote THEN 'trabajadores' WHEN registros>0 THEN 'registro' ELSE 'ninguno' END origen";
@@ -282,7 +287,7 @@ export class FinanzasService {
  }
  filters(f){
   const params=this.params(),where=[];const bind=v=>{params.push(v);return '$'+params.length;};
-  if(f.type){if(!TYPES[f.type])throw new FinError(400,'Tipo no válido');const t=bind(f.type);where.push(TYPE_FILTER[f.type]?.(t)??'l.type='+t);}
+  if(f.type){if(!TYPES[f.type]&&!TYPE_FILTER[f.type])throw new FinError(400,'Tipo no válido');const t=bind(f.type);where.push(TYPE_FILTER[f.type]?.(t)??'l.type='+t);}
   // «Materiales pendiente de asignación»: without a project, or still to be
   // segregated (listed even with a project: it cannot change until segregated).
   if(f.pending)where.push('(l.sin_proyecto OR l.pendiente_segregar)');
@@ -325,11 +330,11 @@ export class FinanzasService {
   if(this.user.role==='admin')for(const r of rows)if(r.type==='material')r.provisional=r.segregar==='provisional'||r.segregar==='sin_conceptos';
   // Any material can be segregated into its invoice's lines; the action says why not otherwise.
   // So can a «Documento pendiente de desglose» (the envelope of a document read without lines).
-  if(this.user.role==='admin')for(const r of rows)if(r.type==='material'||(r.type==='concepto'&&r.segregar==='desglose'))r.segregable=true;
+  if(this.user.role==='admin')for(const r of rows)if((r.type==='material'&&r.category!=='subcontract')||(r.type==='concepto'&&r.segregar==='desglose'))r.segregable=true;
   // «Devolver a pendiente de clasificación» (admins, Materiales): the movement each
   // row came from when it is a Pago de materiales (or Reembolso de proveedor) that
   // can go back to Concepto de movimientos — its own, its invoice's or its cash one.
-  if(this.user.role==='admin'&&f.type==='material'&&rows.length&&await this.hasMovements()){
+  if(this.user.role==='admin'&&['material','servicio'].includes(f.type)&&rows.length&&await this.hasMovements()){
    const links=(await this.query(`SELECT x.record_id,x.mov FROM (
      SELECT f.id record_id,f.bank_movement_id mov FROM ledens.financial_records f WHERE f.id=ANY($1::uuid[]) AND f.bank_movement_id IS NOT NULL
      UNION SELECT f.id,a.bank_movement_id FROM ledens.financial_records f JOIN ledens.bank_document_allocations a ON a.document_id=f.document_id AND a.state='Confirmado' WHERE f.id=ANY($1::uuid[])
@@ -337,7 +342,7 @@ export class FinanzasService {
     [rows.map(r=>r.record_id)])).rows;
    const movs=[...new Set(links.map(l=>l.mov))];
    const ok=movs.length?new Set((await this.query((await this.movementsSql())+` SELECT id FROM fin WHERE id=ANY($1::uuid[])
-     AND clase IN ('materiales','reembolso_proveedor') AND NOT obramat AND NOT devolucion_anticipo`,[movs])).rows.map(x=>x.id)):new Set();
+     AND clase IN ('materiales','reembolso_proveedor','servicios') AND NOT obramat AND NOT devolucion_anticipo`,[movs])).rows.map(x=>x.id)):new Set();
    for(const r of rows){const l=links.find(x=>x.record_id===r.record_id&&ok.has(x.mov));if(l)r.devolver_movimiento=l.mov;}
   }
   const workers=rows.filter(r=>r.type==='trabajador').map(r=>r.id);
@@ -434,7 +439,13 @@ export class FinanzasService {
   const cparams=this.params();cparams.push('cliente');
   const clientes=(await this.query(`${await this.base()} SELECT count(*)::int pendientes,coalesce(sum(abs(l.importe-l.allocated)),0)::text importe_pendiente
    FROM listed l WHERE l.sin_proyecto AND ${TYPE_FILTER.cliente('$3')}`,cparams)).rows[0];
-  return {porTipo,materiales,clientes,total:rows.reduce((s,r)=>s+r.total,0),pendientes:rows.reduce((s,r)=>s+r.pendientes,0),revision:rows.reduce((s,r)=>s+r.revision,0),importePendiente:decimal(rows.reduce((s,r)=>s+cents(r.importe_pendiente),0n))};
+  // «Servicios» without a project, with the tab's own filter (every record of a Pago de servicios).
+  const sparams=this.params();sparams.push('servicio');
+  const servicios=(await this.query(`${await this.base()} SELECT count(*)::int total,count(*) FILTER(WHERE l.sin_proyecto)::int pendientes,
+   coalesce(sum(abs(l.importe-l.allocated)) FILTER(WHERE l.sin_proyecto),0)::text importe_pendiente
+   FROM listed l WHERE ${TYPE_FILTER.servicio('$3')}`,sparams)).rows[0];
+  porTipo.servicio={total:servicios.total,pendientes:servicios.pendientes,revision:0,importe_pendiente:servicios.importe_pendiente};
+  return {porTipo,materiales,servicios,clientes,total:rows.reduce((s,r)=>s+r.total,0),pendientes:rows.reduce((s,r)=>s+r.pendientes,0),revision:rows.reduce((s,r)=>s+r.revision,0),importePendiente:decimal(rows.reduce((s,r)=>s+cents(r.importe_pendiente),0n))};
  }
  async source(type,id){if(!TYPES[type]||!uuid(id))throw new FinError(404,'Registro no encontrado');const r=(await this.query(`${await this.base()} SELECT * FROM listed WHERE type=$3 AND id=$4`,[...this.params(),type,id])).rows[0];if(!r)throw new FinError(404,'Registro no encontrado o sin permiso');return r;}
  async history(type,id){const r=await this.source(type,id);const events=await this.finance.history(this.user,r.record_id);const ids=[...new Set(events.map(e=>e.actor_id).filter(Boolean))];const names=ids.length?(await this.query('SELECT id,coalesce(name,email) label FROM users WHERE id=ANY($1::uuid[])',[ids])).rows:[];return events.map(e=>({id:e.id,at:e.created_at,actor_label:names.find(n=>n.id===e.actor_id)?.label||'Sistema',origin:e.actor_id?'manual':'automatica',action:labels[e.action]||e.action,reason:e.reason,old_allocations:e.before_value.allocations,new_allocations:e.after_value.allocations,old_label:e.before_value.allocations?.length===1?e.before_value.allocations[0].project_name:undefined,new_label:e.after_value.allocations?.length===1?e.after_value.allocations[0].project_name:undefined}));}
@@ -691,6 +702,7 @@ export class FinanzasService {
    if(r.category===target||(target==='materials'&&r.category==='overhead'))throw new FinError(409,'Ya está clasificado así');
    const after=(await c.query('UPDATE ledens.financial_records SET category=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING *',[recordId,target])).rows[0];
    await this.finance.audit(c,r,this.user,'reclassified',why,after);
+   await this.syncProvisionalClass(c,r.material_id,target);
    return {record_id:after.id,category:after.category,clase,version:after.version};
   });
  }
@@ -1030,14 +1042,27 @@ export class FinanzasService {
     for(const r of changing){
      const after=(await c.query('UPDATE ledens.financial_records SET category=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING *',[r.id,target])).rows[0];
      await this.finance.audit(c,r,this.user,'reclassified',text,after);
+     await this.syncProvisionalClass(c,r.material_id,target);
     }
+    // A provisional payment of the movement that is not one of these records (already replaced
+    // by its invoice) keeps handing its class to the invoice's later lines.
+    if(b)await this.syncProvisionalClass(c,null,target,b.id);
     return {id,clase,via:'registros',changed:changing.length};
    }
    if(clase==='trabajadores')return {id,clase,via:'pendiente-trabajador',...(b?await this.classifyOne(c,id,{allowReconciled:true}):await this.classifyCash(c,id))};
    if(!b){const kk=await this.cashForUpdate(c,id);return {id,clase,via:'efectivo',...await this.assignCashIn(c,kk,clase,null,'')};}
    if(clase==='clientes')return {id,clase,via:'cobro-cliente',...await this.customerPaymentOne(c,id,null,{allowReconciled:true})};
-   return {id,clase,via:'material',...await this.materialPaymentOne(c,b)};
+   return {id,clase,via:'material',...await this.materialPaymentOne(c,b,{category:CLASES[clase]})};
   });
+ }
+ // A provisional payment (026) hands its class to the invoice that replaces it (066):
+ // 'materials' for a Pago de materiales, 'subcontract' for a Pago de servicios. When a person
+ // changes the class of the payment's record or of its movement, it follows, so the
+ // invoice never arrives with the old class. Any other target leaves it as it is.
+ async syncProvisionalClass(c,materialId,target,movementId=null){
+  if(!['materials','subcontract'].includes(target)||(!materialId&&!movementId))return;
+  if(!(await c.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok)return;
+  await c.query('UPDATE ledens.provisional_material_payments SET category=$1 WHERE ($2::uuid IS NOT NULL AND material_id=$2) OR ($3::uuid IS NOT NULL AND bank_movement_id=$3)',[target,materialId,movementId]);
  }
  // Changing the class of a movement undoes what it registered through the flow of
  // its old class: its «Pago a trabajadores» batch (lines already saved with their
@@ -1056,7 +1081,7 @@ export class FinanzasService {
   const provisional=clase==='trabajadores'?(await c.query(`SELECT pm.material_id FROM ledens.provisional_material_payments pm
    WHERE pm.bank_movement_id=$1 AND pm.replaced_at IS NULL FOR UPDATE`,[bankId])).rows.map(x=>x.material_id):[];
   for(const r of records){
-   if(r.material_id&&provisional.includes(r.material_id))undo.push([r,'provisional_undone','Pago de materiales provisional deshecho al reclasificar el movimiento']);
+   if(r.material_id&&provisional.includes(r.material_id))undo.push([r,'provisional_undone',`Pago de ${r.category==='subcontract'?'servicios':'materiales'} provisional deshecho al reclasificar el movimiento`]);
    else if(amount>0n&&clase!=='reembolso_proveedor'&&r.material_id&&!r.document_id&&bankId&&r.bank_movement_id===bankId&&cents(r.gross_amount)<0n)
     undo.push([r,'refund_undone','Reembolso de proveedor deshecho al reclasificar el movimiento']);
    else if(clase==='reembolso_proveedor'&&r.customer_payment_id&&bankId&&r.bank_movement_id===bankId)
@@ -1107,20 +1132,20 @@ export class FinanzasService {
  async returnPlan(c,id,{row,records,amount,bankId,lock=false}){
   const block=!row?'Movimiento no encontrado'
    :row.clase==='pendiente'?'Ya está pendiente de clasificación'
-   :!['materiales','reembolso_proveedor'].includes(row.clase)?`Está clasificado como ${CLASE_TEXT[row.clase]||row.clase}: solo un pago de materiales (o un reembolso de proveedor) vuelve a pendiente de clasificación`
+   :!['materiales','reembolso_proveedor','servicios'].includes(row.clase)?`Está clasificado como ${CLASE_TEXT[row.clase]||row.clase}: solo un pago de materiales, un pago de servicios (o un reembolso de proveedor) vuelve a pendiente de clasificación`
    :row.obramat?'Los movimientos de Obramat siempre son pagos de materiales: la regla Obramat lo volvería a clasificar'
    :row.origen==='devolucion_anticipo'?'Es la devolución de un anticipo: ya está descontada de las líneas del anticipo'
    :null;
   if(block)return {block};
   const open=bankId?(await c.query(`SELECT material_id FROM ledens.provisional_material_payments WHERE bank_movement_id=$1 AND replaced_at IS NULL${lock?' FOR UPDATE':''}`,[bankId])).rows.map(x=>x.material_id):[];
-  const undo=[],reclass=[];
+  const undo=[],reclass=[],service=row.clase==='servicios';
   for(const r of records){
-   if(r.material_id&&open.includes(r.material_id))undo.push([r,'provisional_undone','Pago de materiales provisional deshecho al devolver el movimiento a pendiente de clasificación']);
+   if(r.material_id&&open.includes(r.material_id))undo.push([r,'provisional_undone',`Pago de ${r.category==='subcontract'?'servicios':'materiales'} provisional deshecho al devolver el movimiento a pendiente de clasificación`]);
    else if(amount>0n&&bankId&&r.material_id&&!r.document_id&&r.bank_movement_id===bankId&&cents(r.gross_amount)<0n)
     undo.push([r,'refund_undone','Reembolso de proveedor deshecho al devolver el movimiento a pendiente de clasificación']);
-   else if(['materials','overhead'].includes(r.category))reclass.push(r);
+   else if(service?r.category==='subcontract':['materials','overhead'].includes(r.category))reclass.push(r);
   }
-  if(!undo.length&&!reclass.length)return {block:'No tiene nada clasificado como materiales que devolver'};
+  if(!undo.length&&!reclass.length)return {block:`No tiene nada clasificado como ${service?'servicios':'materiales'} que devolver`};
   const approved=[...undo.map(([r])=>r),...reclass].filter(r=>r.status==='approved').length;
   if(approved)return {block:`Tiene ${approved===1?'un registro validado':approved+' registros validados'} contablemente: quítale la validación antes de devolverlo a pendiente de clasificación`};
   const assigned=new Set((await c.query('SELECT DISTINCT record_id FROM ledens.project_financial_allocations WHERE record_id=ANY($1::uuid[])',
@@ -1603,7 +1628,25 @@ export class FinanzasService {
  // A supplier refund (a receipt) uses the same row with a positive total, so its
  // record lowers the material cost. It is not provisional: 026 would hand its
  // class to the lines of a receipt document, which carry the sign of revenue.
- async materialPaymentOne(c,b,{provisional=true}={}){
+ // `category` 'subcontract' registers a Pago de servicios instead: the same provisional
+ // payment (it waits for its invoice, 026/029/066) but classified as a service from the start.
+ async materialPaymentOne(c,b,{provisional=true,category='materials'}={}){
+  const res=await this.materialPaymentCore(c,b,{provisional,category});
+  if(category==='subcontract'&&res.recordId)await this.markService(c,res.recordId,res.materialId);
+  return res;
+ }
+ // The material record of a Pago de servicios: category 'subcontract' (audited) and its
+ // provisional payment, if any, handing that class on to the invoice.
+ async markService(c,recordId,materialId){
+  const before=(await c.query('SELECT * FROM ledens.financial_records WHERE id=$1 FOR UPDATE',[recordId])).rows[0];
+  if(before.category!=='subcontract'){
+   const after=(await c.query("UPDATE ledens.financial_records SET category='subcontract',version=version+1,updated_at=now() WHERE id=$1 RETURNING *",[recordId])).rows[0];
+   await this.finance.audit(c,before,this.user,'reclassified','Pago de servicios: clasificación del movimiento en Concepto de movimientos',after);
+  }
+  await this.syncProvisionalClass(c,materialId,'subcontract');
+ }
+ async materialPaymentCore(c,b,{provisional=true,category='materials'}={}){
+  const noun=category==='subcontract'?'servicios':'materiales';
   if(b.currency&&b.currency!=='EUR')throw new FinError(409,'Solo movimientos en euros');
   const prev=(await c.query(`SELECT me.id material_id,me.total::text total,r.id record_id,r.status,r.source_valid,r.created_at,
     pm.material_id provisional,pm.replaced_at,pm.carried_project_id,
@@ -1612,7 +1655,7 @@ export class FinanzasService {
    LEFT JOIN ledens.provisional_material_payments pm ON pm.material_id=me.id WHERE me.bank_movement_id=$1
    ORDER BY (pm.material_id IS NOT NULL) DESC,r.created_at DESC NULLS LAST,me.id`,[b.id])).rows;
   if(prev.length){
-   if(prev.some(x=>x.record_id&&x.source_valid&&x.status!=='excluded'))throw new FinError(409,'Ya está registrado como material');
+   if(prev.some(x=>x.record_id&&x.source_valid&&x.status!=='excluded'))throw new FinError(409,'Ya está registrado como '+(category==='subcontract'?'pago de materiales o de servicios':'material'));
    // A material of this movement that no longer counts (026 replaced it by an
    // invoice whose concepts are gone since, or it was excluded otherwise) while
    // nothing active represents the payment: it is restored as a provisional
@@ -1644,7 +1687,7 @@ export class FinanzasService {
    const p=provisional?prev.find(x=>x.record_id&&x.last_action!=='purchase_source_replaced'&&cents(x.total)===cents(b.total_amount)):null;
    if(p){
     const before=(await c.query('SELECT * FROM ledens.financial_records WHERE id=$1 FOR UPDATE',[p.record_id])).rows[0];
-    const after=(await c.query("UPDATE ledens.financial_records SET status='pending',source_valid=true,category='materials',version=version+1,updated_at=now() WHERE id=$1 RETURNING *",[p.record_id])).rows[0];
+    const after=(await c.query("UPDATE ledens.financial_records SET status='pending',source_valid=true,category=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING *",[p.record_id,category])).rows[0];
     // 026 took its obra away (carried_project_id) when it replaced it: give it back.
     if(p.carried_project_id&&!(await c.query('SELECT 1 FROM ledens.project_financial_allocations WHERE record_id=$1',[p.record_id])).rows.length){
      await c.query('INSERT INTO ledens.project_financial_allocations(record_id,project_id,allocated_amount) VALUES($1,$2,$3)',[p.record_id,p.carried_project_id,after.gross_amount]);
@@ -1652,9 +1695,9 @@ export class FinanzasService {
      await c.query(`INSERT INTO ledens.finance_events(record_id,actor_id,action,reason,before_value,after_value) VALUES($1,$2,'replace_allocations','Obra recuperada al restaurar el pago de materiales provisional',$3,$4)`,
       [p.record_id,this.user.id,JSON.stringify({allocations:[]}),JSON.stringify({allocations:[{project_id:p.carried_project_id,project_name:name,allocated_amount:String(after.gross_amount)}]})]);
     }
-    if(p.provisional)await c.query('UPDATE ledens.provisional_material_payments SET replaced_at=NULL,replaced_by_document_id=NULL,carried_project_id=NULL WHERE material_id=$1',[p.material_id]);
-    else await c.query('INSERT INTO ledens.provisional_material_payments(material_id,bank_movement_id,created_by) VALUES($1,$2,$3)',[p.material_id,b.id,this.user.id]);
-    await this.finance.audit(c,before,this.user,'provisional_restored',`Pago de materiales provisional restaurado: no contaba (${p.last_action||(before.source_valid?before.status:'origen no válido')}) y nada activo representaba el pago`,after);
+    if(p.provisional)await c.query('UPDATE ledens.provisional_material_payments SET replaced_at=NULL,replaced_by_document_id=NULL,carried_project_id=NULL,category=$2 WHERE material_id=$1',[p.material_id,category]);
+    else await c.query('INSERT INTO ledens.provisional_material_payments(material_id,bank_movement_id,created_by,category) VALUES($1,$2,$3,$4)',[p.material_id,b.id,this.user.id,category]);
+    await this.finance.audit(c,before,this.user,'provisional_restored',`Pago de ${noun} provisional restaurado: no contaba (${p.last_action||(before.source_valid?before.status:'origen no válido')}) y nada activo representaba el pago`,after);
     return {materialId:p.material_id,recordId:p.record_id,provisional:true,restored:true};
    }
    const why=prev.map(x=>(x.last_action||(x.record_id?x.status:'sin registro'))+(cents(x.total)!==cents(b.total_amount)?`, material de ${x.total} € y pago de ${decimal(cents(b.total_amount))} €`:'')).join('; ');
@@ -1662,12 +1705,12 @@ export class FinanzasService {
   }
   const total=decimal(cents(b.total_amount));
   const m=(await c.query(`INSERT INTO ledens.material_expenses(und,description,quantity,unit_price,total,occurred_on,bank_movement_id)
-   VALUES('ud',$1,1,$2,$2,$3,$4) RETURNING id`,[b.description||b.reference||b.source_id||(provisional?'Pago de materiales':'Reembolso de proveedor'),total,b.completed_on,b.id])).rows[0];
+   VALUES('ud',$1,1,$2,$2,$3,$4) RETURNING id`,[b.description||b.reference||b.source_id||(provisional?(category==='subcontract'?'Pago de servicios':'Pago de materiales'):'Reembolso de proveedor'),total,b.completed_on,b.id])).rows[0];
   const r=(await c.query('SELECT id FROM ledens.financial_records WHERE material_id=$1',[m.id])).rows[0];
   if(!r)throw new FinError(503,'No se pudo registrar el material en la contabilidad');
   if(!provisional)return {materialId:m.id,recordId:r.id,provisional:false};
   // Provisional until the Bridge reconciles its invoice (026 replaces it then).
-  await c.query('INSERT INTO ledens.provisional_material_payments(material_id,bank_movement_id,created_by) VALUES($1,$2,$3)',[m.id,b.id,this.user.id]);
+  await c.query('INSERT INTO ledens.provisional_material_payments(material_id,bank_movement_id,created_by,category) VALUES($1,$2,$3,$4)',[m.id,b.id,this.user.id,category]);
   return {materialId:m.id,recordId:r.id,provisional:true};
  }
  // ------------------------------------------------------------- pago a trabajadores
@@ -1847,14 +1890,21 @@ export class FinanzasService {
  }
  async assignCashIn(c,k,target,projectId,text,client=''){
   const id=k.id;
-  if(CASH_TARGETS[target]!==k.kind)throw new FinError(409,target==='clientes'?'Solo un cobro puede ir a Pagos de clientes':'Solo un pago puede ir a Pagos de materiales');
+  if(CASH_TARGETS[target]!==k.kind)throw new FinError(409,target==='clientes'?'Solo un cobro puede ir a Pagos de clientes':target==='servicios'?'Solo un pago puede ser un pago de servicios':'Solo un pago puede ir a Pagos de materiales');
   if(projectId&&!(await c.query('SELECT 1 FROM ledens.projects WHERE id=$1',[projectId])).rows.length)throw new FinError(400,'Obra no encontrada');
   let source;
-  if(target==='materiales'){
+  if(target==='materiales'||target==='servicios'){
    const m=(await c.query(`INSERT INTO ledens.material_expenses(und,description,quantity,unit_price,total,occurred_on)
     VALUES('ud',$1,1,$2,$2,$3) RETURNING id`,[text||k.concept,decimal(-cents(k.amount)),k.occurred_on])).rows[0];
+   // cash_movements.assigned_to only admits trabajadores / materiales / clientes (016, 015z, 030):
+   // a Pago de servicios in cash is the same payment row, and its record's category (subcontract)
+   // is what makes it a service (the movement's class and the Servicios tab read the category).
    await c.query("UPDATE ledens.cash_movements SET assigned_to='materiales',material_id=$2,assigned_by=$3,assigned_at=now() WHERE id=$1",[id,m.id,this.user.id]);
    source=(await c.query('SELECT id,version,gross_amount FROM ledens.financial_records WHERE material_id=$1',[m.id])).rows[0];
+   if(source&&target==='servicios'){
+    await this.markService(c,source.id,null);
+    source=(await c.query('SELECT id,version,gross_amount FROM ledens.financial_records WHERE material_id=$1',[m.id])).rows[0];
+   }
   }else{
    // Older cobros could be saved without a client: the one typed now, else the obra's.
    const cliente=k.counterparty?.trim()||client||(projectId&&await this.projectCustomer(c,projectId));

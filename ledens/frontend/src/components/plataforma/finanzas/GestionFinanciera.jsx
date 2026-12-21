@@ -21,11 +21,12 @@ import '../../../styles/finanzas.css';
 const INTRO = {
   resumen: 'Estado de la imputación de materiales, pagos a trabajadores y cobros a proyectos.',
   pendientes: 'Materiales sin proyecto (compras importadas y facturas clasificadas como materiales) y todas las facturas de materiales pendientes de segregar. Una factura pendiente de segregar no se puede asignar a proyecto: añade su factura a la carpeta de facturas para que se procese (o adjunta su detalle con «Segregar») y asigna después cada concepto. Los pagos a trabajadores y los cobros de clientes no aparecen aquí. Elige el proyecto en cada fila o selecciona varios para asignarlos juntos. Si un movimiento no es un pago de materiales, pulsa el interrogante de su fila para devolverlo a «Pendiente de clasificación» en Concepto de movimientos.',
+  servicio: 'Los servicios que pagas (subcontratas, alquileres, gestorías, transportes…): cada pago clasificado como «Pago de servicios» en «Concepto de movimientos», con su proveedor, su factura cuando se concilia y la obra a la que se imputa. Se asignan a una obra sin desglosar la factura.',
   material: 'Cada concepto de factura se imputa por separado: una misma factura puede repartirse entre obras. Si un material se asignó a la obra equivocada, pulsa «Devolver a pendientes» (flecha de su fila, o selecciona varios) y volverá a «Materiales pendiente de asignación». Si su movimiento no es un pago de materiales, pulsa el interrogante de la fila para devolverlo a «Pendiente de clasificación» en Concepto de movimientos.',
   trabajador: 'Pagos a trabajadores con su rol y proyecto. Puedes cambiar el proyecto de un pago (o de varios seleccionados) indicando el motivo, que queda en la auditoría. Los pagos nuevos se preparan en «Pendiente de trabajador».',
   cliente: 'Cobros recibidos de clientes. Son cobros, no ingresos reconocidos: un anticipo no es facturación.',
   'documentos-sin-asignar': 'Documentos procesados (facturas recibidas y emitidas) que todavía no tienen ningún movimiento asignado en el Bridge. Las entregas de Obramat ya pagadas con su anticipo no aparecen.',
-  concepto: 'Todos los movimientos, bancarios y en efectivo, clasificados como pago de materiales, pago a trabajadores o cobro de clientes. La clasificación sale de los documentos conciliados en el Bridge; si no se puede deducir, el movimiento queda «Pendiente de clasificación». La rentabilidad por proyecto solo es completa cuando no queda ninguno pendiente.',
+  concepto: 'Todos los movimientos, bancarios y en efectivo, clasificados como pago de materiales, pago de servicios, pago a trabajadores o cobro de clientes. La clasificación sale de los documentos conciliados en el Bridge; si no se puede deducir, el movimiento queda «Pendiente de clasificación». La rentabilidad por proyecto solo es completa cuando no queda ninguno pendiente.',
   conciliados: 'Cada movimiento ya conciliado, en una sola fila: con qué número de documento está conciliado, su clasificación y el proyecto al que está asignado. Todo movimiento conciliado tiene que estar asignado a un proyecto: los que no lo están se marcan como «Sin proyecto». Si no estás de acuerdo con la clasificación, pulsa «Cambiar» e indica el motivo.',
   facturas: 'Registro de las facturas emitidas desde Ledens («Generar factura» en la página de cada proyecto), una por fila y la última creada primero. La siguiente factura toma el número de la última del año más uno; cada año la numeración empieza de nuevo en 1.',
   conciliacion: 'Movimientos bancarios pendientes de conciliar con sus documentos. Pulsa «Asignar documento» para conciliar un movimiento con una factura existente, o selecciona los pagos de nóminas y pulsa «Pago a trabajadores» para segregarlos.',
@@ -71,7 +72,7 @@ export default function GestionFinanciera({ tab, go, toast, onPending, onBridgeP
   useEffect(() => { setDrill((d) => (d && d.tab !== tab ? null : d)); }, [tab]);
 
   const label = FIN_TABS.find((t) => t[0] === tab)?.[1] || '';
-  const isRecords = ['pendientes', 'material', 'trabajador', 'cliente'].includes(tab);
+  const isRecords = ['pendientes', 'material', 'servicio', 'trabajador', 'cliente'].includes(tab);
   const project = drill && drill.tab === tab ? drill.project : null;
 
   return (
