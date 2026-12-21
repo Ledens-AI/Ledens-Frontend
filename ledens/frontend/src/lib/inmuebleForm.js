@@ -30,19 +30,34 @@ export function accountName(account) {
   return n && n.toLowerCase() !== String(account?.email || '').trim().toLowerCase() ? n : '';
 }
 
-/** Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. */
-export const visitPath = (slug) => `/inmuebles/${slug}#visita`;
+const VISIT_RE = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\?atr=([A-Za-z0-9_-]{43}))?(?:#visita)?$/;
+
+/**
+ * Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. Con `token` (el identificador
+ * opaco de su atribución temporal, ver lib/attribution.js) lo lleva en `?atr=`, así sobrevive a recargas y a pasar
+ * del registro al inicio de sesión; sin él es la ruta de siempre.
+ */
+export const visitPath = (slug, token) => `/inmuebles/${slug}${token ? `?atr=${token}` : ''}#visita`;
+
+/** { slug, token } si la ruta de retorno es exactamente la visita de un inmueble (con o sin identificador); si no, null. */
+export function parseVisitRedirect(redirect) {
+  const m = VISIT_RE.exec(String(redirect || ''));
+  return m && m[1].length <= 100 ? { slug: m[1], token: m[2] || null } : null;
+}
 
 /** `?destino=` de OAuth para volver a la visita de un inmueble; null si la ruta de retorno no es de un inmueble. */
 export function inmuebleDestino(redirect) {
-  const m = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:#visita)?$/.exec(String(redirect || ''));
-  return m && m[1].length <= 100 ? `inmueble.${m[1]}` : null;
+  const p = parseVisitRedirect(redirect);
+  return p ? `inmueble.${p.slug}` : null;
 }
 
-/** Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita. */
+/**
+ * Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita; con el
+ * identificador de la atribución, la ata a ese intento. Nunca viaja una URL de retorno: solo el slug y el identificador.
+ */
 export function oauthHref(provider, redirect) {
-  const d = inmuebleDestino(redirect);
-  return `/api/auth/${provider}${d ? `?destino=${d}` : ''}`;
+  const p = parseVisitRedirect(redirect);
+  return `/api/auth/${provider}${p ? `?destino=inmueble.${p.slug}${p.token ? `&atr=${p.token}` : ''}` : ''}`;
 }
 
 /** Devuelve { campo: 'código' } con los errores; vacío si todo es válido. Los códigos los traduce el formulario. */
@@ -75,7 +90,7 @@ export function validateForm(f) {
 }
 
 /** Cuerpo que se envía al servidor: solo lo que corresponde al tipo de interesado y a la modalidad elegida. */
-export function buildPayload(f, { lang, consentVersion, attribution }) {
+export function buildPayload(f, { lang, consentVersion, attribution, attributionToken }) {
   const agency = isAgency(f);
   return {
     fullName: f.fullName.trim(),
@@ -91,6 +106,7 @@ export function buildPayload(f, { lang, consentVersion, attribution }) {
     consents: { propertyAlerts: f.propertyAlerts === true, renovationMarketing: f.renovationMarketing === true },
     consentVersion,
     attribution: attribution || undefined,
+    attributionToken: attributionToken || undefined,
     website: f.website || undefined,
   };
 }

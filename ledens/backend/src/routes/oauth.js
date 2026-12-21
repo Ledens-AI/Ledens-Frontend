@@ -7,6 +7,8 @@ import * as google from '../auth/providers/google.js';
 import * as microsoft from '../auth/providers/microsoft.js';
 import { checkIdentity, acceptWithIdentity, InvitacionError } from '../invitaciones/service.js';
 import { INVITE_COOKIE } from './invitaciones.js';
+import { attachOAuthState, bindOAuthState, reissueOAuthFlow } from '../marketing/atribucion.js';
+import { isToken } from '../marketing/cal.js';
 
 const router = Router();
 
@@ -34,12 +36,53 @@ const INMUEBLE_DEST = /^inmueble\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const destinationOf = (v) => (typeof v === 'string' && v.length <= 100 && (Object.hasOwn(DESTINATIONS, v) || INMUEBLE_DEST.test(v)) ? v : null);
 // Where a login that started from a property page ends: back on it (ok), or on /auth with the
 // error and the same way back (so the person can use another method and still return).
-const propertyPath = (dest) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}#visita` : null; };
+const propertyPath = (dest, token) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}${token ? `?atr=${token}` : ''}#visita` : null; };
 const destOk = (dest) => propertyPath(dest) || DESTINATIONS[dest].ok;
-const destError = (dest, code) => {
-  const p = propertyPath(dest);
+const destError = (dest, code, token) => {
+  const p = propertyPath(dest, token);
   return p ? `/auth?error=${code}&redirect=${encodeURIComponent(p)}` : `${DESTINATIONS[dest].error}?error=${code}`;
 };
+// `?atr=<identificador opaco>` junto a `?destino=inmueble.<slug>`: la atribución temporal del visitante que
+// pide una visita (marketing.attribution_flows, ver INMUEBLES.md). No decide nada del login ni del
+// destino: solo se ata al `state` de este intento y, al terminar el login, a la cuenta. Cualquier fallo se
+// ignora (la atribución nunca puede impedir ni retrasar iniciar sesión) y no hay cookie nueva.
+const ATTRIBUTION_PARAM = 'atr';
+const attributionToken = (req) => {
+  const dest = destinationOf(req.query.destino);
+  return dest && INMUEBLE_DEST.test(dest) && isToken(req.query[ATTRIBUTION_PARAM]) ? req.query[ATTRIBUTION_PARAM] : null;
+};
+async function attachAttribution(req, state, flow) {
+  const token = flow.mobileChallenge ? null : attributionToken(req); // la app móvil no usa atribución web
+  if (!token) return;
+  try {
+    await attachOAuthState(getPool(), { token, slug: INMUEBLE_DEST.exec(destinationOf(req.query.destino))[1], state, now: new Date() });
+  } catch (err) { console.error('[oauth] no se pudo atar la atribución al intento', err?.code || err?.name); }
+}
+// Va al proveedor cuando la atribución ya está atada al `state` (sin esperar nada más si no hay `atr`).
+// Nunca rechaza: un fallo aquí no puede dejar al usuario sin redirección.
+function redirectAfterAttribution(req, res, state, flow, url) {
+  return attachAttribution(req, state, flow).then(() => res.redirect(url)).catch((err) => {
+    console.error('[oauth] no se pudo redirigir al proveedor', err?.code || err?.name);
+    if (!res.headersSent) res.status(500).json({ error: 'No se pudo iniciar sesión' });
+  });
+}
+// Un login que no termina: la atribución vuelve a la persona en la URL de retorno (con un identificador nuevo) para
+// que probar otro método (correo y contraseña, Microsoft…) no la pierda. Nunca rechaza.
+async function reissueAttribution(req, dest) {
+  const state = req.cookies?.[STATE_COOKIE];
+  if (!state || !INMUEBLE_DEST.test(dest)) return null;
+  try { return await reissueOAuthFlow(getPool(), { state, now: new Date() }); } catch (err) {
+    console.error('[oauth] no se pudo conservar la atribución', err?.code || err?.name);
+    return null;
+  }
+}
+async function bindAttribution(req, userId) {
+  const state = req.cookies?.[STATE_COOKIE];
+  if (!state) return;
+  try { await bindOAuthState(getPool(), { state, userId, now: new Date() }); } catch (err) {
+    console.error('[oauth] no se pudo atar la atribución a la cuenta', err?.code || err?.name);
+  }
+}
 const AUTH_PATH = '/api/auth';
 const mobileRedirectUri = () => process.env.MOBILE_OAUTH_REDIRECT_URI || 'ledens://auth/callback';
 const flowCookie = (req) => ({ ...sessionCookieOptions(req), path: AUTH_PATH, maxAge: STATE_MAX_AGE_MS });
@@ -95,13 +138,14 @@ async function signIn(req, res, provider, profile) {
   }
   const { token } = await createSession(user.id, { userAgent: req.get('user-agent'), ip: req.ip });
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions(req));
+  if (!invite && dest && INMUEBLE_DEST.test(dest)) await bindAttribution(req, user.id);
   res.redirect(invite ? '/plataforma' : dest ? destOk(dest) : '/');
 }
 
 // A failed or cancelled provider login goes back to the page it started from:
 // /movil/ or a shared obra's page (destino), the invitation page while a link
 // is in progress, /auth otherwise.
-function failTo(req, res, code) {
+async function failTo(req, res, code) {
   if (req.cookies?.[MOBILE_COOKIE]) {
     res.clearCookie(MOBILE_COOKIE, { path: AUTH_PATH });
     return res.redirect(toApp({ error: code }));
@@ -109,7 +153,7 @@ function failTo(req, res, code) {
   const dest = destinationOf(req.cookies?.[DEST_COOKIE]);
   if (dest) {
     res.clearCookie(DEST_COOKIE, { path: AUTH_PATH });
-    return res.redirect(destError(dest, code));
+    return res.redirect(destError(dest, code, await reissueAttribution(req, dest)));
   }
   if (!req.cookies?.[INVITE_COOKIE]) return res.redirect(`/auth?error=${code}`);
   res.clearCookie(INVITE_COOKIE, { path: '/api/auth' });
@@ -127,7 +171,7 @@ function startGoogle(req, res, flow = {}) {
   setFlow(req, res, flow);
   const state = google.randomState();
   res.cookie(STATE_COOKIE, state, { ...sessionCookieOptions(req), maxAge: STATE_MAX_AGE_MS });
-  res.redirect(google.buildAuthUrl(state));
+  redirectAfterAttribution(req, res, state, flow, google.buildAuthUrl(state));
 }
 router.get('/google', (req, res) => startGoogle(req, res));
 
@@ -188,6 +232,7 @@ function onCallbackHost(req, res, provider, redirectUri, path = 'inicio') {
   const keep = new URLSearchParams();
   if (path === 'mobile' && isChallenge(req.query.code_challenge)) keep.set('code_challenge', req.query.code_challenge);
   if (path === 'inicio' && destinationOf(req.query.destino)) keep.set('destino', req.query.destino);
+  if (path === 'inicio' && attributionToken(req)) keep.set(ATTRIBUTION_PARAM, req.query[ATTRIBUTION_PARAM]);
   const qs = keep.toString();
   res.redirect(`${target.origin}/api/auth/${provider}/${path}${qs ? `?${qs}` : ''}`);
   return true;
@@ -204,7 +249,7 @@ function startMicrosoft(req, res, flow = {}) {
   setFlow(req, res, flow);
   const state = microsoft.randomState();
   res.cookie(STATE_COOKIE, state, { ...sessionCookieOptions(req), maxAge: STATE_MAX_AGE_MS });
-  res.redirect(microsoft.buildAuthUrl(state));
+  redirectAfterAttribution(req, res, state, flow, microsoft.buildAuthUrl(state));
 }
 router.get('/microsoft', (req, res) => {
   if (microsoft.isMicrosoftConfigured() && onCallbackHost(req, res, 'microsoft', process.env.MICROSOFT_REDIRECT_URI)) return;
