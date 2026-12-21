@@ -70,3 +70,25 @@ test('?destino=inmueble.<slug>: a login started from a property comes back to it
     assert.ok(cleared(r, 'oauth_destino'), `«${value}» is not a destination`);
   }
 });
+
+test('?atr=: the attribution identifier is only for a property destination, never reaches the provider or a cookie, and never blocks the login', async () => {
+  const atr = 'A'.repeat(43);
+  const start = await fetch(`${base}/google?destino=inmueble.mijas-diamante-44&atr=${atr}`, { redirect: 'manual' });
+  // The database is not reachable here: the attribution is skipped and the login still goes to the provider.
+  assert.equal(start.status, 302);
+  const to = start.headers.get('location');
+  assert.match(to, /^https:\/\/accounts\.google\.com\//);
+  assert.ok(!to.includes(atr) && !to.includes('atr='), 'the identifier is not sent to the provider');
+  assert.ok(!cookies(start).some((c) => c.includes(atr)), 'no cookie carries the identifier');
+  // Not a property destination, malformed or unusable values: ignored, the rest of the flow is untouched.
+  for (const q of [`destino=obra&atr=${atr}`, `atr=${atr}`, 'destino=inmueble.mijas-diamante-44&atr=corto', `destino=inmueble.mijas-diamante-44&atr=${encodeURIComponent('<script>')}`, `destino=inmueble.mijas-diamante-44&atr=${atr}&atr=${atr}`]) {
+    const r = await fetch(`${base}/google?${q}`, { redirect: 'manual' });
+    assert.equal(r.status, 302, q);
+    assert.match(r.headers.get('location'), /^https:\/\/accounts\.google\.com\//, q);
+    assert.ok(!r.headers.get('location').includes('atr'), q);
+  }
+  // The identifier never turns into a destination: the return path is still the fixed one.
+  const dest = cookie(start, 'oauth_destino');
+  const cancelled = await fetch(`${base}/google/callback?error=access_denied&atr=${atr}&redirect=https://evil.example`, { redirect: 'manual', headers: { Cookie: dest } });
+  assert.equal(cancelled.headers.get('location'), `/auth?error=google_cancelled&redirect=${encodeURIComponent('/inmuebles/mijas-diamante-44#visita')}`);
+});

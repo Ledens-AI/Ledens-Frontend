@@ -1,6 +1,6 @@
 import React from 'react';
 import { Badge } from '../finanzas/ui.jsx';
-import { mailtoUrl, modeInfo, statusInfo, telUrl, whatsappUrl } from './format.js';
+import { buyerTypeInfo, isAgency, mailtoUrl, modeInfo, originKindInfo, sourceLabel, statusInfo, telUrl, whatsappUrl } from './format.js';
 
 // Piezas pequeñas compartidas por Interesados, Agenda y la ficha.
 export function StatusBadge({ id }) {
@@ -11,6 +11,27 @@ export function ModeBadge({ id }) {
   if (!id) return <span className="fin-muted">—</span>;
   const m = modeInfo(id);
   return <Badge bg={m.bg} fg={m.fg} icon={m.icon}>{m.label}</Badge>;
+}
+
+export function OriginBadge({ kind }) {
+  const k = originKindInfo(kind);
+  return <Badge bg={k.bg} fg={k.fg} icon={k.icon}>{k.label}</Badge>;
+}
+/** Origen efectivo de una fila de la lista: fuente, y debajo medio · campaña; «manual» si lo asignó el equipo. */
+export function OriginCell({ r }) {
+  const detail = [r.medium, r.campaign].filter(Boolean).join(' · ');
+  return (
+    <>
+      {sourceLabel(r.source)}{r.origin_manual ? <i className="ri-edit-2-line" title="Origen asignado a mano" aria-label="Origen asignado a mano" style={{ marginLeft: 4 }}></i> : null}
+      {detail ? <span className="imb-sub">{detail}</span> : null}
+    </>
+  );
+}
+
+/** Una inmobiliaria se marca como tal; un particular, por su modalidad de compra. */
+export function BuyerBadge({ r }) {
+  if (isAgency(r)) { const b = buyerTypeInfo('inmobiliaria'); return <Badge bg={b.bg} fg={b.fg} icon={b.icon}>{b.label}</Badge>; }
+  return <ModeBadge id={r?.purchase_mode} />;
 }
 
 const stop = (e) => e.stopPropagation();

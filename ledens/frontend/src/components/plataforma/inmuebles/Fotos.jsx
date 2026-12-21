@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './apiPropiedades.js';
 import { OPTIONS, label } from './schema.js';
 import { Field, Section, fmtSize } from './ui.jsx';
-import { Badge, Dialog } from '../finanzas/ui.jsx';
+import { Dialog } from '../finanzas/ui.jsx';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
 const MAX_MB = 15; // el servidor aplica su propio límite (INMUEBLES_MAX_PHOTO_MB)
@@ -31,11 +31,14 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
   const [order, setOrder] = useState(null); // orden optimista mientras se guarda
+  const [size, setSize] = useState('m'); // tamaño de las miniaturas: s / m / l
+  const [target, setTarget] = useState(null); // miniatura sobre la que se está arrastrando
   const dragId = useRef(null);
   const active = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const list = order ? order.map((id) => photos.find((p) => p.id === id)).filter(Boolean).concat(photos.filter((p) => !order.includes(p.id))) : photos;
+  // La portada es siempre la primera: mientras se guarda un orden nuevo, la marca ya se ve en la que queda primera.
+  const list = order ? order.map((id) => photos.find((p) => p.id === id)).filter(Boolean).concat(photos.filter((p) => !order.includes(p.id))).map((p, i) => ({ ...p, isCover: i === 0 })) : photos;
   useEffect(() => { setOrder(null); }, [photos]);
 
   const run = useCallback(() => {
@@ -73,7 +76,7 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
     [ids[i], ids[j]] = [ids[j], ids[i]]; persistOrder(ids);
   };
   const drop = (targetId) => {
-    const from = dragId.current; dragId.current = null;
+    const from = dragId.current; dragId.current = null; setTarget(null);
     if (!from || from === targetId) return;
     const ids = list.map((p) => p.id).filter((x) => x !== from);
     ids.splice(ids.indexOf(targetId), 0, from); persistOrder(ids);
@@ -87,7 +90,7 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
 
   const pending = items.current.filter((x) => x.status !== 'done');
   return (
-    <Section title="Fotografías" hint="Solo fotografías reales del inmueble. La primera es la portada y la imagen al compartir. Se convierten a WebP, se reducen y se les quitan los datos EXIF (incluida la ubicación GPS).">
+    <Section title="Fotografías" hint="Solo fotografías reales del inmueble. La primera es la portada y la imagen al compartir: arrastra otra al primer puesto, o usa la ★, para cambiarla. Se convierten a WebP, se reducen y se les quitan los datos EXIF (incluida la ubicación GPS).">
       {!readOnly && (
         <>
           <div className="inma-uploadbar">
@@ -131,24 +134,38 @@ export default function Fotos({ pid, photos, onChange, toast, readOnly }) {
         </ul>
       )}
       {list.length === 0 ? <p className="fin-muted inma-empty">Aún no hay fotografías. Un inmueble no puede publicarse sin al menos una fotografía real.</p> : (
-        <ul className="inma-photos">
-          {list.map((p, i) => (
-            <li key={p.id} className={p.isCover ? 'is-cover' : ''} draggable={!readOnly} onDragStart={() => { dragId.current = p.id; }} onDragOver={(e) => { if (dragId.current) e.preventDefault(); }} onDrop={(e) => { if (dragId.current) { e.preventDefault(); drop(p.id); } }}>
-              <img src={p.thumbUrl} alt={p.altEs || p.title || `Fotografía ${i + 1}`} width={p.width} height={p.height} loading="lazy" draggable={false} />
-              {p.isCover ? <Badge bg="#5567AE" fg="#fff" icon="ri-star-fill">Portada</Badge> : null}
-              <div className="inma-photo-meta"><strong>{p.title || p.filename || 'Sin título'}</strong><span className="fin-muted">{p.room ? label(OPTIONS.room, p.room) : 'Habitación sin indicar'} · {p.width}×{p.height}</span></div>
-              {!readOnly && (
-                <div className="inma-photo-actions">
-                  <button type="button" className="fin-iconbtn" aria-label="Mover antes" disabled={i === 0} onClick={() => move(p.id, -1)}><i className="ri-arrow-left-line" aria-hidden="true"></i></button>
-                  <button type="button" className="fin-iconbtn" aria-label="Mover después" disabled={i === list.length - 1} onClick={() => move(p.id, 1)}><i className="ri-arrow-right-line" aria-hidden="true"></i></button>
-                  <button type="button" className="fin-iconbtn" aria-label="Usar como portada" title="Usar como portada" disabled={p.isCover} onClick={() => cover(p)}><i className="ri-star-line" aria-hidden="true"></i></button>
-                  <button type="button" className="fin-iconbtn" aria-label="Editar datos" title="Editar" onClick={() => setEdit({ ...p })}><i className="ri-edit-line" aria-hidden="true"></i></button>
-                  <button type="button" className="fin-iconbtn" aria-label="Eliminar fotografía" title="Eliminar" onClick={() => setDel(p)}><i className="ri-delete-bin-line" aria-hidden="true"></i></button>
+        <>
+          <div className="inma-photobar">
+            <span className="fin-muted">{list.length} {list.length === 1 ? 'fotografía' : 'fotografías'}{readOnly ? '' : ' · arrastra para ordenar; la ★ marca la portada'}</span>
+            <div className="inma-seg" role="group" aria-label="Tamaño de las miniaturas">
+              {[['s', 'Pequeñas'], ['m', 'Medianas'], ['l', 'Grandes']].map(([k, l]) => <button key={k} type="button" className={size === k ? 'is-on' : ''} aria-pressed={size === k} onClick={() => setSize(k)}>{l}</button>)}
+            </div>
+          </div>
+          <ul className={'inma-photos is-' + size}>
+            {list.map((p, i) => (
+              <li key={p.id} className={(p.isCover ? 'is-cover ' : '') + (target === p.id ? 'is-target' : '')} draggable={!readOnly}
+                onDragStart={() => { dragId.current = p.id; }} onDragEnd={() => { dragId.current = null; setTarget(null); }}
+                onDragOver={(e) => { if (dragId.current) { e.preventDefault(); if (target !== p.id) setTarget(p.id); } }}
+                onDrop={(e) => { if (dragId.current) { e.preventDefault(); drop(p.id); } }}>
+                <div className="inma-ph-img">
+                  <img src={p.thumbUrl} alt={p.altEs || p.title || `Fotografía ${i + 1}`} loading="lazy" draggable={false} />
+                  <span className="inma-ph-n" title={`Posición ${i + 1}`}>{i + 1}</span>
+                  {p.isCover ? <span className="inma-ph-cover"><i className="ri-star-fill" aria-hidden="true"></i> Portada</span> : null}
+                  {!readOnly && (
+                    <div className="inma-ph-actions">
+                      <button type="button" className="inma-ph-btn" aria-label="Mover antes" title="Mover antes" disabled={i === 0} onClick={() => move(p.id, -1)}><i className="ri-arrow-left-line" aria-hidden="true"></i></button>
+                      <button type="button" className="inma-ph-btn" aria-label="Mover después" title="Mover después" disabled={i === list.length - 1} onClick={() => move(p.id, 1)}><i className="ri-arrow-right-line" aria-hidden="true"></i></button>
+                      <button type="button" className={'inma-ph-btn' + (p.isCover ? ' is-on' : '')} aria-label="Usar como portada" title={p.isCover ? 'Es la portada' : 'Usar como portada'} disabled={p.isCover} onClick={() => cover(p)}><i className={p.isCover ? 'ri-star-fill' : 'ri-star-line'} aria-hidden="true"></i></button>
+                      <button type="button" className="inma-ph-btn" aria-label="Editar datos" title="Editar" onClick={() => setEdit({ ...p })}><i className="ri-edit-line" aria-hidden="true"></i></button>
+                      <button type="button" className="inma-ph-btn is-danger" aria-label="Eliminar fotografía" title="Eliminar" onClick={() => setDel(p)}><i className="ri-delete-bin-line" aria-hidden="true"></i></button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                <div className="inma-photo-meta" title={`${p.title || p.filename || 'Sin título'} · ${p.width}×${p.height}`}><span>{p.room ? label(OPTIONS.room, p.room) : 'Sin habitación'}</span></div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {edit && (
         <Dialog title="Datos de la fotografía" onClose={() => setEdit(null)}

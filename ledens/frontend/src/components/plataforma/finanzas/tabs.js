@@ -21,5 +21,6 @@ export const FIN_TABS = [
   ['pendiente-trabajador', 'Pendiente de trabajador', 'ri-user-follow-line'],
   ['material', 'Materiales', 'ri-hammer-line'],
   ['pendientes', 'Materiales pendiente de asignación', 'ri-inbox-line'],
+  ['servicio', 'Servicios', 'ri-service-line', true],
   ['logs', 'Logs de transacciones', 'ri-pulse-line', true],
 ];

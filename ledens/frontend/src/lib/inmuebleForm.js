@@ -2,6 +2,8 @@
 // y las prueba test/inmuebles.test.js. El servidor repite todas estas validaciones
 // (backend/src/marketing/validation.js): estas solo evitan un viaje de ida y vuelta.
 
+export const BUYER_TYPES = ['particular', 'inmobiliaria'];
+export const AGENCY_MESSAGE_MAX = 1000;
 export const PURCHASE_MODES = ['contado', 'hipoteca', 'condicionada_venta', 'valorando'];
 export const SAVINGS_RANGES = ['lt_50k', '50k_75k', '75k_100k', '100k_150k', 'gt_150k', 'prefiero_comentarlo'];
 export const MORTGAGE_STATUSES = ['preaprobada', 'solicitando', 'sin_consultar'];
@@ -12,8 +14,11 @@ export const asksSavings = (mode) => mode === 'hipoteca' || mode === 'condiciona
 /** Solo quien necesita hipoteca indica cómo va su financiación. */
 export const asksMortgage = (mode) => mode === 'hipoteca';
 
+/** Una inmobiliaria no responde la precualificación de compra: da su nombre y, si quiere, lo que desea contarnos. */
+export const isAgency = (f) => f?.buyerType === 'inmobiliaria';
+
 export const emptyForm = (account) => ({
-  fullName: accountName(account), phone: '', purchaseMode: '', savingsRange: '', mortgageStatus: '', purchaseTimeframe: '',
+  fullName: accountName(account), phone: '', buyerType: 'particular', agencyName: '', agencyMessage: '', purchaseMode: '', savingsRange: '', mortgageStatus: '', purchaseTimeframe: '',
   propertyAlerts: false, renovationMarketing: false, website: '',
 });
 
@@ -25,19 +30,34 @@ export function accountName(account) {
   return n && n.toLowerCase() !== String(account?.email || '').trim().toLowerCase() ? n : '';
 }
 
-/** Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. */
-export const visitPath = (slug) => `/inmuebles/${slug}#visita`;
+const VISIT_RE = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\?atr=([A-Za-z0-9_-]{43}))?(?:#visita)?$/;
+
+/**
+ * Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. Con `token` (el identificador
+ * opaco de su atribución temporal, ver lib/attribution.js) lo lleva en `?atr=`, así sobrevive a recargas y a pasar
+ * del registro al inicio de sesión; sin él es la ruta de siempre.
+ */
+export const visitPath = (slug, token) => `/inmuebles/${slug}${token ? `?atr=${token}` : ''}#visita`;
+
+/** { slug, token } si la ruta de retorno es exactamente la visita de un inmueble (con o sin identificador); si no, null. */
+export function parseVisitRedirect(redirect) {
+  const m = VISIT_RE.exec(String(redirect || ''));
+  return m && m[1].length <= 100 ? { slug: m[1], token: m[2] || null } : null;
+}
 
 /** `?destino=` de OAuth para volver a la visita de un inmueble; null si la ruta de retorno no es de un inmueble. */
 export function inmuebleDestino(redirect) {
-  const m = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:#visita)?$/.exec(String(redirect || ''));
-  return m && m[1].length <= 100 ? `inmueble.${m[1]}` : null;
+  const p = parseVisitRedirect(redirect);
+  return p ? `inmueble.${p.slug}` : null;
 }
 
-/** Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita. */
+/**
+ * Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita; con el
+ * identificador de la atribución, la ata a ese intento. Nunca viaja una URL de retorno: solo el slug y el identificador.
+ */
 export function oauthHref(provider, redirect) {
-  const d = inmuebleDestino(redirect);
-  return `/api/auth/${provider}${d ? `?destino=${d}` : ''}`;
+  const p = parseVisitRedirect(redirect);
+  return `/api/auth/${provider}${p ? `?destino=inmueble.${p.slug}${p.token ? `&atr=${p.token}` : ''}` : ''}`;
 }
 
 /** Devuelve { campo: 'código' } con los errores; vacío si todo es válido. Los códigos los traduce el formulario. */
@@ -55,25 +75,38 @@ export function validateForm(f) {
     if (!/^\+?[\d\s().\-]+$/.test(phone) || intl < 7 || intl > 15) errors.phone = 'phone';
   }
 
+  if (!BUYER_TYPES.includes(f.buyerType)) errors.buyerType = 'required';
+  if (isAgency(f)) {
+    const agency = (f.agencyName || '').replace(/\s+/g, ' ').trim();
+    if (!agency) errors.agencyName = 'required';
+    else if (agency.length < 2 || agency.length > 120) errors.agencyName = 'agency';
+    if ((f.agencyMessage || '').trim().length > AGENCY_MESSAGE_MAX) errors.agencyMessage = 'message';
+    return errors;
+  }
   if (!PURCHASE_MODES.includes(f.purchaseMode)) errors.purchaseMode = 'required';
   if (asksMortgage(f.purchaseMode) && !MORTGAGE_STATUSES.includes(f.mortgageStatus)) errors.mortgageStatus = 'required';
   if (!TIMEFRAMES.includes(f.purchaseTimeframe)) errors.purchaseTimeframe = 'required';
   return errors;
 }
 
-/** Cuerpo que se envía al servidor: solo lo que corresponde a la modalidad elegida. */
-export function buildPayload(f, { lang, consentVersion, attribution }) {
+/** Cuerpo que se envía al servidor: solo lo que corresponde al tipo de interesado y a la modalidad elegida. */
+export function buildPayload(f, { lang, consentVersion, attribution, attributionToken }) {
+  const agency = isAgency(f);
   return {
     fullName: f.fullName.trim(),
     phone: f.phone.trim(),
     lang,
-    purchaseMode: f.purchaseMode,
-    savingsRange: asksSavings(f.purchaseMode) && f.savingsRange ? f.savingsRange : undefined,
-    mortgageStatus: asksMortgage(f.purchaseMode) ? f.mortgageStatus : undefined,
-    purchaseTimeframe: f.purchaseTimeframe,
+    buyerType: agency ? 'inmobiliaria' : 'particular',
+    agencyName: agency ? f.agencyName.replace(/\s+/g, ' ').trim() : undefined,
+    agencyMessage: agency && f.agencyMessage.trim() ? f.agencyMessage.trim() : undefined,
+    purchaseMode: agency ? undefined : f.purchaseMode,
+    savingsRange: !agency && asksSavings(f.purchaseMode) && f.savingsRange ? f.savingsRange : undefined,
+    mortgageStatus: !agency && asksMortgage(f.purchaseMode) ? f.mortgageStatus : undefined,
+    purchaseTimeframe: agency ? undefined : f.purchaseTimeframe,
     consents: { propertyAlerts: f.propertyAlerts === true, renovationMarketing: f.renovationMarketing === true },
     consentVersion,
     attribution: attribution || undefined,
+    attributionToken: attributionToken || undefined,
     website: f.website || undefined,
   };
 }

@@ -150,13 +150,13 @@ async function partidasObra(ctx, input) {
   };
 }
 
-const TIPOS_REGISTRO = { material: 'material', trabajador: 'trabajador', cliente: 'cliente', concepto: 'concepto' };
+const TIPOS_REGISTRO = { material: 'material', trabajador: 'trabajador', servicio: 'servicio', cliente: 'cliente', concepto: 'concepto' };
 const ESTADO_REGISTRO = { pendiente: 'sin proyecto', asignado: 'imputado', parcial: 'imputado en parte', revision: 'marcado para revisión' };
 
 async function buscarMovimientos(ctx, input) {
   const terminos = Array.isArray(input.terminos) ? input.terminos : typeof input.terminos === 'string' ? [input.terminos] : [];
   if (!terminos.length || terminos.some((t) => typeof t !== 'string')) bad('terminos debe ser una lista de textos a buscar.');
-  if (input.tipo !== undefined && input.tipo !== null && !TIPOS_REGISTRO[input.tipo]) bad('tipo debe ser material, trabajador, cliente o concepto.');
+  if (input.tipo !== undefined && input.tipo !== null && !TIPOS_REGISTRO[input.tipo]) bad('tipo debe ser material, trabajador, servicio, cliente o concepto.');
   const projectId = input.proyectoId ? id(input.proyectoId, 'proyectoId') : undefined;
   const r = await services(ctx).finanzas().searchRecords({
     terms: terminos.slice(0, 8).map((t) => t.slice(0, 80)), type: input.tipo || undefined, project: projectId,
@@ -300,11 +300,11 @@ export const HERRAMIENTAS = [
   {
     name: 'buscar_movimientos',
     title: 'Buscar compras, pagos y cobros',
-    description: 'Busca en la contabilidad de Gestión financiera (compras y gastos de materiales, líneas de facturas de proveedores, pagos a trabajadores y cobros de clientes) por proveedor, concepto, número de factura o código de producto, sin distinguir tildes. Pasa varios términos a la vez (basta con que aparezca uno): el nombre corriente, sinónimos, marcas. Cada resultado dice a qué proyectos está imputado. Sirve para saber si se ha comprado o pagado algo y cuándo.',
+    description: 'Busca en la contabilidad de Gestión financiera (compras y gastos de materiales, líneas de facturas de proveedores, pagos de servicios, pagos a trabajadores y cobros de clientes) por proveedor, concepto, número de factura o código de producto, sin distinguir tildes. Pasa varios términos a la vez (basta con que aparezca uno): el nombre corriente, sinónimos, marcas. Cada resultado dice a qué proyectos está imputado. Sirve para saber si se ha comprado o pagado algo y cuándo.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['terminos'], properties: {
       terminos: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 8, description: 'Textos a buscar, p. ej. ["aire acondicionado", "climatizacion", "split", "daikin"].' },
       proyectoId: { type: 'string', description: 'Solo lo imputado a este proyecto (id de buscar_proyectos). Omítelo para buscar en todo.' },
-      tipo: { type: 'string', enum: ['material', 'trabajador', 'cliente', 'concepto'] },
+      tipo: { type: 'string', enum: ['material', 'trabajador', 'servicio', 'cliente', 'concepto'], description: 'servicio = pagos de servicios (subcontratas, alquileres, transportes…).' },
       desde: { type: 'string', description: 'AAAA-MM-DD' },
       hasta: { type: 'string', description: 'AAAA-MM-DD' },
     } },

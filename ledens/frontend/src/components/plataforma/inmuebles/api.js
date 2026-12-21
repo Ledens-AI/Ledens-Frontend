@@ -35,6 +35,7 @@ export const api = {
   options: () => request('GET', '/opciones'),
   detail: (id) => request('GET', `/consultas/${encodeURIComponent(id)}`),
   update: (id, body) => request('PATCH', `/consultas/${encodeURIComponent(id)}`, { body }),
+  setOrigin: (id, origin, reason) => request('PUT', `/consultas/${encodeURIComponent(id)}/origen`, { body: { origin, reason } }),
   withdraw: (id, purpose, via) => request('POST', `/consultas/${encodeURIComponent(id)}/consentimientos/${encodeURIComponent(purpose)}/retirada`, { body: { via } }),
   visits: (query) => request('GET', '/visitas', { query }),
   stats: (query) => request('GET', '/estadisticas', { query }),

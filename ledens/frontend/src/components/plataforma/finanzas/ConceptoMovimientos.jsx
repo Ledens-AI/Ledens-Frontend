@@ -8,6 +8,7 @@ export const CLASE_MOV = {
   pendiente: { label: 'Pendiente de clasificación', bg: '#FBF1DE', fg: '#7A4E0E', icon: 'ri-question-line' },
   materiales: { label: 'Pago de materiales', bg: '#E3E7F3', fg: '#3E4D85', icon: 'ri-hammer-line' },
   trabajadores: { label: 'Pago a trabajadores', bg: '#DEF3F0', fg: '#2F6B63', icon: 'ri-user-settings-line' },
+  servicios: { label: 'Pago de servicios', bg: '#EFE8F6', fg: '#5F3F85', icon: 'ri-service-line' },
   clientes: { label: 'Cobro de clientes', bg: '#FDF0F4', fg: '#B84371', icon: 'ri-hand-coin-line' },
   reembolso_proveedor: { label: 'Reembolso de proveedor', bg: '#EEF4E4', fg: '#4A6B22', icon: 'ri-refund-2-line' },
   transferencia: { label: 'Transferencia entre cuentas', bg: '#EEF0F3', fg: '#4A5160', icon: 'ri-arrow-left-right-line' },
@@ -18,12 +19,13 @@ const ORIGEN = { bridge: 'Deducido del Bridge con documentos', trabajadores: 'En
 const EFECTO = {
   materiales: 'Se registrará como pago de materiales provisional y aparecerá en «Materiales pendiente de asignación» para elegir la obra. Cuando el Bridge concilie su factura, la factura lo sustituirá con esta clasificación y esta obra.',
   trabajadores: 'Pasará a «Pendiente de trabajador» para repartirlo entre trabajadores y obras.',
+  servicios: 'Se registrará como pago de servicios provisional y aparecerá en «Servicios» para elegir la obra (no hace falta desglosar su factura). Cuando el Bridge concilie su factura, la factura lo sustituirá con esta clasificación y esta obra.',
   clientes: 'Se registrará como cobro de cliente en «Pagos de clientes».',
   reembolso_proveedor: 'Se registrará en «Materiales pendiente de asignación» como material en negativo: al asignarlo a una obra, descuenta su coste de materiales.',
   transferencia: 'Movimiento entre cuentas de Sociedad Inversora Navarro Robinson: no es coste ni ingreso, no se registra nada y sale de «Pendiente de conciliación».',
   pendiente: 'Vuelve a «Pendiente de clasificación» para clasificarlo de nuevo: se deshace su pago de materiales provisional o su reembolso (queda en su historial y se recupera si vuelves a clasificarlo así), o sus registros vuelven a «sin clasificar» y salen de Materiales, conservando la obra que tengan. Si su factura está conciliada con otros movimientos, también quedan pendientes.',
 };
-// A payment is Materiales or Trabajadores; a receipt Clientes or, when it is a bank
+// A payment is Materiales, Servicios or Trabajadores; a receipt Clientes or, when it is a bank
 // receipt, Reembolso de proveedor. Obramat's movements are always materials
 // («Regla Obramat»). The backend enforces all of it too.
 const refundable = (r) => r.tipo === 'banco';
@@ -31,10 +33,10 @@ const refundable = (r) => r.tipo === 'banco';
 const choices = (r) => [...baseChoices(r), ...(r.propia && r.tipo === 'banco' && r.registros === 0 && !r.lote ? ['transferencia'] : [])];
 const baseChoices = (r) => (r.obramat
   ? (r.sentido === 'cobro' ? (refundable(r) ? ['reembolso_proveedor'] : []) : ['materiales'])
-  : r.sentido === 'cobro' ? ['clientes', ...(refundable(r) ? ['reembolso_proveedor'] : [])] : ['materiales', 'trabajadores']);
-// A Pago de materiales (or Reembolso de proveedor) can go back to «Pendiente de
+  : r.sentido === 'cobro' ? ['clientes', ...(refundable(r) ? ['reembolso_proveedor'] : [])] : ['materiales', 'servicios', 'trabajadores']);
+// A Pago de materiales / servicios (or Reembolso de proveedor) can go back to «Pendiente de
 // clasificación», except Obramat's (always materials) — backend returnToPending.
-export const canReturnToPending = (r) => ['materiales', 'reembolso_proveedor'].includes(r.clase) && !r.obramat && !['compra_obramat', 'devolucion_anticipo'].includes(r.origen);
+export const canReturnToPending = (r) => ['materiales', 'servicios', 'reembolso_proveedor'].includes(r.clase) && !r.obramat && !['compra_obramat', 'devolucion_anticipo'].includes(r.origen);
 // Every movement can change class; only an Obramat advance is materials as is (its
 // cost enters with the delivery invoice). Changing it undoes what the old class
 // registered from the movement (backend undoMovementFlow).
@@ -48,6 +50,7 @@ const undoes = (r, c) => r.lote || r.clase === 'reembolso_proveedor' || (r.orige
   || (r.clase === 'clientes' && r.origen === 'registro' && c === 'reembolso_proveedor');
 const DESHACER = {
   trabajadores: 'Se deshace el envío a «Pago a trabajadores»: las líneas pendientes salen de «Pendiente de trabajador» y los pagos ya guardados (trabajador y obra) dejan de contar; quedan en su historial.',
+  servicios: 'Se deshace el pago de servicios provisional (y la obra que tuviera); queda en su historial y se recupera si vuelves a clasificarlo como pago de servicios.',
   materiales: 'Se deshace el pago de materiales provisional (y la obra que tuviera); queda en su historial y se recupera si vuelves a clasificarlo como pago de materiales.',
   reembolso_proveedor: 'Se deshace el reembolso de proveedor (y la obra que tuviera); queda en su historial y se recupera si vuelves a clasificarlo como reembolso.',
   clientes: 'Se deshace el cobro de cliente (y la obra que tuviera); queda en su historial y se recupera si vuelves a clasificarlo como cobro de clientes.',
@@ -81,7 +84,7 @@ export function Classify({ row, onClose, onDone }) {
         Ahora: {CLASE_MOV[row.clase]?.label || row.clase}.{' '}
         {row.sentido === 'cobro'
           ? (row.obramat ? 'Es un cobro de Obramat: siempre es un reembolso de proveedor (pago de materiales).' : refundable(row) ? 'Es un cobro: puede ser cobro de clientes o reembolso de proveedor.' : 'Es un cobro en efectivo: solo puede ser cobro de clientes.')
-          : row.obramat ? 'Es un pago de Obramat: siempre es pago de materiales.' : 'Es un pago: puede ser de materiales o a trabajadores.'}
+          : row.obramat ? 'Es un pago de Obramat: siempre es pago de materiales.' : 'Es un pago: puede ser de materiales, de servicios o a trabajadores.'}
       </p>
       {options.length ? (
         <fieldset className="fin-choices">
@@ -137,7 +140,7 @@ export default function ConceptoMovimientos({ toast, onChanged }) {
   return (
     <div className="fin-stack">
       <div className="fin-kpis">
-        {['pendiente', 'materiales', 'trabajadores', 'clientes'].map((k) => (
+        {['pendiente', 'materiales', 'servicios', 'trabajadores', 'clientes'].map((k) => (
           <Kpi key={k} label={CLASE_MOV[k].label} value={r ? num(r[k]) : '…'} icon={CLASE_MOV[k].icon}
             tone={k === 'pendiente' && r?.pendiente ? 'warn' : undefined} active={clase === k} onClick={() => pick(k)} />
         ))}
