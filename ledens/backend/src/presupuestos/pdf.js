@@ -101,8 +101,8 @@ async function textLines(content) {
       const cells = [];
       for (const it of l.items) {
         const last = cells[cells.length - 1];
-        if (last && it.x - (last.x + last.w) < 4) { last.str += (it.x - (last.x + last.w) > 0.5 ? ' ' : '') + it.str; last.w = it.x + it.w - last.x; }
-        else cells.push({ ...it });
+        if (last && it.x - (last.x + last.w) < 4) { last.str += (it.x - (last.x + last.w) > 0.5 ? ' ' : '') + it.str; last.w = it.x + it.w - last.x; last.parts.push(it); }
+        else cells.push({ ...it, parts: [it] });
       }
       l.cells = cells.map((c) => ({ ...c, str: c.str.replace(/\s+/g, ' ').trim(), cx: c.x + c.w / 2 })).filter((c) => c.str);
     }
@@ -150,19 +150,119 @@ export const isChapterRow = (f, total) => {
 };
 const columnOf = (cols, cx) => cols.reduce((best, c) => (Math.abs(c.cx - cx) < Math.abs(best.cx - cx) ? c : best), cols[0]).key;
 
-function fromText(pages, fullText) {
+// Cells written from their top edge (a spreadsheet exported to PDF with its
+// cells aligned to the top): the first line of every cell sits on the
+// baseline of the row's figures and wraps downwards, so a line between two
+// line items belongs to the one above it, however near the next one it is —
+// read by proximity, the last lines of a long description went to the next
+// partida and a long name lost its end (Gracia, El Palo). Recognised when no
+// text ever sits between the table header or a chapter row and the figures
+// right after it, every line item has a name or description on the baseline
+// of its figures, and some line item wraps at all.
+const loose = (r) => !r.anchor && !r.chapterHeader && !FOOTER.test(r.text);
+function topAligned(parsed) {
+  let openings = 0, wraps = 0;
+  for (const { rows, anchors, own } of parsed) {
+    if (anchors.some((a) => !['name', 'description'].some((k) => String(a.f[k] || '').trim()))) return false;
+    const starts = [...(own ? [Infinity] : []), ...rows.filter((r) => r.chapterHeader).map((r) => r.y)];
+    for (const s of starts) {
+      const next = anchors.find((a) => a.y < s); // anchors run top to bottom
+      if (!next || rows.some((r) => r.chapterHeader && r.y < s && r.y > next.y)) continue;
+      openings++;
+      if (rows.some((r) => loose(r) && r.y < s && r.y > next.y)) return false;
+    }
+    wraps += rows.filter((r) => loose(r) && r.y > anchors[anchors.length - 1].y).length;
+  }
+  return openings >= 2 && wraps > 0;
+}
+
+// Left-aligned text columns (name, description): where their text starts. A
+// spreadsheet starts every line of such a cell at the same x, just inside the
+// column's left edge, so that x places a short last line («pared lisa.») or a
+// name line that runs up to the next column, which the header's centre — far
+// from both in a wide column — sent to the neighbouring column (or merged
+// with it into one cell). Found when one x (±1 pt) starts at least 3 lines and
+// 40 % of those read in the column.
+const TEXT_COLUMNS = ['name', 'description'];
+function textStarts(tables) {
+  const xs = Object.fromEntries(TEXT_COLUMNS.map((k) => [k, []]));
+  for (const { body, header } of tables) for (const l of body) for (const c of l.cells) xs[columnOf(header.cols, c.cx)]?.push(Math.round(c.x));
+  const out = {};
+  for (const [k, list] of Object.entries(xs)) {
+    const n = new Map();
+    for (const x of list) n.set(x, (n.get(x) || 0) + 1);
+    let best = null, most = 0;
+    for (const x of n.keys()) { const m = (n.get(x - 1) || 0) + n.get(x) + (n.get(x + 1) || 0); if (m > most || (m === most && x < best)) { most = m; best = x; } }
+    if (best != null && most >= 3 && most >= list.length * 0.4) out[k] = best - 2.5;
+  }
+  return out;
+}
+// The starts that make sense on this page's header: between the centre of the
+// column to the left and the column's own centre.
+function pageStarts(cols, starts) {
+  const out = {};
+  for (const [k, b] of Object.entries(starts)) {
+    const i = cols.findIndex((c) => c.key === k);
+    if (i > 0 && b > cols[i - 1].cx && b < cols[i].cx) out[k] = b;
+  }
+  return out;
+}
+// The column a piece of text starting at `x` begins in, by those starts.
+const startedIn = (starts, x) => Object.entries(starts).filter(([, b]) => x >= b).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+// A cell that runs across the start of a text column (two neighbouring cells
+// closer than a space) is split there, by the text items it was made of.
+function splitCells(cells, starts) {
+  if (!Object.keys(starts).length) return cells;
+  return cells.flatMap((c) => {
+    const groups = [];
+    for (const it of c.parts || [c]) {
+      const zone = startedIn(starts, it.x), g = groups[groups.length - 1];
+      if (g && g.zone === zone) g.items.push(it); else groups.push({ zone, items: [it] });
+    }
+    if (groups.length < 2) return [c];
+    return groups.map(({ items }) => {
+      let str = '';
+      items.forEach((it, i) => { const prev = items[i - 1]; str += (prev && it.x - (prev.x + prev.w) > 0.5 ? ' ' : '') + it.str; });
+      const x = items[0].x, w = items[items.length - 1].x + items[items.length - 1].w - x;
+      return { str: str.replace(/\s+/g, ' ').trim(), x, w, cx: x + w / 2 };
+    }).filter((g) => g.str);
+  });
+}
+function columnFor(cols, c, starts) {
+  const k = columnOf(cols, c.cx), at = startedIn(starts, c.x);
+  if (!at) {
+    // Starts before every text column: a text column it was read into gives it to its left.
+    const left = starts[k] != null ? cols.slice(0, cols.findIndex((x) => x.key === k)) : [];
+    return left.length ? columnOf(left, c.cx) : k;
+  }
+  const i = cols.findIndex((x) => x.key === k), j = cols.findIndex((x) => x.key === at);
+  // Starts inside a text column: never in a column to its left; and a text
+  // column never takes what starts before its own left edge.
+  return i < j || (starts[k] != null && c.x < starts[k]) ? at : k;
+}
+
+// `legacy`: read as before 21 Dec 2026 — every column by its header's centre
+// and every text line by proximity. Only repararTextos.js uses it, to
+// recognise what that reading saved.
+function fromText(pages, fullText, { legacy = false } = {}) {
   let header = null;
   const records = [];
   const notes = [];
+  const parsed = [];
+  const tables = [];
   for (const lines of pages) {
     const h = headerOf(lines);
     if (h) header = h;
     if (!header) continue;
-    const body = lines.filter((l) => !h || l.y < h.y - 1);
-    // Each line → { field: text } by nearest header column.
+    tables.push({ body: lines.filter((l) => !h || l.y < h.y - 1), header, own: !!h });
+  }
+  const starts = legacy ? {} : textStarts(tables);
+  for (const { body, header: hd, own } of tables) {
+    const st = pageStarts(hd.cols, starts);
+    // Each line → { field: text } by header column.
     const rows = body.map((l) => {
       const f = {};
-      for (const c of l.cells) { const k = columnOf(header.cols, c.cx); f[k] = f[k] ? `${f[k]} ${c.str}` : c.str; }
+      for (const c of splitCells(l.cells, st)) { const k = columnFor(hd.cols, c, st); f[k] = f[k] ? `${f[k]} ${c.str}` : c.str; }
       return { y: l.y, f, text: l.cells.map((c) => c.str).join(' ') };
     });
     const anchors = [];
@@ -177,22 +277,30 @@ function fromText(pages, fullText) {
       }
     }
     if (!anchors.length) continue;
-    // Text lines: a name or description belongs to the line item whose figures
-    // are nearest, however long it is (cells are centred on their figures).
-    // Below the last figures of the page it continues only while the lines run
-    // on without a gap; after that come the notes (exclusions, conditions).
-    const lastY = anchors[anchors.length - 1].y;
     // Below the last figures, a numbered line without an amount is a note
     // («1 Buried services…»), not a chapter.
+    const lastY = anchors[anchors.length - 1].y;
     for (const r of rows) if (r.chapterHeader && r.y < lastY && parseNumber(r.f.total) == null) delete r.chapterHeader;
-    let tail = lastY, inTail = true;
+    parsed.push({ rows, anchors, own });
+  }
+  const top = !legacy && topAligned(parsed);
+  for (const { rows, anchors } of parsed) {
+    // Text lines: a name or description belongs to the line item whose figures
+    // are nearest, however long it is (cells are centred on their figures) —
+    // or, with top-aligned cells, to the one above it. Below the last figures
+    // of the page it continues only while the lines run on without a gap;
+    // after that come the notes (exclusions, conditions).
+    const lastY = anchors[anchors.length - 1].y;
+    let tail = lastY, inTail = true, above = null;
     for (const r of rows) {
-      if (r.anchor || FOOTER.test(r.text)) continue;
-      if (r.chapterHeader) { if (r.y < lastY) inTail = false; continue; }
+      if (r.anchor) { above = r; continue; }
+      if (FOOTER.test(r.text)) continue;
+      if (r.chapterHeader) { above = null; if (r.y < lastY) inTail = false; continue; }
       if (r.y < lastY) {
         if (inTail && tail - r.y <= 16) { tail = r.y; (anchors[anchors.length - 1].anchor.extra ||= []).push(r); continue; }
         inTail = false; notes.push(r.text); continue;
       }
+      if (top) { if (above) (above.anchor.extra ||= []).push(r); continue; }
       const a = anchors.reduce((best, x) => (Math.abs(x.y - r.y) < Math.abs(best.y - r.y) ? x : best), anchors[0]);
       if (Math.abs(a.y - r.y) > 150) continue;
       (a.anchor.extra ||= []).push(r);
@@ -207,7 +315,9 @@ function fromText(pages, fullText) {
     }
   }
   if (!header) return null;
-  return buildBudget(records, { includesVat: header.includesVat, ...docFacts(fullText, notes), source: 'texto' });
+  const budget = buildBudget(records, { includesVat: header.includesVat, ...docFacts(fullText, notes), source: 'texto' });
+  if (top) budget.topAligned = true; // repararTextos.js only re-reads these
+  return budget;
 }
 
 // Title, address, VAT rate and notes found around the table.
@@ -290,11 +400,11 @@ export function fromLayout(result) {
 
 const good = (b) => b && b.chapters.length && b.chapters.flatMap((c) => c.items).filter((i) => !i.check).length / b.chapters.flatMap((c) => c.items).length >= 0.8;
 
-export async function readBudgetPdf(content, { ocr } = {}) {
+export async function readBudgetPdf(content, { ocr, legacy } = {}) {
   if (!Buffer.isBuffer(content) || content.subarray(0, 5).toString('latin1') !== '%PDF-') fail(400, 'Sube el presupuesto en PDF');
   const pages = await textLines(content);
   const fullText = pages.map((lines) => lines.map((l) => l.cells.map((c) => c.str).join('   ')).join('\n')).join('\n');
-  const fromLayer = fromText(pages, fullText);
+  const fromLayer = fromText(pages, fullText, { legacy });
   if (good(fromLayer)) return fromLayer;
   if (ocr) {
     const viaOcr = fromLayout(await ocr.analyze(content));

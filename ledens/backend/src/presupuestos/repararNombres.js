@@ -16,7 +16,7 @@ import { readBudgetPdf } from './pdf.js';
 // correction is audited. Runs once at startup (mantenimientos) and from the CLI
 // (`npm run presupuestos -- reparar-nombres [--simular]`).
 export const JOB = 'nombres-partida-pdf-1';
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const words = (s) => norm(s).split(' ').filter(Boolean);
 export function restores(stored, read) {
   const o = words(stored), n = words(read);
@@ -26,13 +26,13 @@ export function restores(stored, read) {
   return k === o.length;
 }
 // storage.get() answers { size, stream } (folder or Blob).
-async function bytes(storage, key) {
+export async function bytes(storage, key) {
   const { stream } = await storage.get(key);
   const chunks = [];
   for await (const c of stream) chunks.push(Buffer.from(c));
   return Buffer.concat(chunks);
 }
-const sameQty = (a, b) => Math.abs(Number(a) - Number(b)) < 0.0005;
+export const sameQty = (a, b) => Math.abs(Number(a) - Number(b)) < 0.0005;
 
 export async function repararNombresDesdePdf(pool, { storage = getStorage(), simulate = false, log = console.log } = {}) {
   const out = { pdfs: 0, leidos: 0, cambios: [], capitulos: [] };
