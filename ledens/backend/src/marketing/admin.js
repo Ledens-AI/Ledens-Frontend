@@ -1,8 +1,9 @@
 import { audit } from '../db/audit.js';
 import { HttpError } from './errors.js';
+import { cleanOrigin, effKindSql, effSql, kindSql, originKeySql, originOf } from './atribucion.js';
 import {
   CONSENT_PURPOSES, INQUIRY_STATUSES, MORTGAGE_STATUSES, NOTE_MAX, PURCHASE_MODES, SAVINGS_RANGES,
-  TIMEFRAMES, WITHDRAWAL_VIAS, cleanNote,
+  TIMEFRAMES, ValidationError, WITHDRAWAL_VIAS, cleanNote, cleanText,
 } from './validation.js';
 
 // Panel de administración de interesados (solo administradores; datos personales y económicos).
@@ -20,8 +21,9 @@ export const isUuid = (v) => typeof v === 'string' && UUID.test(v);
 
 // Fecha de captación: la que trajo el navegador y, si no vino, la de creación de la consulta.
 const CAPTURED = 'COALESCE(i.captured_at, i.created_at)';
-// Origen del contacto: utm_source sin distinguir mayúsculas; sin él, tráfico directo.
-const SOURCE = `COALESCE(NULLIF(lower(i.utm_source), ''), 'directo')`;
+// Origen del contacto (efectivo: el asignado a mano, si lo hay, y si no el capturado): la fuente utm_source
+// sin distinguir mayúsculas, `referido:<web>`, `(directo)`, `(desconocido)` o `(sin fuente)`. Ver atribucion.js.
+const SOURCE = originKeySql('i');
 // Sin tildes ni mayúsculas (mismo plegado que Gestión financiera).
 const FOLD = (e) => `translate(lower(${e}), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc')`;
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -152,7 +154,9 @@ export async function list(pool, query, now) {
   const { rows } = await pool.query(
     `SELECT i.id, p.slug, p.title AS property_title, i.status,
             c.full_name, c.email, c.phone, c.language,
-            ${SOURCE} AS source, ${CAPTURED} AS captured_at, i.updated_at,
+            ${SOURCE} AS source, ${effKindSql('i')} AS origin_kind, (i.origin_override IS NOT NULL) AS origin_manual,
+            ${effSql('i', 'medium')} AS medium, ${effSql('i', 'campaign')} AS campaign,
+            ${CAPTURED} AS captured_at, i.updated_at,
             (i.internal_note IS NOT NULL) AS has_note,
             q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
             nv.starts_at AS next_visit_at, nv.ends_at AS next_visit_ends_at
@@ -203,7 +207,7 @@ export async function detail(pool, id, now) {
   if (!isUuid(id)) throw notFound();
   const row = (await pool.query(
     `SELECT i.id, i.status, i.internal_note, i.created_at, i.updated_at, ${CAPTURED} AS captured_at,
-            i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.entry_url, i.referrer, i.identity_verified_at,
+            i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.utm_term, i.entry_url, i.referrer, i.origin_override, i.identity_verified_at,
             c.id AS contact_id, c.user_id IS NOT NULL AS has_account, c.full_name, c.email, c.phone, c.language, c.created_at AS contact_created_at,
             p.slug, p.title AS property_title, p.locality, p.status AS property_status
        FROM marketing.property_inquiries i
@@ -211,7 +215,7 @@ export async function detail(pool, id, now) {
        JOIN marketing.contacts c ON c.id = i.contact_id
       WHERE i.id = $1`, [id])).rows[0];
   if (!row) throw notFound();
-  const [qualifications, appointments, events, consents] = (await Promise.all([
+  const [qualifications, appointments, events, consents, originChanges] = (await Promise.all([
     pool.query(`SELECT id, created_at, purchase_mode, savings_range, mortgage_status, purchase_timeframe
                   FROM marketing.buyer_qualifications WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
     pool.query(`SELECT id, status, starts_at, ends_at, created_at, updated_at
@@ -220,6 +224,8 @@ export async function detail(pool, id, now) {
                   FROM marketing.inquiry_events WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
     pool.query(`SELECT id, purpose, status, text_version, language, source, recorded_at
                   FROM marketing.consents WHERE contact_id = $1 ORDER BY recorded_at DESC, id DESC`, [row.contact_id]),
+    pool.query(`SELECT id, previous, next, reason, actor_label, created_at
+                  FROM marketing.inquiry_origin_changes WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
   ])).map((r) => r.rows);
   const current = {};
   for (const c of consents) if (!current[c.purpose]) current[c.purpose] = c; // el más reciente de cada finalidad
@@ -239,10 +245,14 @@ export async function detail(pool, id, now) {
     appointments,
     next_visit: live.length ? live[live.length - 1] : null,
     status_events: events,
+    // Lo capturado automáticamente (nunca se modifica) y el origen EFECTIVO (el asignado a mano, si lo hay).
     attribution: {
-      source: row.utm_source, medium: row.utm_medium, campaign: row.utm_campaign, content: row.utm_content,
+      kind: originOf({ ...row, origin_override: null }).kind,
+      source: row.utm_source, medium: row.utm_medium, campaign: row.utm_campaign, content: row.utm_content, term: row.utm_term,
       entry_url: row.entry_url, referrer: row.referrer, captured_at: row.captured_at,
     },
+    origin: originOf(row),
+    origin_changes: originChanges,
     consents: { current, history: consents },
   };
 }
@@ -333,6 +343,44 @@ export async function withdrawConsent(tx, actor, id, purpose, via) {
   });
 }
 
+/**
+ * Asigna a mano el origen de una consulta (o vuelve al capturado automáticamente con `origin: null`).
+ * Lo capturado (`utm_*`, `entry_url`, `referrer`) no se toca nunca: el origen manual vive aparte
+ * (`origin_override`) y cada cambio queda en un histórico de solo añadir con quién, cuándo, qué había
+ * antes, qué hay ahora y por qué. Auditado sin el texto del motivo (puede contener datos personales).
+ */
+const ORIGIN_FIELDS = ['kind', 'source', 'medium', 'campaign', 'content', 'term'];
+export async function setOrigin(tx, actor, id, body = {}) {
+  if (!isUuid(id)) throw notFound();
+  const reason = cleanText(typeof body.reason === 'string' ? body.reason : '', 300);
+  if (reason.length < 5) bad('reason_required', 'Indica el motivo del cambio (al menos 5 caracteres)');
+  let next = null;
+  if (body.origin !== null && body.origin !== undefined) {
+    const c = cleanOrigin(body.origin);
+    if (c.error) throw new ValidationError('origin_invalid', c.error, c.message);
+    next = c.value;
+  }
+  return tx(async (db) => {
+    const row = (await db.query(
+      `SELECT i.id, i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.utm_term, i.entry_url, i.referrer, i.origin_override
+         FROM marketing.property_inquiries i WHERE i.id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!row) throw notFound();
+    const previous = originOf(row);
+    const same = (!next && !row.origin_override) || (next && row.origin_override && ORIGIN_FIELDS.every((k) => (row.origin_override[k] ?? null) === (next[k] ?? null)));
+    if (same) return { changed: false, origin: previous };
+    await db.query('UPDATE marketing.property_inquiries SET origin_override = $2::jsonb, updated_at = now() WHERE id = $1', [id, next ? JSON.stringify(next) : null]);
+    await db.query(
+      `INSERT INTO marketing.inquiry_origin_changes (inquiry_id, previous, next, reason, actor_label) VALUES ($1, $2::jsonb, $3::jsonb, $4, $5)`,
+      [id, JSON.stringify(previous), next ? JSON.stringify(next) : null, reason, actor ? String(actor.label || actor.name || '').slice(0, 200) || null : null]);
+    const label = (o) => (o.kind === 'campaign' || o.kind === 'referral' ? `${o.kind}:${o.source}` : o.kind);
+    await audit({
+      actor, action: 'Origen de interesado modificado', target: { label: `Consulta ${id}` },
+      detail: `${label(previous)} → ${next ? label(next) : `${label(originOf({ ...row, origin_override: null }))} (automático)`}`,
+    }, db);
+    return { changed: true, origin: originOf({ ...row, origin_override: next }) };
+  });
+}
+
 // ── Agenda de visitas ─────────────────────────────────────────────────────────
 export const RANGES = ['hoy', 'manana', 'semana', 'proximas', 'todas'];
 // Fragmentos fijos (jamás construidos con datos del cliente) sobre `x.d` = día de Madrid de la cita.
@@ -400,10 +448,12 @@ const ZERO = (values, rows) => values.map((valor) => {
 export async function stats(pool, query, now) {
   const { params, whereSql } = scope(parseFilters(query), now);
   const cte = `WITH s AS (
-    SELECT i.id, i.contact_id, ${SOURCE} AS source, q.purchase_mode, q.purchase_timeframe,
+    SELECT i.id, i.contact_id, ${SOURCE} AS source, ${effKindSql('i')} AS kind,
+           COALESCE(NULLIF(lower(${effSql('i', 'medium')}), ''), '—') AS medium, COALESCE(NULLIF(lower(${effSql('i', 'campaign')}), ''), '—') AS campaign,
+           q.purchase_mode, q.purchase_timeframe,
            EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.status = 'confirmed') AS has_visit
       ${FROM} ${whereSql})`;
-  const [totals, bySource, modes, timeframes, consents] = (await Promise.all([
+  const [totals, bySource, modes, timeframes, consents, byKind, byCampaign] = (await Promise.all([
     pool.query(`${cte} SELECT count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries FROM s`, params),
     pool.query(`${cte} SELECT source, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries,
                        count(*) FILTER (WHERE has_visit)::int AS confirmed_visits
@@ -414,6 +464,9 @@ export async function stats(pool, query, now) {
                   FROM (SELECT DISTINCT ON (cs.contact_id, cs.purpose) cs.contact_id, cs.purpose, cs.status
                           FROM marketing.consents cs WHERE cs.contact_id IN (SELECT contact_id FROM s)
                          ORDER BY cs.contact_id, cs.purpose, cs.recorded_at DESC, cs.id DESC) x GROUP BY x.purpose`, params),
+    pool.query(`${cte} SELECT kind, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries FROM s GROUP BY kind`, params),
+    pool.query(`${cte} SELECT source, medium, campaign, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries
+                  FROM s WHERE kind = 'campaign' GROUP BY source, medium, campaign ORDER BY count(*) DESC, source, medium, campaign LIMIT 50`, params),
   ])).map((r) => r.rows);
   const { contacts, inquiries } = totals[0];
   const pct = (n) => (contacts ? Math.round((n / contacts) * 1000) / 10 : null);
@@ -421,6 +474,12 @@ export async function stats(pool, query, now) {
   return {
     scope: { contacts, inquiries },
     by_source: bySource,
+    // Directo, referido, campaña y desconocido son cosas distintas: «desconocido» es atribución que falta, no tráfico directo.
+    by_kind: ['campaign', 'referral', 'direct', 'unknown'].map((k) => {
+      const r = byKind.find((x) => x.kind === k);
+      return { kind: k, contacts: r?.contacts ?? 0, inquiries: r?.inquiries ?? 0 };
+    }),
+    by_campaign: byCampaign,
     purchase_modes: ZERO(PURCHASE_MODES, modes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     timeframes: ZERO(TIMEFRAMES, timeframes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     consents: Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, { granted: granted(p), pct: pct(granted(p)) }])),

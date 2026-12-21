@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { ContactLinks, ModeBadge, StatusBadge } from './parts.jsx';
+import { ContactLinks, ModeBadge, OriginBadge, StatusBadge } from './parts.jsx';
 import {
   CONSENT_PURPOSE, EVENT_SOURCE, LANGUAGE, STATUS_IDS, WITHDRAWAL_VIAS, consentInfo, consentSource, fmtDateTime, mortgageInfo, savingsLabel,
-  sourceLabel, statusInfo, timeframeLabel, visitInfo,
+  ORIGIN_KIND, originLabel, sourceLabel, statusInfo, timeframeLabel, visitInfo,
 } from './format.js';
 import { Badge, Dialog, ErrorBox } from '../finanzas/ui.jsx';
 
@@ -23,6 +23,7 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false), [formError, setFormError] = useState('');
   const [withdraw, setWithdraw] = useState(null); // { purpose, via, saving, error }
+  const [origin, setOrigin] = useState(null); // { kind, source, medium, campaign, content, term, reason, saving, error } | { revert: true, reason, ... }
   const shell = useRef(null);
   const noteRef = useRef(null);
 
@@ -82,6 +83,27 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
       toast?.('Retirada del consentimiento registrada.');
     } catch (e) { setWithdraw((w) => ({ ...w, saving: false, error: e.message })); }
   };
+
+  const openOrigin = () => {
+    const o = rec.origin;
+    setOrigin({ kind: o.kind === 'unknown' || o.kind === 'direct' ? 'campaign' : o.kind, source: o.source || '', medium: o.medium || '', campaign: o.campaign || '', content: o.content || '', term: o.term || '', reason: '', saving: false, error: '' });
+  };
+  const doOrigin = async () => {
+    const o = origin;
+    const reason = o.reason.trim();
+    if (reason.length < 5) { setOrigin((x) => ({ ...x, error: 'Indica el motivo del cambio (al menos 5 caracteres).' })); return; }
+    const value = o.revert ? null : (o.kind === 'direct' || o.kind === 'unknown') ? { kind: o.kind }
+      : { kind: o.kind, source: o.source, medium: o.medium, campaign: o.campaign, content: o.content, term: o.term };
+    setOrigin((x) => ({ ...x, saving: true, error: '' }));
+    try {
+      const r = await api.setOrigin(rec.id, value, reason);
+      await load(true);
+      onChanged?.();
+      setOrigin(null);
+      toast?.(r.changed ? (o.revert ? 'Vuelve el origen capturado automáticamente.' : 'Origen asignado.') : 'Sin cambios que guardar.');
+    } catch (e) { setOrigin((x) => ({ ...x, saving: false, error: e.message })); }
+  };
+  const setO = (k) => (e) => setOrigin((x) => ({ ...x, [k]: e.target.value, error: '' }));
 
   const q = rec?.qualifications?.[0];
   const mort = q ? mortgageInfo(q.mortgage_status) : null;
@@ -197,17 +219,47 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                 <p className="imb-notice" style={{ marginTop: 12 }}><i className="ri-information-line"></i><span>Las reservas se crean, cambian y cancelan en Cal.com y aquí solo se reflejan. Por seguridad no se muestra el enlace de gestión de la reserva: con él cualquiera podría cancelarla.</span></p>
               </section>
 
-              <section className="fin-section imb-section">
-                <h3><i className="ri-megaphone-line"></i>Atribución de marketing</h3>
+              <section className="fin-section imb-section" id="imb-sec-origen">
+                <h3><i className="ri-megaphone-line"></i>Origen y atribución de marketing</h3>
                 <dl className="fin-dl">
-                  <dt>Fuente</dt><dd>{rec.attribution.source ? sourceLabel(rec.attribution.source) : <span className="fin-muted">Directo / sin fuente</span>}</dd>
+                  <dt>Origen</dt>
+                  <dd><strong>{originLabel(rec.origin)}</strong> <OriginBadge kind={rec.origin.kind} />{rec.origin.manual ? <> <Badge bg="#FBF1DE" fg="#7A4E0E" icon="ri-edit-2-line">Asignado a mano</Badge></> : null}</dd>
+                  <dt>Medio</dt><dd>{rec.origin.medium || <Dash />}</dd>
+                  <dt>Campaña</dt><dd>{rec.origin.campaign || <Dash />}</dd>
+                  <dt>Contenido</dt><dd>{rec.origin.content || <Dash />}</dd>
+                  <dt>Término</dt><dd>{rec.origin.term || <Dash />}</dd>
+                  <dt>Fecha de captación</dt><dd>{fmtDateTime(rec.attribution.captured_at)}</dd>
+                </dl>
+                {!readOnly ? (
+                  <div className="imb-savebar">
+                    <button type="button" className="fin-btn" onClick={openOrigin}><i className="ri-edit-2-line"></i>Asignar origen a mano</button>
+                    {rec.origin.manual ? <button type="button" className="fin-btn is-ghost" onClick={() => setOrigin({ revert: true, reason: '', saving: false, error: '' })}>Volver al origen automático</button> : null}
+                  </div>
+                ) : null}
+
+                <h3 style={{ marginTop: 14 }}>Capturado automáticamente</h3>
+                <p className="imb-notice"><i className="ri-information-line"></i><span>Lo que el comprador traía al llegar. La primera atribución válida se conserva: iniciar sesión o volver más tarde no la sustituye, y asignar un origen a mano no la modifica.</span></p>
+                <dl className="fin-dl">
+                  <dt>Tipo</dt><dd><OriginBadge kind={rec.attribution.kind} /></dd>
+                  <dt>Fuente</dt><dd>{rec.attribution.source ? sourceLabel(String(rec.attribution.source).toLowerCase()) : <Dash />}</dd>
                   <dt>Medio</dt><dd>{rec.attribution.medium || <Dash />}</dd>
                   <dt>Campaña</dt><dd>{rec.attribution.campaign || <Dash />}</dd>
                   <dt>Contenido</dt><dd>{rec.attribution.content || <Dash />}</dd>
+                  <dt>Término</dt><dd>{rec.attribution.term || <Dash />}</dd>
                   <dt>URL de entrada</dt><dd>{rec.attribution.entry_url || <Dash />}</dd>
                   <dt>Página de origen</dt><dd>{rec.attribution.referrer || <Dash />}</dd>
-                  <dt>Fecha de captación</dt><dd>{fmtDateTime(rec.attribution.captured_at)}</dd>
                 </dl>
+
+                <h3 style={{ marginTop: 14 }}>Histórico de cambios de origen</h3>
+                {rec.origin_changes?.length ? (
+                  <ul className="imb-timeline">{rec.origin_changes.map((c) => (
+                    <li key={c.id}>
+                      <span className="imb-when">{fmtDateTime(c.created_at)}{c.actor_label ? ` · ${c.actor_label}` : ''}</span>
+                      <span>{originLabel(c.previous)} <i className="ri-arrow-right-line" aria-label="pasa a"></i> {c.next ? originLabel(c.next) : 'automático'}</span>
+                      <span className="fin-muted">Motivo: {c.reason}</span>
+                    </li>
+                  ))}</ul>
+                ) : <p className="fin-muted">Nunca se ha cambiado a mano.</p>}
               </section>
 
               <section className="fin-section imb-section">
@@ -245,6 +297,38 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
           ) : null}
         </div>
       </aside>
+
+      {origin ? (
+        <Dialog title={origin.revert ? 'Volver al origen automático' : 'Asignar el origen a mano'} onClose={origin.saving ? undefined : () => setOrigin(null)}
+          actions={<>
+            <button type="button" className="fin-btn" onClick={() => setOrigin(null)} disabled={origin.saving}>Cancelar</button>
+            <button type="button" className="fin-btn is-primary" onClick={doOrigin} disabled={origin.saving}>{origin.saving ? 'Guardando…' : 'Guardar'}</button>
+          </>}>
+          {origin.revert ? (
+            <p>Se descarta el origen asignado a mano y vuelve a mostrarse el que se capturó automáticamente. El cambio queda en el histórico.</p>
+          ) : (
+            <>
+              <p>Corrige el origen de esta consulta. <strong>Lo capturado automáticamente no se borra</strong>: se conserva y el cambio queda en el histórico con quién lo hizo y por qué.</p>
+              <label className="fin-field"><span>Tipo de origen</span>
+                <select value={origin.kind} onChange={setO('kind')} autoFocus>
+                  {Object.entries(ORIGIN_KIND).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+              {origin.kind === 'campaign' || origin.kind === 'referral' ? (
+                <div className="fin-form">
+                  <label className="fin-field"><span>{origin.kind === 'referral' ? 'Web de procedencia (p. ej. idealista.com)' : 'Fuente (utm_source, p. ej. fotocasa)'}</span>
+                    <input type="text" maxLength={100} value={origin.source} onChange={setO('source')} /></label>
+                  {origin.kind === 'campaign' ? ['medium', 'campaign', 'content', 'term'].map((k) => (
+                    <label key={k} className="fin-field"><span>{{ medium: 'Medio (utm_medium)', campaign: 'Campaña (utm_campaign)', content: 'Contenido (utm_content)', term: 'Término (utm_term)' }[k]} · opcional</span>
+                      <input type="text" maxLength={100} value={origin[k]} onChange={setO(k)} /></label>
+                  )) : null}
+                </div>
+              ) : null}
+            </>
+          )}
+          <label className="fin-field"><span>Motivo del cambio (obligatorio)</span>
+            <input type="text" maxLength={300} value={origin.reason} onChange={setO('reason')} placeholder="Por ejemplo: el comprador confirmó por teléfono que llegó desde Habitaclia" /></label>
+          {origin.error ? <div className="fin-error-inline" role="alert">{origin.error}</div> : null}
+        </Dialog>
+      ) : null}
 
       {withdraw ? (
         <Dialog title="Registrar retirada de consentimiento" onClose={withdraw.saving ? undefined : () => setWithdraw(null)}

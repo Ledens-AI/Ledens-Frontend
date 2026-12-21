@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { MODE, TIMEFRAME, pct, sourceLabel } from './format.js';
+import { MODE, TIMEFRAME, originKindInfo, pct, sourceLabel } from './format.js';
 import { num } from '../finanzas/format.js';
 import { ErrorBox, Kpi } from '../finanzas/ui.jsx';
 
@@ -38,6 +38,11 @@ export default function Captacion() {
   const sc = data?.scope;
   const sources = (data?.by_source || []).map((s) => ({ label: sourceLabel(s.source), n: s.contacts, extra: s.inquiries !== s.contacts ? `${num(s.inquiries)} consultas` : '' }));
   const visits = (data?.by_source || []).filter((s) => s.confirmed_visits > 0).map((s) => ({ label: sourceLabel(s.source), n: s.confirmed_visits }));
+  const kinds = (data?.by_kind || []).map((k) => ({ label: originKindInfo(k.kind).label, n: k.contacts, extra: k.inquiries !== k.contacts ? `${num(k.inquiries)} consultas` : '' }));
+  const campaigns = (data?.by_campaign || []).map((c) => ({
+    label: [sourceLabel(c.source), c.medium !== '—' ? c.medium : null, c.campaign !== '—' ? c.campaign : null].filter(Boolean).join(' · '),
+    n: c.contacts, extra: c.inquiries !== c.contacts ? `${num(c.inquiries)} consultas` : '',
+  }));
   const modes = (data?.purchase_modes || []).map((m) => ({ label: MODE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const times = (data?.timeframes || []).map((m) => ({ label: TIMEFRAME[m.value]?.[1] || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const hasAny = !!sc && sc.inquiries > 0;
@@ -69,7 +74,12 @@ export default function Captacion() {
           {!hasAny ? <div className="fin-card fin-muted">No hay interesados con estos filtros.</div> : (
             <div className="plat-cols" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16, alignItems: 'start' }}>
               <div className="fin-card"><h3 className="imb-h3">Interesados por origen del tráfico</h3>
-                <Bars rows={sources} /><p className="imb-footnote">Contactos únicos por fuente (utm_source); sin fuente = «Directo».</p></div>
+                <Bars rows={sources} /><p className="imb-footnote">Contactos únicos por origen efectivo: la fuente (utm_source), la web que lo refirió, «Directo» (entró sin campaña ni referencia) o «Desconocido» (no se pudo capturar el origen). Lo asignado a mano sustituye a lo capturado.</p></div>
+              <div className="fin-card"><h3 className="imb-h3">Tipo de tráfico</h3>
+                <Bars rows={kinds} second /><p className="imb-footnote">Campaña (enlace con utm), referido (llega desde otra web), directo y desconocido son cosas distintas: «desconocido» es atribución que falta, no tráfico directo.</p></div>
+              <div className="fin-card"><h3 className="imb-h3">Campañas</h3>
+                {campaigns.length ? <Bars rows={campaigns} /> : <p className="fin-muted">Todavía no hay interesados que vengan de una campaña.</p>}
+                <p className="imb-footnote">Fuente · medio · campaña (utm), contactos únicos.</p></div>
               <div className="fin-card"><h3 className="imb-h3">Visitas confirmadas por origen</h3>
                 {visits.length ? <Bars rows={visits} second /> : <p className="fin-muted">Todavía no hay visitas confirmadas.</p>}
                 <p className="imb-footnote">Consultas con una visita confirmada en Cal.com.</p></div>

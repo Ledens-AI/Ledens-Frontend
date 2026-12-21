@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   STATUS_IDS, MODE, SAVINGS, MORTGAGE, TIMEFRAME, WITHDRAWAL_VIAS, CONSENT_PURPOSE, statusInfo, savingsLabel, timeframeLabel,
   fmtDate, fmtTime, fmtDateTime, madridDay, dayLabel, dialNumber, telUrl, mailtoUrl, whatsappUrl, activeFilters, EMPTY_FILTERS, pct,
-  consentSource, sourceLabel,
+  consentSource, sourceLabel, originLabel,
 } from '../src/components/plataforma/inmuebles/format.js';
 import {
   PURCHASE_MODES, SAVINGS_RANGES, MORTGAGE_STATUSES, TIMEFRAMES, INQUIRY_STATUSES, CONSENT_PURPOSES, WITHDRAWAL_VIAS as BACK_VIAS,
@@ -72,8 +72,16 @@ test('active filter count ignores the search and empty values', () => {
 test('small formatters', () => {
   assert.equal(pct(12.5), '12,5 %');
   assert.equal(pct(null), '—');
-  assert.equal(sourceLabel('directo'), 'Directo / sin fuente');
-  assert.equal(sourceLabel('meta'), 'meta');
+  assert.equal(sourceLabel('(directo)'), 'Directo');
+  assert.equal(sourceLabel('(desconocido)'), 'Desconocido');
+  assert.equal(sourceLabel('(sin fuente)'), 'Campaña sin fuente');
+  assert.equal(sourceLabel('referido:idealista.com'), 'Referido · idealista.com');
+  assert.equal(sourceLabel('fotocasa'), 'Fotocasa');
+  assert.equal(sourceLabel('pisos_com'), 'Pisos.com');
+  assert.equal(sourceLabel('mi_portal'), 'mi_portal');
+  assert.equal(originLabel({ kind: 'campaign', source: 'Habitaclia' }), 'Habitaclia');
+  assert.equal(originLabel({ kind: 'referral', source: 'idealista.com' }), 'Referido · idealista.com');
+  assert.equal(originLabel({ kind: 'unknown' }), 'Desconocido');
   assert.match(consentSource('admin:retirada:telefono'), /Retirada registrada por el equipo \(pedida por teléfono\)/);
   assert.match(consentSource('inmueble:mijas-diamante-44 · v1'), /Formulario del inmueble mijas-diamante-44/);
 });

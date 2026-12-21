@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ContactLinks, ModeBadge, StatusBadge } from './parts.jsx';
+import { ContactLinks, ModeBadge, OriginCell, StatusBadge } from './parts.jsx';
 import EstadoDialog from './EstadoDialog.jsx';
 import Ficha from './Ficha.jsx';
 import {
@@ -170,7 +170,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                     <td className="fin-ellipsis" title={r.property_title}>{r.property_title}</td>
                     <td className="fin-nowrap"><a href={telUrl(r.phone) || undefined} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>{r.phone}</a></td>
                     <td className="fin-ellipsis" title={r.email}>{r.email}</td>
-                    <td className="fin-nowrap">{sourceLabel(r.source)}</td>
+                    <td className="fin-nowrap"><OriginCell r={r} /></td>
                     <td><ModeBadge id={r.purchase_mode} /></td>
                     <td className="fin-nowrap">{savingsLabel(r.savings_range) || <span className="fin-muted">—</span>}</td>
                     <td>{mort ? <Badge bg={mort.bg} fg={mort.fg}>{mort.label}</Badge> : <span className="fin-muted">—</span>}</td>
@@ -196,7 +196,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                   <dl className="imb-card-dl">
                     <dt>Teléfono</dt><dd>{r.phone}</dd>
                     <dt>Correo</dt><dd>{r.email}</dd>
-                    <dt>Origen</dt><dd>{sourceLabel(r.source)}</dd>
+                    <dt>Origen</dt><dd><OriginCell r={r} /></dd>
                     <dt>Ahorros</dt><dd>{savingsLabel(r.savings_range, true) || '—'}</dd>
                     <dt>Plazo</dt><dd>{timeframeLabel(r.purchase_timeframe, true) || '—'}</dd>
                     <dt>Próxima visita</dt><dd>{r.next_visit_at ? fmtDateTime(r.next_visit_at) : '—'}</dd>

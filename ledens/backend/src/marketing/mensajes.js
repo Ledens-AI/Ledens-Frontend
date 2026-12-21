@@ -2,6 +2,7 @@
 // (src/notifications/service.js). En la cola solo se guardan ids: el mensaje se
 // compone al reclamarlo, leyendo la base, y no incluye datos económicos.
 import { VISIT_TZ } from './schedule.js';
+import { originText } from './atribucion.js';
 import { OTP_TTL_MS, newOtp, open, otpHash, serverKey } from './verificacion.js';
 
 const esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -126,7 +127,7 @@ export async function staffMessage(pool, alert) {
     };
   }
   const r = (await pool.query(
-    `SELECT i.id, i.status, i.utm_source, i.utm_medium, i.utm_campaign, p.slug, p.title,
+    `SELECT i.id, i.status, i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.utm_term, i.entry_url, i.referrer, i.origin_override, p.slug, p.title,
             c.full_name, c.email, c.phone, c.language,
             q.purchase_mode, q.purchase_timeframe,
             a.starts_at, a.status AS appt_status
@@ -141,7 +142,7 @@ export async function staffMessage(pool, alert) {
     row('Inmueble', r.title), row('Nombre', r.full_name), row('Teléfono', r.phone), row('Correo', r.email),
     row('Idioma', r.language === 'en' ? 'Inglés' : 'Español'),
     row('Modalidad de compra', MODES[r.purchase_mode]), row('Plazo previsto', TIMEFRAMES[r.purchase_timeframe]),
-    row('Origen', [r.utm_source, r.utm_medium, r.utm_campaign].filter(Boolean).join(' / ') || 'directo / sin parámetros'),
+    row('Origen', originText(r)),
     row('Estado comercial', r.status),
   ];
   if (kind !== 'inquiry' && r.starts_at) rows.splice(5, 0, row('Visita', when(r.starts_at, 'es')));

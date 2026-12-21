@@ -21,6 +21,7 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     GET  /documentos/:id         documento público de un inmueble publicado
 //     GET  /seo/:slug              HTML con título, Open Graph y JSON-LD al día (ver SEO dinámico)
 //     GET  /:slug/estado           ¿admite consultas? ¿hay agenda de visitas?
+//     POST /:slug/atribucion       { attribution } → { token } atribución temporal (2 h) de quien va a registrarse o iniciar sesión
 //     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad; heredado)
 //   Con cuenta (sesión de cualquier rol; pedir una visita exige registrarse con Google, Microsoft o correo + contraseña):
 //     GET  /:slug/mi-consulta      estado de MI consulta y enlace de reserva
@@ -33,6 +34,7 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     GET   /admin/consultas        interesados: filtros, búsqueda, orden y paginación en el servidor
 //     GET   /admin/consultas/:id    ficha: contacto, precualificaciones, visitas, estados, atribución, consentimientos
 //     PATCH /admin/consultas/:id    cambia el estado comercial y/o la nota interna (auditado)
+//     PUT   /admin/consultas/:id/origen   asigna a mano el origen (o vuelve al capturado), con motivo, histórico y auditoría
 //     POST  /admin/consultas/:id/consentimientos/:finalidad/retirada   registra una retirada pedida por el interesado
 //     GET   /admin/resumen          indicadores de la cabecera (mismos filtros que el listado)
 //     GET   /admin/opciones         inmuebles y orígenes para los filtros
@@ -97,7 +99,7 @@ export function createInmueblesRouter({
   pool, service, properties, assets, storage, env = process.env, authenticate = requireRole('admin'),
   // Pedir visita exige una cuenta (cualquier rol); es la sesión, no el cuerpo, quien dice quién es el comprador.
   userAuth = requireAuth,
-  consultLimiter = limiter(15 * 60_000, 8), verifyLimiter = limiter(15 * 60_000, 30), resendLimiter = limiter(15 * 60_000, 8),
+  flowLimiter = limiter(15 * 60_000, 30), consultLimiter = limiter(15 * 60_000, 8), verifyLimiter = limiter(15 * 60_000, 30), resendLimiter = limiter(15 * 60_000, 8),
   origin = process.env.CORS_ORIGIN, fetchShell,
   // Los cambios del panel llevan la cookie de sesión: solo se aceptan desde nuestro propio origen.
   sameOrigin = requireSameOrigin({ origin }), adminLimiter = limiter(60_000, 600),
@@ -169,6 +171,14 @@ export function createInmueblesRouter({
     res.set('Cache-Control', 'no-store').json(await get().publicState(req.params.slug));
   }));
 
+  // Atribución temporal del que va a crear una cuenta o iniciar sesión para pedir una visita (ver
+  // INMUEBLES.md, «Atribución»). Pública (aún no hay sesión) y con origen propio: solo guarda campaña y
+  // procedencia, nunca IP, agente ni datos personales. Devuelve un identificador opaco o `token: null`.
+  router.post('/:slug/atribucion', flowLimiter, sameOrigin, wrap(async (req, res) => {
+    if (!SLUG.test(req.params.slug)) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
+    res.set('Cache-Control', 'no-store').json(await get().createAttributionFlow(req.params.slug, req.body));
+  }));
+
   router.post('/consultas/estado', read, wrap(async (req, res) => {
     res.set('Cache-Control', 'no-store').json(await get().inquiryState(req.body?.token));
   }));
@@ -220,6 +230,9 @@ export function createInmueblesRouter({
   router.get('/admin/consultas/:id', wrap(async (req, res) => { res.json(await get().adminDetail(req.params.id)); }));
   router.patch('/admin/consultas/:id', wrap(async (req, res) => {
     res.json(await get().adminSetStatus(req.user, req.params.id, req.body && typeof req.body === 'object' ? req.body : {}));
+  }));
+  router.put('/admin/consultas/:id/origen', wrap(async (req, res) => {
+    res.json(await get().adminSetOrigin(req.user, req.params.id, req.body));
   }));
   router.post('/admin/consultas/:id/consentimientos/:finalidad/retirada', wrap(async (req, res) => {
     res.status(201).json(await get().adminWithdrawConsent(req.user, req.params.id, req.params.finalidad, req.body?.via));

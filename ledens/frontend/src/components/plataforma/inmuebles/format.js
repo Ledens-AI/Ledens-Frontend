@@ -54,8 +54,35 @@ export const TIMEFRAME = {
 };
 export const timeframeLabel = (id, long = false) => (id ? (TIMEFRAME[id] ? TIMEFRAME[id][long ? 1 : 0] : id) : null);
 
-// Origen del contacto = utm_source; sin él, tráfico directo.
-export const sourceLabel = (s) => (!s || s === 'directo' ? 'Directo / sin fuente' : s);
+// Origen del contacto. El servidor agrupa con claves propias (ver INMUEBLES.md, «Atribución»):
+// `fotocasa` (utm_source en minúsculas), `referido:<web>`, `(directo)`, `(desconocido)` y `(sin fuente)`
+// (campaña sin utm_source). Directo, referido, campaña y desconocido son cosas distintas.
+export const ORIGIN_KIND = {
+  campaign: { label: 'Campaña', bg: '#E3E7F3', fg: '#3E4D85', icon: 'ri-megaphone-line' },
+  referral: { label: 'Referido', bg: '#E8E4F7', fg: '#4B3FA0', icon: 'ri-links-line' },
+  direct: { label: 'Directo', bg: '#DEF3F0', fg: '#2F6B63', icon: 'ri-cursor-line' },
+  unknown: { label: 'Desconocido', bg: '#EDEDEA', fg: '#3A3A38', icon: 'ri-question-line' },
+};
+export const originKindInfo = (k) => ORIGIN_KIND[k] || { ...UNKNOWN, label: k || '—' };
+const KNOWN_SOURCES = {
+  fotocasa: 'Fotocasa', habitaclia: 'Habitaclia', idealista: 'Idealista', pisos_com: 'Pisos.com', yaencontre: 'Yaencontre',
+  google: 'Google', meta: 'Meta', facebook: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', newsletter: 'Newsletter',
+};
+export const sourceLabel = (s) => {
+  if (!s || s === '(directo)' || s === 'directo') return 'Directo';
+  if (s === '(desconocido)') return 'Desconocido';
+  if (s === '(sin fuente)') return 'Campaña sin fuente';
+  if (s.startsWith('referido:')) return `Referido · ${s.slice(9)}`;
+  return KNOWN_SOURCES[s.toLowerCase()] || s;
+};
+/** Etiqueta del origen efectivo de una fila de lista o de la ficha (`origin_kind` + `source`). */
+export const originLabel = (o) => {
+  if (!o) return '—';
+  if (o.kind === 'direct') return 'Directo';
+  if (o.kind === 'unknown') return 'Desconocido';
+  if (o.kind === 'referral') return `Referido · ${o.source || '—'}`;
+  return o.source ? sourceLabel(String(o.source).toLowerCase()) : 'Campaña sin fuente';
+};
 
 export const VISIT_STATUS = {
   confirmed: { label: 'Confirmada', bg: '#DEF3F0', fg: '#2F6B63', icon: 'ri-calendar-check-line' },
