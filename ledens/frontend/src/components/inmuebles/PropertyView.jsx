@@ -22,7 +22,13 @@ const NBSP = '\u00a0';
 export default function PropertyView({ property: p, onOpenLead, preview = false }) {
   const t = useT(TXT);
   const { lang, fmtMoney, fmtNumber } = useI18n();
-  const [visit, setVisit] = useState(() => !preview && typeof window !== 'undefined' && window.location.hash === '#visita');
+  // Acción abierta en el diálogo: null | 'visit' (visita presencial, #visita) | 'call' (llamada, #llamada).
+  const callOn = p.call?.enabled === true;
+  const [flow, setFlow] = useState(() => {
+    if (preview || typeof window === 'undefined') return null;
+    if (window.location.hash === '#visita') return 'visit';
+    return window.location.hash === '#llamada' && p.call?.enabled === true ? 'call' : null;
+  });
   const money = (n) => fmtMoney(n, { maximumFractionDigits: 0 });
   const rent = p.operation === 'rent';
   const loc = p.location || {};
@@ -30,8 +36,9 @@ export default function PropertyView({ property: p, onOpenLead, preview = false 
   const bookingOn = p.booking?.enabled !== false;
   const priceText = has(p.price) ? `${money(p.price)}${rent ? t.rent : ''}` : null;
   const perM2 = !rent && has(p.price) && has(p.areaM2) && p.areaM2 > 0 ? Math.round(p.price / p.areaM2) : null;
-  const openVisit = useCallback(() => setVisit(true), []);
-  const closeVisit = useCallback(() => { setVisit(false); if (window.location.hash === '#visita') window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
+  const openVisit = useCallback(() => setFlow('visit'), []);
+  const openCall = useCallback(() => setFlow('call'), []);
+  const closeVisit = useCallback(() => { setFlow(null); if (['#visita', '#llamada'].includes(window.location.hash)) window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
 
   const reno = p.renovation || null;
   // Las fotos de antes/después se enseñan en el comparador, no repetidas en la galería.
@@ -96,7 +103,7 @@ export default function PropertyView({ property: p, onOpenLead, preview = false 
   ].filter(Boolean);
 
   // Con el diálogo abierto no hay barra inferior.
-  useEffect(() => { if (visit && !preview) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#visita`); }, [visit, preview]);
+  useEffect(() => { if (flow && !preview) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${flow === 'call' ? 'llamada' : 'visita'}`); }, [flow, preview]);
   const bookLabel = bookingOn ? t.book : t.bookOff;
   const thumb = photos[0]?.thumb || photos[0]?.src || null;
 
@@ -117,7 +124,7 @@ export default function PropertyView({ property: p, onOpenLead, preview = false 
         </div>
 
         <aside className="fch-panel-col" aria-label={t.price}>
-          <PriceCard p={p} onBook={openVisit} bookingOn={bookingOn} money={money} perM2={perM2} />
+          <PriceCard p={p} onBook={openVisit} bookingOn={bookingOn} onCall={callOn ? openCall : null} money={money} perM2={perM2} />
         </aside>
 
         <div className="fch-body">
@@ -194,8 +201,8 @@ export default function PropertyView({ property: p, onOpenLead, preview = false 
 
       <p className="fch-disclaimer fch-wrap">{t.legal}</p>
       {!preview && <PropertyFooter contact={p.contact} onLead={onOpenLead} />}
-      {!preview && <StickyBar priceText={priceText} label={bookLabel} onBook={openVisit} hidden={visit} />}
-      <VisitDialog open={visit} onClose={closeVisit} property={p} preview={preview} priceText={priceText} thumb={thumb} />
+      {!preview && <StickyBar priceText={priceText} label={bookLabel} onBook={openVisit} onCall={callOn ? openCall : null} hidden={!!flow} />}
+      <VisitDialog mode={flow} onSwitch={(m) => setFlow(m)} onClose={closeVisit} property={p} preview={preview} priceText={priceText} thumb={thumb} />
     </div>
   );
 }

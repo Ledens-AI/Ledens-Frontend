@@ -30,34 +30,43 @@ export function accountName(account) {
   return n && n.toLowerCase() !== String(account?.email || '').trim().toLowerCase() ? n : '';
 }
 
-const VISIT_RE = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\?atr=([A-Za-z0-9_-]{43}))?(?:#visita)?$/;
+const VISIT_RE = /^\/inmuebles\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\?atr=([A-Za-z0-9_-]{43}))?(?:#(visita|llamada))?$/;
 
 /**
- * Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita. Con `token` (el identificador
- * opaco de su atribución temporal, ver lib/attribution.js) lo lleva en `?atr=`, así sobrevive a recargas y a pasar
- * del registro al inicio de sesión; sin él es la ruta de siempre.
+ * Ruta a la que vuelve quien se registra o inicia sesión para pedir una visita (o una llamada: `action = 'llamada'`).
+ * Con `token` (el identificador opaco de su atribución temporal, ver lib/attribution.js) lo lleva en `?atr=`, así
+ * sobrevive a recargas y a pasar del registro al inicio de sesión; sin él es la ruta de siempre. La acción elegida
+ * (visita o llamada) viaja en el fragmento: nunca datos personales.
  */
-export const visitPath = (slug, token) => `/inmuebles/${slug}${token ? `?atr=${token}` : ''}#visita`;
+export const visitPath = (slug, token, action = 'visita') => `/inmuebles/${slug}${token ? `?atr=${token}` : ''}#${action === 'llamada' ? 'llamada' : 'visita'}`;
 
-/** { slug, token } si la ruta de retorno es exactamente la visita de un inmueble (con o sin identificador); si no, null. */
-export function parseVisitRedirect(redirect) {
+function parseRedirect(redirect) {
   const m = VISIT_RE.exec(String(redirect || ''));
-  return m && m[1].length <= 100 ? { slug: m[1], token: m[2] || null } : null;
+  return m && m[1].length <= 100 ? { slug: m[1], token: m[2] || null, action: m[3] === 'llamada' ? 'llamada' : 'visita' } : null;
 }
 
-/** `?destino=` de OAuth para volver a la visita de un inmueble; null si la ruta de retorno no es de un inmueble. */
+/** { slug, token } si la ruta de retorno es exactamente la visita (o la llamada) de un inmueble; si no, null. */
+export function parseVisitRedirect(redirect) {
+  const p = parseRedirect(redirect);
+  return p ? { slug: p.slug, token: p.token } : null;
+}
+
+/** La acción de una ruta de retorno de un inmueble: 'visita' (por defecto) o 'llamada'; null si no es de un inmueble. */
+export const redirectAction = (redirect) => parseRedirect(redirect)?.action ?? null;
+
+/** `?destino=` de OAuth para volver a la visita (o la llamada) de un inmueble; null si la ruta de retorno no es de un inmueble. */
 export function inmuebleDestino(redirect) {
-  const p = parseVisitRedirect(redirect);
-  return p ? `inmueble.${p.slug}` : null;
+  const p = parseRedirect(redirect);
+  return p ? `inmueble.${p.slug}${p.action === 'llamada' ? '.llamada' : ''}` : null;
 }
 
 /**
- * Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita; con el
- * identificador de la atribución, la ata a ese intento. Nunca viaja una URL de retorno: solo el slug y el identificador.
+ * Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita o llamada; con el
+ * identificador de la atribución, la ata a ese intento. Nunca viaja una URL de retorno: solo el destino y el identificador.
  */
 export function oauthHref(provider, redirect) {
-  const p = parseVisitRedirect(redirect);
-  return `/api/auth/${provider}${p ? `?destino=inmueble.${p.slug}${p.token ? `&atr=${p.token}` : ''}` : ''}`;
+  const p = parseRedirect(redirect);
+  return `/api/auth/${provider}${p ? `?destino=${inmuebleDestino(redirect)}${p.token ? `&atr=${p.token}` : ''}` : ''}`;
 }
 
 /** Devuelve { campo: 'código' } con los errores; vacío si todo es válido. Los códigos los traduce el formulario. */
@@ -138,4 +147,52 @@ export function verifyErrorAction(code) {
     case 'verification_expired': case 'too_many_codes': case 'too_many_submissions': return 'restart';
     default: return 'retry';
   }
+}
+
+// ── Solicitud de llamada telefónica ──────────────────────────────────────────
+// Más corta que la visita: sin precualificación ni datos económicos. El servidor repite estas reglas
+// (backend/src/marketing/validation.js, validateCallRequest).
+export const CALL_REASON_MAX = 500;
+
+export const emptyCallForm = (account, lang = 'es') => ({
+  fullName: accountName(account), phone: '', preferredLanguage: lang === 'en' ? 'en' : 'es', reason: '', propertyAlerts: false, renovationMarketing: false, website: '',
+});
+
+/** Teléfono con prefijo internacional obligatorio (`+34…` o `0034…`), 7–15 cifras. */
+export function isInternationalPhone(raw) {
+  const text = String(raw || '').trim();
+  if (!/^\+?[\d\s().\-]+$/.test(text)) return false;
+  const digits = text.replace(/\D/g, '');
+  if (!text.startsWith('+') && !digits.startsWith('00')) return false;
+  const national = text.startsWith('+') ? digits : digits.slice(2);
+  return national.length >= 7 && national.length <= 15 && !national.startsWith('0');
+}
+
+/** Errores de la solicitud de llamada: { campo: 'código' } (vacío si todo es válido). `phone`: 'prefix' si falta el prefijo. */
+export function validateCallForm(f) {
+  const errors = {};
+  const name = (f.fullName || '').replace(/\s+/g, ' ').trim();
+  if (!name) errors.fullName = 'required';
+  else if (name.length < 3 || name.length > 120 || !NAME_RE.test(name) || name.split(' ').length < 2) errors.fullName = 'name';
+  const phone = (f.phone || '').trim();
+  if (!phone) errors.phone = 'required';
+  else if (!isInternationalPhone(phone)) errors.phone = /^\+?[\d\s().\-]+$/.test(phone) && !phone.startsWith('+') && !phone.replace(/\D/g, '').startsWith('00') ? 'prefix' : 'phone';
+  if (!['es', 'en'].includes(f.preferredLanguage)) errors.preferredLanguage = 'required';
+  if ((f.reason || '').trim().length > CALL_REASON_MAX) errors.reason = 'reason';
+  return errors;
+}
+
+/** Cuerpo de la solicitud de llamada: nunca lleva datos económicos. */
+export function buildCallPayload(f, { consentVersion, attribution, attributionToken }) {
+  return {
+    fullName: f.fullName.trim(),
+    phone: f.phone.trim(),
+    preferredLanguage: f.preferredLanguage === 'en' ? 'en' : 'es',
+    reason: f.reason.trim() || undefined,
+    consents: { propertyAlerts: f.propertyAlerts === true, renovationMarketing: f.renovationMarketing === true },
+    consentVersion,
+    attribution: attribution || undefined,
+    attributionToken: attributionToken || undefined,
+    website: f.website || undefined,
+  };
 }

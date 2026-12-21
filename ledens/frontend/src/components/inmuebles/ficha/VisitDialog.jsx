@@ -9,10 +9,16 @@ import { LanguageSelector } from './FichaParts.jsx';
 /**
  * PropertyVisitFlow: el flujo de visita (datos → código por correo → calendario) dentro de un diálogo:
  * panel lateral con el inmueble y hoja completa en móvil. Foco atrapado, Esc cierra y el foco vuelve al
- * botón que lo abrió. El flujo en sí (verificación del correo, Cal.com) es VisitFlow, sin cambios.
+ * botón que lo abrió. El flujo en sí (verificación del correo, Cal.com) es VisitFlow: visita presencial o llamada
+ * telefónica según `mode`; cambiar de uno a otro remonta el flujo (`key`).
  * Se queda montado tras abrirse por primera vez para no perder lo escrito si se cierra por error.
  */
-export default function VisitDialog({ open, onClose, property: p, preview, priceText, thumb }) {
+export default function VisitDialog({ mode, onSwitch, onClose, property: p, preview, priceText, thumb }) {
+  // `mode`: null (cerrado) | 'visit' | 'call'. Al cerrarse se recuerda el último para no perder lo escrito.
+  const open = !!mode;
+  const [last, setLast] = React.useState(mode || 'visit');
+  useEffect(() => { if (mode) setLast(mode); }, [mode]);
+  const flowMode = mode || last;
   const t = useT(TXT);
   const { lang } = useI18n();
   const box = useRef(null);
@@ -43,20 +49,20 @@ export default function VisitDialog({ open, onClose, property: p, preview, price
   const title = pick(p.title, lang);
   return (
     <div className="fch-ov" hidden={!open} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="fch-dlg" role="dialog" aria-modal="true" aria-label={t.visitTitle} ref={box}>
+      <div className="fch-dlg" role="dialog" aria-modal="true" aria-label={flowMode === 'call' ? t.callTitle : t.visitTitle} ref={box}>
         <aside className="fch-dlg-side">
           <div className="dlg-prop">
             {thumb ? <img className="dlg-th" src={thumb} alt="" /> : <span className="dlg-th dlg-th-empty"><Icon name="home" size={26} /></span>}
             <div><div className="dlg-pt">{title}</div>{p.location?.label && <div className="dlg-pl">{p.location.label}</div>}{priceText && <div className="dlg-pp num">{priceText}</div>}</div>
           </div>
-          <p className="fine">{t.noReserve}</p>
+          <p className="fine">{flowMode === 'call' ? t.callNoReserve : t.noReserve}</p>
         </aside>
         <div className="fch-dlg-main">
           <div className="fch-dlg-hd">
             <LanguageSelector />
             <button type="button" className="iconbtn" ref={closeBtn} onClick={onClose} aria-label={t.visitClose}><Icon name="close" /></button>
           </div>
-          <div className="fch-dlg-body"><VisitFlow property={p} preview={preview} /></div>
+          <div className="fch-dlg-body"><VisitFlow key={flowMode} property={p} preview={preview} mode={flowMode} onSwitch={onSwitch} /></div>
         </div>
       </div>
     </div>
