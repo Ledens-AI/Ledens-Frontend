@@ -90,7 +90,7 @@ before(async () => {
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql']) {
+  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '066_marketing_tipo_interesado.sql']) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
   }
   await q(`INSERT INTO marketing.properties (slug, title, locality, price_eur, status) VALUES ($1, 'Otro inmueble de prueba', 'Fuengirola', 250000, 'published')`, [OTHER]);
@@ -179,7 +179,7 @@ test('list: only what the table needs — no tokens, notes, booking links or fre
   assert.equal(total, 8);
   const maria = consultas.find((c) => c.id === ids.maria);
   assert.deepEqual(Object.keys(maria).sort(), [
-    'captured_at', 'email', 'full_name', 'has_note', 'id', 'language', 'mortgage_status', 'next_visit_at', 'next_visit_ends_at', 'phone',
+    'agency_name', 'buyer_type', 'captured_at', 'email', 'full_name', 'has_note', 'id', 'language', 'mortgage_status', 'next_visit_at', 'next_visit_ends_at', 'phone',
     'property_title', 'purchase_mode', 'purchase_timeframe', 'savings_range', 'slug', 'source', 'status', 'updated_at',
   ]);
   // Calificación = la ÚLTIMA (la anterior, «valorando», es historia); próxima visita = la siguiente confirmada.
@@ -680,4 +680,44 @@ test('logs: internal errors log only a code — never names, emails or phones', 
   } finally { console.error = orig; s.close(); }
   assert.ok(logged.length >= 6);
   assert.ok(logged.every((l) => !/maria|@|\+34|García/i.test(l)), logged.join('\n'));
+});
+
+// Al final: añade una inmobiliaria a los datos y las pruebas anteriores cuentan filas.
+test('agency: the panel shows who is an agency, filters by type, finds it by its name and counts it apart — never as a buyer with missing answers', async () => {
+  const key = 'agency';
+  const [c] = await q(`INSERT INTO marketing.contacts (full_name, email, phone) VALUES ('Lucía Ortega Ruiz', 'ventas@costacasas.example', '+34600999888') RETURNING id`);
+  const [i] = await q(
+    `INSERT INTO marketing.property_inquiries (property_id, contact_id, status, access_token_hash, captured_at, created_at, updated_at)
+     SELECT p.id, $2, 'pendiente_de_visita', $3, '2026-12-12T10:00:00Z', '2026-12-12T10:00:00Z', '2026-12-12T10:00:00Z' FROM marketing.properties p WHERE p.slug = $1 RETURNING id`,
+    [SLUG, c.id, `tokenhash-${key}`]);
+  ids[key] = i.id;
+  await q(`INSERT INTO marketing.buyer_qualifications (inquiry_id, buyer_type, agency_name, agency_message, created_at)
+           VALUES ($1, 'inmobiliaria', 'Costa Casas S.L.', 'Tenemos un comprador interesado.', '2026-12-12T10:00:00Z')`, [i.id]);
+
+  const all = await getJson('/admin/consultas?tam=100');
+  const row = all.consultas.find((x) => x.id === i.id);
+  assert.deepEqual([row.buyer_type, row.agency_name, row.purchase_mode, row.savings_range, row.purchase_timeframe], ['inmobiliaria', 'Costa Casas S.L.', null, null, null]);
+  // El texto libre del mensaje solo va en la ficha, no en la tabla.
+  assert.ok(!JSON.stringify(all).includes('comprador interesado'));
+  assert.ok(all.consultas.filter((x) => x.id !== i.id).every((x) => x.buyer_type === 'particular' && x.agency_name === null));
+
+  // Filtro por tipo, y la búsqueda encuentra a la inmobiliaria por su nombre comercial (sin tildes ni mayúsculas).
+  assert.deepEqual((await getJson('/admin/consultas?tipo=inmobiliaria')).consultas.map((x) => x.id), [i.id]);
+  assert.equal((await getJson('/admin/consultas?tipo=particular&tam=100')).total, all.total - 1);
+  assert.deepEqual((await getJson('/admin/consultas?q=COSTA%20casas')).consultas.map((x) => x.id), [i.id]);
+  assert.equal((await get('/admin/consultas?tipo=agencia')).status, 400);
+  // «Ahorros sin indicar» habla de compradores que no lo dijeron: una inmobiliaria no responde esa parte.
+  assert.ok(!(await getJson('/admin/consultas?ahorros=sin_indicar&tam=100')).consultas.some((x) => x.id === i.id));
+  // Las demás modalidades tampoco la incluyen.
+  assert.ok(!(await getJson('/admin/consultas?modalidad=contado&tam=100')).consultas.some((x) => x.id === i.id));
+
+  const d = await getJson(`/admin/consultas/${i.id}`);
+  assert.deepEqual([d.qualifications[0].buyer_type, d.qualifications[0].agency_name, d.qualifications[0].agency_message], ['inmobiliaria', 'Costa Casas S.L.', 'Tenemos un comprador interesado.']);
+
+  const s = await getJson('/admin/estadisticas');
+  const types = Object.fromEntries(s.buyer_types.map((x) => [x.value, x.inquiries]));
+  assert.deepEqual(types, { particular: all.total - 1, inmobiliaria: 1 });
+  assert.equal(s.buyer_types.find((x) => x.value === 'inmobiliaria').contacts, 1);
+  // Los totales por modalidad no cuentan a la inmobiliaria: no es una modalidad de compra más.
+  assert.equal(s.purchase_modes.reduce((n, x) => n + x.inquiries, 0), all.total - 1);
 });

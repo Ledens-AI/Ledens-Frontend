@@ -92,12 +92,13 @@
 .inm-field { display: grid; gap: 6px; }
 .inm-field label { font-weight: 600; font-size: 14.5px; color: var(--ledens-navy); }
 .inm-opt { font-weight: 400; color: var(--fg3); }
-.inm-form input[type=text], .inm-form input[type=email], .inm-form input[type=tel], .inm-form select {
+.inm-form input[type=text], .inm-form input[type=email], .inm-form input[type=tel], .inm-form select, .inm-form textarea {
   width: 100%; min-height: 50px; font: inherit; font-size: 16px; /* 16px: iOS no hace zoom al enfocar */ color: var(--fg1);
   padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--ink-200); background: #fff; outline: none; transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
-.inm-form input:focus-visible, .inm-form select:focus-visible { border-color: var(--ledens-blue); box-shadow: 0 0 0 3px rgba(85,103,174,0.22); }
-.inm-field.has-error input, .inm-field.has-error select { border-color: var(--danger); }
+.inm-form textarea { resize: vertical; line-height: 1.45; }
+.inm-form input:focus-visible, .inm-form select:focus-visible, .inm-form textarea:focus-visible { border-color: var(--ledens-blue); box-shadow: 0 0 0 3px rgba(85,103,174,0.22); }
+.inm-field.has-error input, .inm-field.has-error select, .inm-field.has-error textarea { border-color: var(--danger); }
 .inm-error { color: #B83C3C; font-size: 13.5px; }
 .inm-hint { color: var(--fg3); font-size: 13px; line-height: 1.45; }
 .inm-choices label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 14px; background: #fff; border: 1.5px solid var(--ink-200); border-radius: 12px; cursor: pointer; font-size: 15.5px; color: var(--ink-700); }

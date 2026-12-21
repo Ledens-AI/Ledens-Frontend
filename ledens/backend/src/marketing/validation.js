@@ -2,6 +2,7 @@
 // El servidor no se fía del navegador: repite aquí todas las reglas del frontend
 // (ledens/frontend/src/lib/inmuebleForm.js) y descarta lo que no corresponde.
 
+export const BUYER_TYPES = ['particular', 'inmobiliaria'];
 export const PURCHASE_MODES = ['contado', 'hipoteca', 'condicionada_venta', 'valorando'];
 export const SAVINGS_RANGES = ['lt_50k', '50k_75k', '75k_100k', '100k_150k', 'gt_150k', 'prefiero_comentarlo'];
 export const MORTGAGE_STATUSES = ['preaprobada', 'solicitando', 'sin_consultar'];
@@ -83,8 +84,24 @@ function oneOf(raw, allowed, code, field, message) {
   return raw;
 }
 
-/** Respuestas de precualificación. Lo que no aplica a la modalidad elegida se descarta. */
+export const AGENCY_MESSAGE_MAX = 1000;
+
+/**
+ * Respuestas de precualificación. Lo que no aplica se descarta: a la modalidad elegida (ahorros, hipoteca) y,
+ * en una inmobiliaria, todo lo económico (solo da su nombre y, si quiere, lo que desea contarnos).
+ * Sin `buyerType` es un particular (formularios cargados antes de este campo).
+ */
 export function validateQualification(input) {
+  const buyerType = input.buyerType === undefined || input.buyerType === null || input.buyerType === ''
+    ? 'particular' : oneOf(input.buyerType, BUYER_TYPES, 'buyer_type_invalid', 'buyerType', 'Indica si eres particular o inmobiliaria');
+  if (buyerType === 'inmobiliaria') {
+    const agencyName = cleanText(input.agencyName, 121);
+    if (!agencyName) bad('agency_name_required', 'agencyName', 'Indica el nombre de la inmobiliaria');
+    if (agencyName.length < 2 || agencyName.length > 120) bad('agency_name_invalid', 'agencyName', 'El nombre de la inmobiliaria no es válido');
+    const message = cleanNote(input.agencyMessage);
+    if (message.length > AGENCY_MESSAGE_MAX) bad('agency_message_invalid', 'agencyMessage', `Resume el mensaje en ${AGENCY_MESSAGE_MAX} caracteres como máximo`);
+    return { buyerType, agencyName, agencyMessage: message || null, purchaseMode: null, savingsRange: null, mortgageStatus: null, purchaseTimeframe: null };
+  }
   const purchaseMode = oneOf(input.purchaseMode, PURCHASE_MODES, 'purchase_mode_invalid', 'purchaseMode', 'Elige cómo piensas comprar');
   const purchaseTimeframe = oneOf(input.purchaseTimeframe, TIMEFRAMES, 'timeframe_invalid', 'purchaseTimeframe', 'Elige el plazo previsto de compra');
   let savingsRange = null;
@@ -95,7 +112,7 @@ export function validateQualification(input) {
   if (purchaseMode === 'hipoteca') {
     mortgageStatus = oneOf(input.mortgageStatus, MORTGAGE_STATUSES, 'mortgage_invalid', 'mortgageStatus', 'Indica cómo va tu financiación');
   }
-  return { purchaseMode, savingsRange, mortgageStatus, purchaseTimeframe };
+  return { buyerType, agencyName: null, agencyMessage: null, purchaseMode, savingsRange, mortgageStatus, purchaseTimeframe };
 }
 
 /** Las dos casillas son opcionales y llegan como booleanos estrictos. */
