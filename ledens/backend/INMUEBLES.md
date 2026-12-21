@@ -10,7 +10,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Visitas) | `frontend/src/components/plataforma/inmuebles/`, estilos `frontend/src/styles/inmuebles-admin.css`; solo rol `admin` |
 | SEO dinámico (título, descripción, canonical, Open Graph, JSON-LD) | `backend/src/marketing/seo.js`, `GET /api/inmuebles/seo[/:slug]` (shell del SPA con la `<head>` ya resuelta). Textos propios o generados por defecto con los datos guardados |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage |
-| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha) y `066_marketing_tipo_interesado.sql` (particular o inmobiliaria) |
+| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha) y `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) |
 | Lógica | `backend/src/marketing/` (gestión: `properties`, `fields`, `readiness`, `publicView`, `files`, `images`, `assets`, `storage`, `seo`, `labels`, `common`; consultas: `validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`, `admin`) |
 | API | `backend/src/routes/inmuebles.js` (público + consultas + webhook + panel comercial) y `backend/src/routes/inmueblesAdmin.js` (gestión de fichas) |
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Agenda de visitas, Captación) | `frontend/src/components/plataforma/inmuebles/` (gestión: `Lista`, `Editor`, `apiPropiedades.js`, estilos `inmuebles-admin.css`; comercial: `Interesados`, `Agenda`, `Captacion`, `api.js`, estilos `inmueblesAdmin.css`); solo rol `admin` |
@@ -221,7 +221,7 @@ Tres módulos opcionales del diseño «Ficha de inmueble» que se editan en el p
 
 Todo vale `NULL` hasta que se escribe y la web no pinta el módulo vacío; nunca hay texto de relleno. La API pública devuelve `highlights`, `nearby` y `renovation` (esta última `null` si no está activada o no hay nada que mostrar). Las fotos de antes/después no se repiten en la galería.
 
-## Particular o inmobiliaria (migración 066)
+## Particular o inmobiliaria (migración 067)
 
 El formulario de la visita pregunta primero **quién consulta**: un particular (por defecto) o una inmobiliaria.
 
