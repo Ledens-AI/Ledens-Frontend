@@ -129,6 +129,9 @@ export class FinanceService {
  // a provisional material payment (026) not replaced, or a «Documento pendiente de
  // desglose» (the line 10000 envelope of storeInvoiceLines).
  async pendingSegregation(c,r){
+   // A Pago de servicios (066) is assignable at once, provisional or not: a service has no
+   // products to segregate, only a material waits for them.
+   if(r.category==='subcontract')return false;
    if(r.invoice_line_id&&(await c.query('SELECT 1 FROM ledens.invoice_lines WHERE id=$1 AND line_number=10000',[r.invoice_line_id])).rows.length)return true;
    if(!r.material_id||!(await c.query("SELECT to_regclass('ledens.provisional_material_payments') IS NOT NULL ok")).rows[0].ok)return false;
    return (await c.query('SELECT 1 FROM ledens.provisional_material_payments WHERE material_id=$1 AND replaced_at IS NULL',[r.material_id])).rows.length>0;
