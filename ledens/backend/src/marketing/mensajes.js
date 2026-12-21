@@ -128,7 +128,7 @@ export async function staffMessage(pool, alert) {
   const r = (await pool.query(
     `SELECT i.id, i.status, i.utm_source, i.utm_medium, i.utm_campaign, p.slug, p.title,
             c.full_name, c.email, c.phone, c.language,
-            q.purchase_mode, q.purchase_timeframe,
+            q.buyer_type, q.agency_name, q.purchase_mode, q.purchase_timeframe,
             a.starts_at, a.status AS appt_status
        FROM marketing.property_inquiries i
        JOIN marketing.properties p ON p.id = i.property_id
@@ -140,7 +140,10 @@ export async function staffMessage(pool, alert) {
   const rows = [
     row('Inmueble', r.title), row('Nombre', r.full_name), row('Teléfono', r.phone), row('Correo', r.email),
     row('Idioma', r.language === 'en' ? 'Inglés' : 'Español'),
-    row('Modalidad de compra', MODES[r.purchase_mode]), row('Plazo previsto', TIMEFRAMES[r.purchase_timeframe]),
+    // Una inmobiliaria no responde la parte de compra; lo que quiere contarnos solo está en el panel (texto libre).
+    ...(r.buyer_type === 'inmobiliaria'
+      ? [row('Tipo de interesado', 'Inmobiliaria'), row('Inmobiliaria', r.agency_name)]
+      : [row('Tipo de interesado', 'Particular'), row('Modalidad de compra', MODES[r.purchase_mode]), row('Plazo previsto', TIMEFRAMES[r.purchase_timeframe])]),
     row('Origen', [r.utm_source, r.utm_medium, r.utm_campaign].filter(Boolean).join(' / ') || 'directo / sin parámetros'),
     row('Estado comercial', r.status),
   ];

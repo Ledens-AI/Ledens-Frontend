@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ContactLinks, ModeBadge, StatusBadge } from './parts.jsx';
+import { BuyerBadge, ContactLinks, StatusBadge } from './parts.jsx';
 import EstadoDialog from './EstadoDialog.jsx';
 import Ficha from './Ficha.jsx';
 import {
-  EMPTY_FILTERS, MODE, MORTGAGE, SAVINGS, STATUS, STATUS_IDS, TIMEFRAME, activeFilters, fmtDate, fmtDateTime, fmtTime, mortgageInfo, savingsLabel,
+  BUYER_TYPE, EMPTY_FILTERS, MODE, MORTGAGE, SAVINGS, STATUS, STATUS_IDS, TIMEFRAME, activeFilters, fmtDate, fmtDateTime, fmtTime, mortgageInfo, savingsLabel,
   sourceLabel, statusInfo, telUrl, timeframeLabel,
 } from './format.js';
 import { num } from '../finanzas/format.js';
@@ -103,7 +103,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
 
       <div className="fin-card">
         <div className="imb-searchrow">
-          <label className="fin-field"><span>Buscar por nombre, teléfono o correo</span>
+          <label className="fin-field"><span>Buscar por nombre, inmobiliaria, teléfono o correo</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ej. García, 600 111 222 o maria@…" maxLength={100} autoComplete="off" /></label>
           <label className="fin-field" style={{ flex: '0 1 250px' }}><span>Ordenar por</span>
             <select value={`${sort.orden}:${sort.dir}`} onChange={(e) => { const [orden, dir] = e.target.value.split(':'); setSort({ orden, dir }); setPage(1); }}>
@@ -119,6 +119,9 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
           <label className="fin-field"><span>Estado comercial</span>
             <select value={filters.estado} onChange={setFilter('estado')}><option value="">Todos</option>
               {STATUS_IDS.map((id) => <option key={id} value={id}>{STATUS[id].label}</option>)}</select></label>
+          <label className="fin-field"><span>Tipo de interesado</span>
+            <select value={filters.tipo} onChange={setFilter('tipo')}><option value="">Todos</option>
+              {Object.entries(BUYER_TYPE).map(([id, b]) => <option key={id} value={id}>{b.label}</option>)}</select></label>
           <label className="fin-field"><span>Modalidad de compra</span>
             <select value={filters.modalidad} onChange={setFilter('modalidad')}><option value="">Todas</option>
               {Object.entries(MODE).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}</select></label>
@@ -155,7 +158,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
             <div className="fin-table-wrap imb-table-wrap"><table className="fin-table">
               <caption className="fin-sr">Interesados en inmuebles</caption>
               <thead><tr>
-                <th>Nombre y apellidos</th><th>Inmueble</th><th>Teléfono</th><th>Correo electrónico</th><th>Origen</th><th>Modalidad</th><th>Ahorros</th>
+                <th>Nombre y apellidos</th><th>Inmueble</th><th>Teléfono</th><th>Correo electrónico</th><th>Origen</th><th>Tipo / modalidad</th><th>Ahorros</th>
                 <th>Hipoteca</th><th>Plazo</th>
                 <SortHead col="estado" label="Estado comercial" sort={sort} onSort={onSort} />
                 <SortHead col="visita" label="Próxima visita" sort={sort} onSort={onSort} />
@@ -166,12 +169,12 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                 const mort = mortgageInfo(r.mortgage_status);
                 return (
                   <tr key={r.id} className="imb-row" onClick={() => setOpen({ id: r.id })}>
-                    <td><button type="button" className="imb-link" onClick={(e) => { e.stopPropagation(); setOpen({ id: r.id }); }}>{r.full_name}</button>{r.language === 'en' ? <span className="imb-sub">Prefiere inglés</span> : null}</td>
+                    <td><button type="button" className="imb-link" onClick={(e) => { e.stopPropagation(); setOpen({ id: r.id }); }}>{r.full_name}</button>{r.agency_name ? <span className="imb-sub"><i className="ri-building-2-line"></i> {r.agency_name}</span> : null}{r.language === 'en' ? <span className="imb-sub">Prefiere inglés</span> : null}</td>
                     <td className="fin-ellipsis" title={r.property_title}>{r.property_title}</td>
                     <td className="fin-nowrap"><a href={telUrl(r.phone) || undefined} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>{r.phone}</a></td>
                     <td className="fin-ellipsis" title={r.email}>{r.email}</td>
                     <td className="fin-nowrap">{sourceLabel(r.source)}</td>
-                    <td><ModeBadge id={r.purchase_mode} /></td>
+                    <td><BuyerBadge r={r} /></td>
                     <td className="fin-nowrap">{savingsLabel(r.savings_range) || <span className="fin-muted">—</span>}</td>
                     <td>{mort ? <Badge bg={mort.bg} fg={mort.fg}>{mort.label}</Badge> : <span className="fin-muted">—</span>}</td>
                     <td className="fin-nowrap">{timeframeLabel(r.purchase_timeframe) || '—'}</td>
@@ -189,10 +192,10 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
               return (
                 <div key={r.id} className="imb-card" role="listitem">
                   <div className="imb-card-head">
-                    <div><button type="button" className="imb-link" onClick={() => setOpen({ id: r.id })}>{r.full_name}</button><span className="imb-sub">{r.property_title}</span></div>
+                    <div><button type="button" className="imb-link" onClick={() => setOpen({ id: r.id })}>{r.full_name}</button><span className="imb-sub">{r.agency_name ? `${r.agency_name} · ` : ''}{r.property_title}</span></div>
                     <StatusBadge id={r.status} />
                   </div>
-                  <div className="imb-card-meta"><ModeBadge id={r.purchase_mode} />{mort ? <Badge bg={mort.bg} fg={mort.fg}>{mort.label}</Badge> : null}</div>
+                  <div className="imb-card-meta"><BuyerBadge r={r} />{mort ? <Badge bg={mort.bg} fg={mort.fg}>{mort.label}</Badge> : null}</div>
                   <dl className="imb-card-dl">
                     <dt>Teléfono</dt><dd>{r.phone}</dd>
                     <dt>Correo</dt><dd>{r.email}</dd>

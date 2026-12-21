@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { ContactLinks, ModeBadge } from './parts.jsx';
+import { BuyerBadge, ContactLinks } from './parts.jsx';
 import Ficha from './Ficha.jsx';
 import { dayLabel, fmtTime, visitInfo } from './format.js';
 import { num } from '../finanzas/format.js';
@@ -72,8 +72,8 @@ export default function Agenda({ toast, readOnly, inmueble = '' }) {
                     <span className="imb-time">{fmtTime(c.starts_at)}</span>
                     <div className="imb-visit-main">
                       <button type="button" className="imb-link" onClick={() => setOpen({ id: c.inquiry_id })}>{c.full_name}</button>
-                      <span className="imb-sub">{c.property_title} · {c.phone}</span>
-                      <span className="imb-visit-meta"><ModeBadge id={c.purchase_mode} /><Badge bg={v.bg} fg={v.fg} icon={v.icon}>{v.label}</Badge>{past ? <span className="fin-muted" style={{ fontSize: 12 }}>Ya pasada</span> : null}</span>
+                      <span className="imb-sub">{c.agency_name ? `${c.agency_name} · ` : ''}{c.property_title} · {c.phone}</span>
+                      <span className="imb-visit-meta"><BuyerBadge r={c} /><Badge bg={v.bg} fg={v.fg} icon={v.icon}>{v.label}</Badge>{past ? <span className="fin-muted" style={{ fontSize: 12 }}>Ya pasada</span> : null}</span>
                     </div>
                     <ContactLinks phone={c.phone} />
                   </li>

@@ -119,7 +119,7 @@ before(async () => {
     pool = { query: (...a) => db.query(...a), connect: async () => ({ query: (...a) => db.query(...a), release() {} }) };
   }
   await db.exec(schema);
-  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql']) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
+  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '067_marketing_tipo_interesado.sql']) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
   svc = new InmueblesService(pool, { env: ENV, now: () => clock });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: ENV }));
@@ -161,7 +161,7 @@ test('validation: contact data, conditional answers and attribution are cleaned 
   assert.throws(() => validateInquiry(form({ purchaseMode: 'hipoteca', mortgageStatus: undefined })), { code: 'mortgage_invalid' });
   // Contado: no se guardan ahorros ni hipoteca aunque el cliente los envíe.
   const cash = validateInquiry(form({ purchaseMode: 'contado' })).qualification;
-  assert.deepEqual(cash, { purchaseMode: 'contado', savingsRange: null, mortgageStatus: null, purchaseTimeframe: '1_3m' });
+  assert.deepEqual(cash, { buyerType: 'particular', agencyName: null, agencyMessage: null, purchaseMode: 'contado', savingsRange: null, mortgageStatus: null, purchaseTimeframe: '1_3m' });
   // Sin hipoteca no hay estado de hipoteca; los ahorros son opcionales.
   const val = validateInquiry(form({ purchaseMode: 'valorando', savingsRange: '' })).qualification;
   assert.equal(val.mortgageStatus, null);
@@ -228,6 +228,26 @@ test('inquiry: after verifying the email it stores contact, qualification, attri
   assert.ok(v.verified_at && v.consumed_at);
   assert.equal(v.pending_payload, null);
   assert.equal(v.otp_hash, null);
+});
+
+test('validation: an agency gives its name and, if it wants, a message — never economic answers; the type is a closed list', () => {
+  const agency = validateInquiry(form({ buyerType: 'inmobiliaria', agencyName: '  Costa   Casas  S.L. ', agencyMessage: ' Tenemos un cliente\r\n\r\n\r\ninteresado. ' })).qualification;
+  assert.deepEqual(agency, { buyerType: 'inmobiliaria', agencyName: 'Costa Casas S.L.', agencyMessage: 'Tenemos un cliente\n\ninteresado.',
+    purchaseMode: null, savingsRange: null, mortgageStatus: null, purchaseTimeframe: null });
+  // Aunque el cliente envíe respuestas económicas, una inmobiliaria no las guarda; el mensaje es opcional.
+  const bare = validateInquiry({ ...form({ buyerType: 'inmobiliaria', agencyName: 'Costa Casas', purchaseMode: 'contado', savingsRange: 'gt_150k' }) }).qualification;
+  assert.equal(bare.agencyMessage, null);
+  assert.equal(bare.purchaseMode, null);
+  assert.equal(bare.savingsRange, null);
+  assert.throws(() => validateInquiry(form({ buyerType: 'inmobiliaria' })), { code: 'agency_name_required', field: 'agencyName' });
+  assert.throws(() => validateInquiry(form({ buyerType: 'inmobiliaria', agencyName: 'X' })), { code: 'agency_name_invalid' });
+  assert.throws(() => validateInquiry(form({ buyerType: 'inmobiliaria', agencyName: 'Costa Casas', agencyMessage: 'a'.repeat(1001) })), { code: 'agency_message_invalid' });
+  assert.throws(() => validateInquiry(form({ buyerType: 'comprador' })), { code: 'buyer_type_invalid', field: 'buyerType' });
+  // Un particular conserva todas sus reglas y descarta lo de la inmobiliaria; sin tipo (formulario antiguo) es particular.
+  assert.throws(() => validateInquiry(form({ buyerType: 'particular', purchaseTimeframe: undefined })), { code: 'timeframe_invalid' });
+  const part = validateInquiry(form({ buyerType: 'particular', agencyName: 'Costa Casas', agencyMessage: 'hola' })).qualification;
+  assert.deepEqual([part.buyerType, part.agencyName, part.agencyMessage, part.purchaseMode], ['particular', null, null, 'hipoteca']);
+  assert.equal(validateInquiry(form()).qualification.buyerType, 'particular');
 });
 
 test('inquiry: verifying again does not duplicate people; consents are independent and never withdrawn by omission', async () => {
@@ -972,4 +992,38 @@ test('admin: personal and financial data only for admins; status changes are aud
   ]);
   // Y el panel público de estado no expone nada de esto.
   assert.equal((await fetch(`${base}/api/inmuebles/consultas`)).status, 404);
+});
+
+// Al final: estas pruebas añaden contactos y las anteriores cuentan filas.
+test('inquiry: an agency is stored as such — name and message, no economic answers — and gets the same booking link as anyone', async () => {
+  const email = 'ventas@costacasas.example';
+  const { res, body } = await flow({ email, fullName: 'Lucía Ortega Ruiz', buyerType: 'inmobiliaria', agencyName: 'Costa Casas S.L.', agencyMessage: 'Tenemos un comprador y una propuesta de colaboración.' }, { as: email });
+  assert.equal(res.status, 200);
+  // La cita se gestiona con la misma reserva de Cal.com que la visita de un particular.
+  assert.equal(body.status, 'pendiente_de_visita');
+  assert.equal(new URL(body.booking.url).origin + new URL(body.booking.url).pathname, 'https://cal.com/ledens/visita-diamante');
+  const [ql] = await q('SELECT * FROM marketing.buyer_qualifications ORDER BY created_at DESC, id DESC LIMIT 1');
+  assert.deepEqual([ql.buyer_type, ql.agency_name, ql.agency_message], ['inmobiliaria', 'Costa Casas S.L.', 'Tenemos un comprador y una propuesta de colaboración.']);
+  assert.deepEqual([ql.purchase_mode, ql.savings_range, ql.mortgage_status, ql.purchase_timeframe], [null, null, null, null]);
+  // «Mi consulta» devuelve el tipo para que el formulario y los textos de la cita se retomen igual.
+  const m = await (await mine(email)).json();
+  assert.deepEqual([m.exists, m.buyerType, m.agencyName], [true, 'inmobiliaria', 'Costa Casas S.L.']);
+  // El aviso interno dice que es una inmobiliaria, sin el texto libre (solo está en el panel).
+  const [alert] = await q(`SELECT * FROM ledens.transaction_alerts WHERE event_type = 'property_inquiry' ORDER BY created_at DESC LIMIT 1`);
+  const mail = await staffMessage(pool, alert);
+  assert.match(mail.html, /Inmobiliaria/);
+  assert.match(mail.html, /Costa Casas S\.L\./);
+  assert.doesNotMatch(mail.html, /propuesta de colaboración/);
+  assert.doesNotMatch(mail.html, /Modalidad de compra/);
+});
+
+test('database: an agency row can never carry economic answers and a particular row always has them', async () => {
+  const [{ id: inquiry_id }] = await q('SELECT id FROM marketing.property_inquiries LIMIT 1');
+  const ins = (cols, vals) => db.query(`INSERT INTO marketing.buyer_qualifications (inquiry_id, ${cols}) VALUES ($1, ${vals})`, [inquiry_id]);
+  await assert.rejects(ins('buyer_type, agency_name, purchase_mode', `'inmobiliaria', 'Costa Casas', 'contado'`), /buyer_qualifications_type_ck|check/i);
+  await assert.rejects(ins('buyer_type, purchase_mode', `'inmobiliaria', NULL`), /buyer_qualifications_type_ck|check/i); // sin nombre
+  await assert.rejects(ins('buyer_type', `'particular'`), /buyer_qualifications_type_ck|check/i); // sin respuestas
+  await assert.rejects(ins('buyer_type, purchase_mode, purchase_timeframe, agency_name', `'particular', 'contado', '1_3m', 'Costa Casas'`), /buyer_qualifications_type_ck|check/i);
+  await assert.rejects(ins('buyer_type, agency_name', `'otro', 'Costa Casas'`), /check/i);
+  await ins('buyer_type, agency_name', `'inmobiliaria', 'Costa Casas'`); // válida
 });

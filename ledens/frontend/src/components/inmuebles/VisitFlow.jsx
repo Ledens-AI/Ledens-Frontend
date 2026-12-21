@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { CONSENT_VERSION, consents as consentTexts } from '../../data/inmuebles.js';
 import {
-  MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateForm, verifyErrorAction, visitPath,
+  BUYER_TYPES, MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isAgency, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateForm, verifyErrorAction, visitPath,
 } from '../../lib/inmuebleForm.js';
 import { getAttribution } from '../../lib/attribution.js';
 import Icon from './Icons.jsx';
@@ -42,7 +42,9 @@ const TXT = {
     codeLabel: 'Código de verificación', codeHint: (m) => `Es válido durante ${m} minutos.`, verifyBtn: 'Verificar y continuar', verifying: 'Verificando…',
     resend: 'Enviar un código nuevo', resendIn: (n) => `Podrás pedir otro código en ${n} s`, resending: 'Enviando…', resent: 'Te hemos enviado un código nuevo. Solo vale el más reciente.',
     fixEmail: 'Corregir mis datos', verifyNote: 'Verificar el correo no supone aceptar comunicaciones comerciales.',
-    errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', phone: 'El teléfono no es válido' },
+    buyerType: '¿Quién consulta?', buyerTypes: { particular: 'Soy un particular', inmobiliaria: 'Soy una inmobiliaria' },
+    agencyName: 'Nombre de la inmobiliaria', agencyMessage: '¿Qué quieres contarnos?', agencyMessageHint: 'Por ejemplo, si tienes un comprador interesado o una propuesta de colaboración. Lo veremos antes de la cita.',
+    errors: { required: 'Este dato es obligatorio', name: 'Indica tu nombre y apellidos', phone: 'El teléfono no es válido', agency: 'Indica el nombre de la inmobiliaria', message: 'El mensaje es demasiado largo (máximo 1.000 caracteres)' },
     fix: 'Revisa los campos marcados.',
     previewOnly: 'Vista previa: el formulario no envía consultas desde aquí.',
     server: {
@@ -68,6 +70,17 @@ const TXT = {
     manage: 'Cambiar o cancelar la visita',
     notReservation: 'La visita no es una reserva del inmueble ni supone ningún compromiso contractual.',
     whatsapp: 'Escríbenos por WhatsApp',
+    // Textos que cambian cuando quien consulta es una inmobiliaria: lo que se agenda es una cita, no una visita.
+    agency: {
+      kicker: 'Concertar cita', title: 'Reserva tu cita',
+      intro: 'Déjanos los datos de la inmobiliaria y de la persona de contacto, y cuéntanos brevemente qué quieres plantearnos. Después podrás elegir el día y la hora de la cita. No pedimos documentación ni datos bancarios.',
+      fullName: 'Persona de contacto (nombre y apellidos)', phone: 'Teléfono de contacto (con prefijo si es extranjero)', contact: 'Inmobiliaria y persona de contacto',
+      accountHint: 'Usaremos el correo de tu cuenta para la cita.',
+      bookingIntro: 'Correo verificado. Citas de 30 minutos. Estos son los huecos realmente disponibles:', calTitle: 'Calendario de citas',
+      receivedTitle: 'Hemos recibido tu solicitud', received: 'Todavía no podemos mostrarte el calendario de citas. Te contactaremos lo antes posible para acordar el día y la hora.',
+      confirmedTitle: 'Cita confirmada', confirmedMail: 'Te hemos enviado la confirmación por correo y te recordaremos la cita 24 horas antes.',
+      manage: 'Cambiar o cancelar la cita', notReservation: 'La cita no supone ningún compromiso contractual.',
+    },
   },
   en: {
     kicker: 'Book a viewing', title: 'Book your viewing',
@@ -95,7 +108,9 @@ const TXT = {
     codeLabel: 'Verification code', codeHint: (m) => `It is valid for ${m} minutes.`, verifyBtn: 'Verify and continue', verifying: 'Verifying…',
     resend: 'Send a new code', resendIn: (n) => `You can ask for another code in ${n} s`, resending: 'Sending…', resent: 'We have sent you a new code. Only the latest one works.',
     fixEmail: 'Correct my details', verifyNote: 'Verifying your email does not mean accepting marketing communications.',
-    errors: { required: 'This field is required', name: 'Please enter your first name and surname', phone: 'The phone number is not valid' },
+    buyerType: 'Who is enquiring?', buyerTypes: { particular: 'I am a private individual', inmobiliaria: 'I am a real estate agency' },
+    agencyName: 'Agency name', agencyMessage: 'What would you like to tell us?', agencyMessageHint: 'For example, if you have an interested buyer or a collaboration proposal. We will read it before the meeting.',
+    errors: { required: 'This field is required', name: 'Please enter your first name and surname', phone: 'The phone number is not valid', agency: 'Please enter the agency name', message: 'The message is too long (1,000 characters maximum)' },
     fix: 'Please check the highlighted fields.',
     previewOnly: 'Preview: the form does not send enquiries from here.',
     server: {
@@ -121,6 +136,16 @@ const TXT = {
     manage: 'Change or cancel the viewing',
     notReservation: 'A viewing is not a reservation of the property and creates no contractual commitment.',
     whatsapp: 'Message us on WhatsApp',
+    agency: {
+      kicker: 'Book a meeting', title: 'Book your meeting',
+      intro: 'Leave us the agency and contact person details and tell us briefly what you would like to discuss. Then you can pick the day and time of the meeting. We do not ask for documents or bank details.',
+      fullName: 'Contact person (full name)', phone: 'Contact phone (with country code if abroad)', contact: 'Agency and contact person',
+      accountHint: 'We will use your account email for the meeting.',
+      bookingIntro: 'Email verified. Meetings last 30 minutes. These are the slots that are actually available:', calTitle: 'Meeting calendar',
+      receivedTitle: 'We have received your request', received: 'We cannot show the meeting calendar yet. We will contact you as soon as possible to agree a day and time.',
+      confirmedTitle: 'Meeting confirmed', confirmedMail: 'We have emailed you the confirmation and we will remind you 24 hours before.',
+      manage: 'Change or cancel the meeting', notReservation: 'A meeting creates no contractual commitment.',
+    },
   },
 };
 
@@ -159,11 +184,12 @@ function RadioGroup({ name, legend, options, labels, value, onChange, error }) {
 }
 
 export default function VisitFlow({ property, preview = false }) {
-  const t = useT(TXT);
+  const base = useT(TXT);
   const { lang, locale } = useI18n();
   const { user, loading: authLoading, refresh } = useAuth();
   const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed (sin cuenta: se muestra la puerta)
   const [form, setForm] = useState(() => emptyForm(user));
+  const t = isAgency(form) ? { ...base, ...base.agency } : base; // una inmobiliaria agenda una cita, no una visita
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -204,7 +230,8 @@ export default function VisitFlow({ property, preview = false }) {
       if (stop) return;
       if (status === 401) { refresh(); return; }
       if (ok && data?.exists) {
-        setForm((f) => ({ ...f, fullName: data.contact?.fullName || f.fullName, phone: data.contact?.phone || f.phone }));
+        setForm((f) => ({ ...f, fullName: data.contact?.fullName || f.fullName, phone: data.contact?.phone || f.phone,
+          buyerType: BUYER_TYPES.includes(data.buyerType) ? data.buyerType : f.buyerType, agencyName: data.agencyName || f.agencyName }));
         apply(data);
       }
     }).catch(() => {}).finally(() => { if (!stop) setResumed(true); });
@@ -272,7 +299,8 @@ export default function VisitFlow({ property, preview = false }) {
       if (!ok) {
         if (status === 401) { setServerError(t.server.login_required); refresh(); return; }
         if (status === 400 && data?.field && data?.code) {
-          setErrors({ [data.field]: data.code.startsWith('email') ? 'email' : data.code.startsWith('phone') ? 'phone' : data.code.startsWith('name') ? 'name' : 'required' });
+          setErrors({ [data.field]: data.code.startsWith('email') ? 'email' : data.code.startsWith('phone') ? 'phone' : data.code.startsWith('name') ? 'name'
+            : data.code === 'agency_name_invalid' ? 'agency' : data.code === 'agency_message_invalid' ? 'message' : 'required' });
           setServerError(t.fix);
         } else {
           setServerError(t.server[data?.code] || (status === 503 ? t.server.db_unavailable : t.server.internal));
@@ -392,11 +420,20 @@ export default function VisitFlow({ property, preview = false }) {
 
       {user && resumed && step === 'form' && (
         <form className="inm-form" onSubmit={onSubmit} noValidate>
+          <RadioGroup name="buyerType" legend={base.buyerType} options={BUYER_TYPES} labels={base.buyerTypes} value={form.buyerType}
+            onChange={(v) => { clearError('buyerType'); setForm((f) => ({ ...f, buyerType: v })); }} error={e('buyerType')} />
+
           <p className="inm-intro">{t.intro}</p>
           {serverError && <div className="inm-alert" role="alert">{serverError}</div>}
 
           <fieldset className="inm-group">
             <legend>{t.contact}</legend>
+            {isAgency(form) && (
+              <Field id="f-agencyName" label={t.agencyName} error={e('agencyName')}>
+                <input id="f-agencyName" name="agencyName" type="text" autoComplete="organization" value={form.agencyName} onChange={set('agencyName')} maxLength={120}
+                  aria-invalid={!!errors.agencyName} aria-describedby={errors.agencyName ? 'f-agencyName-err' : undefined} />
+              </Field>
+            )}
             <Field id="f-fullName" label={t.fullName} error={e('fullName')}>
               <input id="f-fullName" name="fullName" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} maxLength={120}
                 aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'f-fullName-err' : undefined} />
@@ -410,6 +447,14 @@ export default function VisitFlow({ property, preview = false }) {
             </Field>
           </fieldset>
 
+          {isAgency(form) && (
+            <Field id="f-agencyMessage" label={<>{t.agencyMessage} <span className="inm-opt">{t.optional}</span></>} error={e('agencyMessage')} hint={t.agencyMessageHint}>
+              <textarea id="f-agencyMessage" name="agencyMessage" rows={4} maxLength={1000} value={form.agencyMessage} onChange={set('agencyMessage')}
+                aria-invalid={!!errors.agencyMessage} aria-describedby={errors.agencyMessage ? 'f-agencyMessage-err' : undefined} />
+            </Field>
+          )}
+
+          {!isAgency(form) && (<>
           <RadioGroup name="purchaseMode" legend={t.mode} options={PURCHASE_MODES} labels={t.modes} value={form.purchaseMode}
             onChange={(v) => { clearError('purchaseMode'); setForm((f) => ({ ...f, purchaseMode: v, ...(asksMortgage(v) ? {} : { mortgageStatus: '' }), ...(asksSavings(v) ? {} : { savingsRange: '' }) })); }} error={e('purchaseMode')} />
 
@@ -434,6 +479,7 @@ export default function VisitFlow({ property, preview = false }) {
               {TIMEFRAMES.map((o) => <option key={o} value={o}>{t.timeframes[o]}</option>)}
             </select>
           </Field>
+          </>)}
 
           <div className="inm-legal">
             <p><Icon name="shield" size={16} /> {t.notice(privacyLink)}</p>

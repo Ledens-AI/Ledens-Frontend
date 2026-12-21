@@ -1,7 +1,7 @@
 import { audit } from '../db/audit.js';
 import { HttpError } from './errors.js';
 import {
-  CONSENT_PURPOSES, INQUIRY_STATUSES, MORTGAGE_STATUSES, NOTE_MAX, PURCHASE_MODES, SAVINGS_RANGES,
+  BUYER_TYPES, CONSENT_PURPOSES, INQUIRY_STATUSES, MORTGAGE_STATUSES, NOTE_MAX, PURCHASE_MODES, SAVINGS_RANGES,
   TIMEFRAMES, WITHDRAWAL_VIAS, cleanNote,
 } from './validation.js';
 
@@ -33,7 +33,7 @@ const FROM = `
   JOIN marketing.properties p ON p.id = i.property_id
   JOIN marketing.contacts c ON c.id = i.contact_id
   LEFT JOIN LATERAL (
-    SELECT purchase_mode, savings_range, mortgage_status, purchase_timeframe
+    SELECT buyer_type, agency_name, purchase_mode, savings_range, mortgage_status, purchase_timeframe
       FROM marketing.buyer_qualifications WHERE inquiry_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
   LEFT JOIN LATERAL (
     SELECT starts_at, ends_at FROM marketing.appointments
@@ -72,6 +72,7 @@ export function parseFilters(query = {}) {
     q: text(q, 'q', 100),
     inmueble,
     estado: choice(q, 'estado', INQUIRY_STATUSES),
+    tipo: choice(q, 'tipo', BUYER_TYPES),
     modalidad: choice(q, 'modalidad', PURCHASE_MODES),
     ahorros: choice(q, 'ahorros', [...SAVINGS_RANGES, 'sin_indicar']),
     hipoteca: choice(q, 'hipoteca', [...MORTGAGE_STATUSES, 'no_aplica']),
@@ -91,8 +92,10 @@ function scope(filters, now) {
   const f = filters;
   if (f.inmueble) where.push(`p.slug = ${add(f.inmueble)}`);
   if (f.estado) where.push(`i.status = ${add(f.estado)}`);
+  if (f.tipo) where.push(`q.buyer_type = ${add(f.tipo)}`);
   if (f.modalidad) where.push(`q.purchase_mode = ${add(f.modalidad)}`);
-  if (f.ahorros) where.push(f.ahorros === 'sin_indicar' ? 'q.savings_range IS NULL' : `q.savings_range = ${add(f.ahorros)}`);
+  // Una inmobiliaria no responde la parte económica: no cuenta como «ahorros sin indicar».
+  if (f.ahorros) where.push(f.ahorros === 'sin_indicar' ? `(q.buyer_type = 'particular' AND q.savings_range IS NULL)` : `q.savings_range = ${add(f.ahorros)}`);
   if (f.hipoteca) where.push(f.hipoteca === 'no_aplica' ? 'q.mortgage_status IS NULL' : `q.mortgage_status = ${add(f.hipoteca)}`);
   if (f.plazo) where.push(`q.purchase_timeframe = ${add(f.plazo)}`);
   if (f.origen) where.push(`${SOURCE} = ${add(f.origen)}`);
@@ -103,7 +106,7 @@ function scope(filters, now) {
   if (f.visitas === 'sin') where.push('nv.starts_at IS NULL');
   if (f.q) {
     const term = add(`%${escapeLike(fold(f.q.trim()))}%`);
-    const parts = [`${FOLD('c.full_name')} LIKE ${term}`, `${FOLD('c.email')} LIKE ${term}`];
+    const parts = [`${FOLD('c.full_name')} LIKE ${term}`, `${FOLD('c.email')} LIKE ${term}`, `${FOLD('q.agency_name')} LIKE ${term}`];
     const digits = f.q.replace(/\D/g, '');
     if (digits.length >= 3) parts.push(`regexp_replace(c.phone, '\\D', '', 'g') LIKE ${add(`%${digits}%`)}`);
     where.push(`(${parts.join(' OR ')})`);
@@ -154,7 +157,7 @@ export async function list(pool, query, now) {
             c.full_name, c.email, c.phone, c.language,
             ${SOURCE} AS source, ${CAPTURED} AS captured_at, i.updated_at,
             (i.internal_note IS NOT NULL) AS has_note,
-            q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
+            q.buyer_type, q.agency_name, q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
             nv.starts_at AS next_visit_at, nv.ends_at AS next_visit_ends_at
        ${FROM} ${whereSql}
       ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params);
@@ -212,7 +215,7 @@ export async function detail(pool, id, now) {
       WHERE i.id = $1`, [id])).rows[0];
   if (!row) throw notFound();
   const [qualifications, appointments, events, consents] = (await Promise.all([
-    pool.query(`SELECT id, created_at, purchase_mode, savings_range, mortgage_status, purchase_timeframe
+    pool.query(`SELECT id, created_at, buyer_type, agency_name, agency_message, purchase_mode, savings_range, mortgage_status, purchase_timeframe
                   FROM marketing.buyer_qualifications WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
     pool.query(`SELECT id, status, starts_at, ends_at, created_at, updated_at
                   FROM marketing.appointments WHERE inquiry_id = $1 ORDER BY starts_at DESC, id`, [id]),
@@ -371,6 +374,8 @@ export async function visits(pool, query, now) {
     `${DAYS}
      SELECT a.id, a.inquiry_id, a.status, a.starts_at, a.ends_at, to_char(x.d, 'YYYY-MM-DD') AS day,
             p.slug, p.title AS property_title, c.full_name, c.phone, i.status AS inquiry_status,
+            (SELECT buyer_type FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS buyer_type,
+            (SELECT agency_name FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS agency_name,
             (SELECT purchase_mode FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS purchase_mode
        ${base} AND ${RANGE_SQL[rango]}
       ORDER BY a.starts_at, a.id LIMIT 500`, params);
@@ -400,14 +405,15 @@ const ZERO = (values, rows) => values.map((valor) => {
 export async function stats(pool, query, now) {
   const { params, whereSql } = scope(parseFilters(query), now);
   const cte = `WITH s AS (
-    SELECT i.id, i.contact_id, ${SOURCE} AS source, q.purchase_mode, q.purchase_timeframe,
+    SELECT i.id, i.contact_id, ${SOURCE} AS source, q.buyer_type, q.purchase_mode, q.purchase_timeframe,
            EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.status = 'confirmed') AS has_visit
       ${FROM} ${whereSql})`;
-  const [totals, bySource, modes, timeframes, consents] = (await Promise.all([
+  const [totals, bySource, types, modes, timeframes, consents] = (await Promise.all([
     pool.query(`${cte} SELECT count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries FROM s`, params),
     pool.query(`${cte} SELECT source, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries,
                        count(*) FILTER (WHERE has_visit)::int AS confirmed_visits
                   FROM s GROUP BY source ORDER BY count(*) DESC, source LIMIT 50`, params),
+    pool.query(`${cte} SELECT buyer_type AS valor, count(DISTINCT contact_id)::int AS contactos, count(*)::int AS consultas FROM s GROUP BY 1`, params),
     pool.query(`${cte} SELECT purchase_mode AS valor, count(DISTINCT contact_id)::int AS contactos, count(*)::int AS consultas FROM s GROUP BY 1`, params),
     pool.query(`${cte} SELECT purchase_timeframe AS valor, count(DISTINCT contact_id)::int AS contactos, count(*)::int AS consultas FROM s GROUP BY 1`, params),
     pool.query(`${cte} SELECT x.purpose, count(*) FILTER (WHERE x.status = 'granted')::int AS granted
@@ -421,6 +427,7 @@ export async function stats(pool, query, now) {
   return {
     scope: { contacts, inquiries },
     by_source: bySource,
+    buyer_types: ZERO(BUYER_TYPES, types).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     purchase_modes: ZERO(PURCHASE_MODES, modes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     timeframes: ZERO(TIMEFRAMES, timeframes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     consents: Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, { granted: granted(p), pct: pct(granted(p)) }])),

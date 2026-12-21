@@ -19,6 +19,13 @@ export const STATUS_IDS = Object.keys(STATUS);
 const UNKNOWN = { bg: '#EDEDEA', fg: '#3A3A38', icon: 'ri-question-line' };
 export const statusInfo = (id) => STATUS[id] || { ...UNKNOWN, label: id || '—' };
 
+export const BUYER_TYPE = {
+  particular: { label: 'Particular', bg: '#EDEDEA', fg: '#3A3A38', icon: 'ri-user-line' },
+  inmobiliaria: { label: 'Inmobiliaria', bg: '#E8E4F7', fg: '#4B3FA0', icon: 'ri-building-2-line' },
+};
+export const buyerTypeInfo = (id) => BUYER_TYPE[id] || { ...UNKNOWN, label: id || '—' };
+export const isAgency = (r) => r?.buyer_type === 'inmobiliaria';
+
 export const MODE = {
   contado: { label: 'Al contado', bg: '#DCF1E3', fg: '#1F7A4D', icon: 'ri-bank-card-line' },
   hipoteca: { label: 'Con hipoteca', bg: '#E3E7F3', fg: '#3E4D85', icon: 'ri-bank-line' },
@@ -130,7 +137,7 @@ export function whatsappUrl(phone) {
 }
 
 /** Cuántos filtros activos hay (sin contar la búsqueda). */
-export const FILTER_KEYS = ['inmueble', 'estado', 'modalidad', 'ahorros', 'hipoteca', 'plazo', 'origen', 'desde', 'hasta', 'visitas'];
+export const FILTER_KEYS = ['inmueble', 'estado', 'tipo', 'modalidad', 'ahorros', 'hipoteca', 'plazo', 'origen', 'desde', 'hasta', 'visitas'];
 export const activeFilters = (f) => FILTER_KEYS.filter((k) => f[k]).length;
 export const EMPTY_FILTERS = { q: '', ...Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])) };
 
