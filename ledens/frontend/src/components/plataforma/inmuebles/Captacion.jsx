@@ -47,6 +47,9 @@ export default function Captacion() {
   const modes = (data?.purchase_modes || []).map((m) => ({ label: MODE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const times = (data?.timeframes || []).map((m) => ({ label: TIMEFRAME[m.value]?.[1] || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const hasAny = !!sc && sc.inquiries > 0;
+  // Llamadas: embudo operativo de la base de datos propia. No se mezcla con las visitas presenciales ni se envía a analítica de terceros.
+  const calls = data?.calls;
+  const callSources = (calls?.by_source || []).map((s) => ({ label: sourceLabel(s.source), n: s.with_request, extra: `${num(s.confirmed)} confirmadas · ${num(s.converted)} → visita${s.pct !== null && s.pct !== undefined ? ` (${pct(s.pct)})` : ''}` }));
 
   return (
     <div className="fin-stack">
@@ -72,6 +75,22 @@ export default function Captacion() {
             <Kpi label="Aceptan avisos de inmuebles" icon="ri-notification-3-line" value={pct(data.consents.property_alerts.pct)} hint={`${num(data.consents.property_alerts.granted)} de ${num(sc.contacts)} contactos`} />
             <Kpi label="Aceptan marketing de reformas" icon="ri-tools-line" value={pct(data.consents.renovation_marketing.pct)} hint={`${num(data.consents.renovation_marketing.granted)} de ${num(sc.contacts)} contactos`} />
           </div>
+          {calls ? (
+            <>
+              <h3 className="imb-h3" style={{ margin: '4px 0 0' }}>Llamadas telefónicas</h3>
+              <div className="fin-kpis">
+                <Kpi label="Llamadas solicitadas" icon="ri-phone-line" value={num(calls.requests)} hint={`${num(calls.with_request)} interesados`} />
+                <Kpi label="Llamadas confirmadas" icon="ri-calendar-check-line" value={num(calls.confirmed)} hint="Interesados con una reserva en Cal.com" />
+                <Kpi label="Llamadas realizadas" icon="ri-check-double-line" value={num(calls.done)} hint="Resultado apuntado por el equipo" />
+                <Kpi label="No atendidas" icon="ri-phone-fill" value={num(calls.no_answer)} hint="Resultado apuntado por el equipo" />
+                <Kpi label="Visitas presenciales confirmadas" icon="ri-home-smile-line" value={num(calls.viewings_confirmed)} hint="Aparte de las llamadas" />
+                <Kpi label="De llamada a visita" icon="ri-route-line" value={pct(calls.call_to_visit.pct)} hint={`${num(calls.call_to_visit.converted)} de ${num(calls.call_to_visit.calls)} con llamada confirmada reservaron visita`} />
+              </div>
+              <div className="fin-card"><h3 className="imb-h3">Llamadas por plataforma de origen</h3>
+                {callSources.length ? <Bars rows={callSources} /> : <p className="fin-muted">Todavía no hay llamadas solicitadas.</p>}
+                <p className="imb-footnote">Interesados que pidieron una llamada, por origen efectivo; al lado, cuántos tienen una llamada confirmada y cuántos de ellos reservaron después una visita presencial. Es un recuento operativo de la base de datos de Ledens: no se envía a ninguna herramienta de analítica.</p></div>
+            </>
+          ) : null}
           {!hasAny ? <div className="fin-card fin-muted">No hay interesados con estos filtros.</div> : (
             <div className="plat-cols" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16, alignItems: 'start' }}>
               <div className="fin-card"><h3 className="imb-h3">Interesados por origen del tráfico</h3>
@@ -92,7 +111,7 @@ export default function Captacion() {
                 <Bars rows={times} second /><p className="imb-footnote">Contactos únicos; datos declarados por el interesado.</p></div>
             </div>
           )}
-          <p className="imb-footnote">No se muestran tasas de conversión: aún no hay un recuento fiable de visitantes. Los porcentajes de consentimiento se calculan sobre contactos únicos.</p>
+          <p className="imb-footnote">No se muestran tasas de conversión sobre visitantes: aún no hay un recuento fiable de ellos (la única proporción, de llamada a visita, es sobre interesados con llamada confirmada). Los porcentajes de consentimiento se calculan sobre contactos únicos.</p>
         </>
       ) : null}
     </div>

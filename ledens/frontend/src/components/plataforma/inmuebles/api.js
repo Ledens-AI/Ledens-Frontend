@@ -37,6 +37,9 @@ export const api = {
   update: (id, body) => request('PATCH', `/consultas/${encodeURIComponent(id)}`, { body }),
   setOrigin: (id, origin, reason) => request('PUT', `/consultas/${encodeURIComponent(id)}/origen`, { body: { origin, reason } }),
   withdraw: (id, purpose, via) => request('POST', `/consultas/${encodeURIComponent(id)}/consentimientos/${encodeURIComponent(purpose)}/retirada`, { body: { via } }),
+  // Llamadas: resultado y nota de una cita (nunca crea, mueve ni cancela la reserva de Cal.com) y paso a la visita presencial.
+  setAppointment: (id, body) => request('PATCH', `/citas/${encodeURIComponent(id)}`, { body }),
+  inviteToVisit: (id) => request('POST', `/consultas/${encodeURIComponent(id)}/invitar-visita`, { body: {} }),
   visits: (query) => request('GET', '/visitas', { query }),
   stats: (query) => request('GET', '/estadisticas', { query }),
 };

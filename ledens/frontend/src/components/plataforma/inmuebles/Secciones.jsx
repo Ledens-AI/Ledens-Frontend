@@ -332,6 +332,15 @@ export function Reservas({ f, set, errors, p, bookingFallback }) {
         <Text f={f} k="contactEmail" set={set} errors={errors} label="Correo comercial" type="email" />
       </Grid>
       {p.status !== 'published' && f.bookingEnabled ? <p className="fin-muted inma-sub">Las reservas solo se ofrecen mientras la ficha está <strong>publicada</strong>.</p> : null}
+      <h3 className="imb-h3 inma-sub">Llamada telefónica con la persona propietaria</h3>
+      <p className="fin-muted inma-sub">Independiente de las visitas: tiene su propio evento de Cal.com (tipo «llamada telefónica», confirmación automática) y su propia disponibilidad. Los horarios se gestionan en Cal.com, no aquí. Sin configuración de llamada, la ficha no ofrece esa opción.</p>
+      <Grid>
+        <Check f={f} k="callEnabled" set={set} label="Permitir reservar llamadas" hint="Necesita el enlace y el identificador del evento de llamada. La ficha ofrece la llamada como acción secundaria." />
+        <Text f={f} k="callBookingUrl" set={set} errors={errors} label="Enlace de reserva de la llamada (Cal.com)" wide placeholder="https://cal.com/…" hint="Debe empezar por https://. Es una URL de reserva pública, no una clave. Un enlace público no se puede bloquear: las reservas directas sin pasar por Ledens se envían a revisión." />
+        <Text f={f} k="callEventId" set={set} errors={errors} label="Identificador del evento de llamada (Cal.com)" inputMode="numeric" hint="Solo cifras. Se compara con el evento de cada reserva: una reserva de otro evento no se asocia a este inmueble." />
+        <Num f={f} k="callDurationMinutes" set={set} errors={errors} label="Duración orientativa de la llamada" unit="min" step="1" min={5} hint="Solo informativa para quien reserva; la duración real la fija el evento de Cal.com." />
+      </Grid>
+      {p.status !== 'published' && f.callEnabled ? <p className="fin-muted inma-sub">Las llamadas solo se ofrecen mientras la ficha está <strong>publicada</strong>, y con la integración de Cal.com configurada en el servidor.</p> : null}
     </Section>
   );
 }

@@ -94,6 +94,7 @@ before(async () => {
   await db.exec(await mig('065_marketing_ficha_contenido.sql'));
   await db.exec(await mig('067_marketing_tipo_interesado.sql'));
   await db.exec(await mig('068_marketing_atribucion.sql'));
+  await db.exec(await mig('069_marketing_llamadas_telefonicas.sql'));
 
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'inmuebles-'));
   store = createInmueblesStorage({ INMUEBLES_DIR: tmp });

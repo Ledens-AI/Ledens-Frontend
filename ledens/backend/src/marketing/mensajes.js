@@ -3,6 +3,7 @@
 // compone al reclamarlo, leyendo la base, y no incluye datos económicos.
 import { VISIT_TZ } from './schedule.js';
 import { originText } from './atribucion.js';
+import { siteUrlFrom } from './common.js';
 import { OTP_TTL_MS, newOtp, open, otpHash, serverKey } from './verificacion.js';
 
 const esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +20,10 @@ const TIMEFRAMES = { lt_30d: 'Menos de 30 días', '1_3m': '1–3 meses', '3_6m':
 const KINDS = {
   inquiry: 'Nuevo interesado', appointment_confirmed: 'Visita confirmada', appointment_rescheduled: 'Visita modificada',
   appointment_cancelled: 'Visita cancelada', appointment_conflict: 'Reserva en conflicto: hora ya ocupada',
+  call_request: 'Solicitud de llamada', call_confirmed: 'Llamada confirmada', call_rescheduled: 'Llamada modificada',
+  call_cancelled: 'Llamada cancelada', call_conflict: 'Llamada en conflicto: hora ya ocupada',
 };
+const CALL_KINDS = new Set(['call_request', 'call_confirmed', 'call_rescheduled', 'call_cancelled', 'call_conflict']);
 
 const REVIEW_REASONS = {
   no_token: 'no trae el código de correlación de Ledens (¿se reservó fuera de la página del inmueble?)',
@@ -27,6 +31,8 @@ const REVIEW_REASONS = {
   not_verified: 'la consulta asociada no tiene el correo verificado',
   property_mismatch: 'el tipo de evento no corresponde al inmueble de la consulta',
   attendee_mismatch: 'el correo del asistente no coincide con el del contacto verificado',
+  visit_not_requested: 'el interesado solo había pedido una llamada y no había pedido la visita en Ledens',
+  event_unknown: 'la reserva no indica a qué evento (visita o llamada) corresponde',
 };
 
 const WHATSAPP = 'https://wa.me/34655638219';
@@ -121,7 +127,7 @@ export async function staffMessage(pool, alert) {
   if (kind === 'manual_review') {
     const why = REVIEW_REASONS[p.reason] || 'no se pudo asociar con certeza a una consulta verificada';
     return {
-      subject: '[Ledens] Reserva de visita pendiente de revisión manual',
+      subject: '[Ledens] Reserva de Cal.com pendiente de revisión manual',
       html: `<h2>Reserva de Cal.com pendiente de revisión manual</h2><p>Cal.com notificó la reserva ${esc(p.booking_uid)}, pero ${esc(why)}.
         No se ha guardado ninguna cita ni se ha asociado a ningún comprador. Revísala en Cal.com y atiende al interesado manualmente si corresponde.</p>`,
     };
@@ -130,30 +136,93 @@ export async function staffMessage(pool, alert) {
     `SELECT i.id, i.status, i.utm_source, i.utm_medium, i.utm_campaign, i.utm_content, i.utm_term, i.entry_url, i.referrer, i.origin_override, p.slug, p.title,
             c.full_name, c.email, c.phone, c.language,
             q.buyer_type, q.agency_name, q.purchase_mode, q.purchase_timeframe,
+            cr.preferred_language AS call_language, cr.reason AS call_reason,
             a.starts_at, a.status AS appt_status
        FROM marketing.property_inquiries i
        JOIN marketing.properties p ON p.id = i.property_id
        JOIN marketing.contacts c ON c.id = i.contact_id
        LEFT JOIN LATERAL (SELECT * FROM marketing.buyer_qualifications WHERE inquiry_id = i.id ORDER BY created_at DESC LIMIT 1) q ON true
+       LEFT JOIN marketing.call_requests cr ON cr.id = $3
        LEFT JOIN marketing.appointments a ON a.id = $2
-      WHERE i.id = $1`, [p.inquiry_id, p.appointment_id || null])).rows[0];
+      WHERE i.id = $1`, [p.inquiry_id, p.appointment_id || null, p.call_request_id || null])).rows[0];
   if (!r) return null;
+  const isCall = CALL_KINDS.has(kind);
   const rows = [
     row('Inmueble', r.title), row('Nombre', r.full_name), row('Teléfono', r.phone), row('Correo', r.email),
-    row('Idioma', r.language === 'en' ? 'Inglés' : 'Español'),
-    // Una inmobiliaria no responde la parte de compra; lo que quiere contarnos solo está en el panel (texto libre).
-    ...(r.buyer_type === 'inmobiliaria'
-      ? [row('Tipo de interesado', 'Inmobiliaria'), row('Inmobiliaria', r.agency_name)]
-      : [row('Tipo de interesado', 'Particular'), row('Modalidad de compra', MODES[r.purchase_mode]), row('Plazo previsto', TIMEFRAMES[r.purchase_timeframe])]),
+    row(isCall ? 'Idioma preferido' : 'Idioma', (isCall && r.call_language ? r.call_language : r.language) === 'en' ? 'Inglés' : 'Español'),
+    // Una llamada no lleva precualificación; una inmobiliaria no responde la parte de compra. Lo que quieran contarnos
+    // (el motivo de la llamada, el mensaje de la inmobiliaria) solo está en el panel (texto libre).
+    ...(isCall ? (r.call_reason ? [row('Motivo', 'Indicado en la solicitud (ver el panel)')] : [])
+      : r.buyer_type === 'inmobiliaria'
+        ? [row('Tipo de interesado', 'Inmobiliaria'), row('Inmobiliaria', r.agency_name)]
+        : [row('Tipo de interesado', 'Particular'), row('Modalidad de compra', MODES[r.purchase_mode]), row('Plazo previsto', TIMEFRAMES[r.purchase_timeframe])]),
     row('Origen', originText(r)),
     row('Estado comercial', r.status),
   ];
-  if (kind !== 'inquiry' && r.starts_at) rows.splice(5, 0, row('Visita', when(r.starts_at, 'es')));
-  const warn = p.outside_hours ? '<p><strong>⚠ La hora queda fuera del horario de visitas previsto (L–V 17:00–19:00, sáb 10:00–14:00): revisa la configuración de Cal.com.</strong></p>' : '';
-  const hint = kind === 'appointment_conflict' ? '<p><strong>Cal.com ha confirmado esta reserva en una hora que ya tenía otra visita confirmada. Contacta con uno de los dos compradores.</strong></p>' : '';
+  if (kind !== 'inquiry' && kind !== 'call_request' && r.starts_at) rows.splice(5, 0, row(isCall ? 'Llamada' : 'Visita', when(r.starts_at, 'es')));
+  const warn = p.outside_hours && !isCall ? '<p><strong>⚠ La hora queda fuera del horario de visitas previsto (L–V 17:00–19:00, sáb 10:00–14:00): revisa la configuración de Cal.com.</strong></p>' : '';
+  const hint = kind === 'call_conflict'
+    ? '<p><strong>Cal.com ha confirmado esta llamada en una hora que ya tenía otra llamada confirmada. Contacta con uno de los dos compradores.</strong></p>'
+    : kind === 'call_request' ? '<p>Ha pedido una llamada: en cuanto elija hora en Cal.com recibirás otro aviso con la llamada confirmada.</p>'
+    : kind === 'appointment_conflict' ? '<p><strong>Cal.com ha confirmado esta reserva en una hora que ya tenía otra visita confirmada. Contacta con uno de los dos compradores.</strong></p>' : '';
   return {
     subject: `[Ledens] ${KINDS[kind]} · ${oneLine(r.slug)}`,
     html: `<h2>${esc(KINDS[kind])}</h2>${hint}${warn}<table>${rows.join('')}</table>
       <p style="color:#6b6b68;font-size:13px">Consulta ${esc(r.id)}. Los datos completos (incluida la precualificación) están en el panel de administración. No reenvíes este correo.</p>`,
+  };
+}
+
+/** Recordatorio de la llamada al comprador, poco antes. Null si la llamada ya no está vigente (cancelada, movida, pasada o con resultado). */
+export async function callReminderMessage(pool, alert) {
+  const id = alert.payload?.appointment_id;
+  if (typeof id !== 'string') return null;
+  const row = (await pool.query(
+    `SELECT a.starts_at, a.status, a.kind, a.outcome, a.manage_url, c.full_name, c.email, c.language, p.title
+       FROM marketing.appointments a
+       JOIN marketing.contacts c ON c.id = a.contact_id
+       JOIN marketing.properties p ON p.id = a.property_id
+      WHERE a.id = $1`, [id])).rows[0];
+  if (!row || row.kind !== 'phone_call' || row.status !== 'confirmed' || row.outcome
+    || new Date(row.starts_at).toISOString() !== alert.payload.starts_at || new Date(row.starts_at) < new Date()) return null;
+  const en = row.language === 'en';
+  const manage = safeUrl(row.manage_url);
+  const first = esc(row.full_name.split(' ')[0]);
+  const subject = en ? `Reminder: your phone call about ${oneLine(row.title)}` : `Recordatorio: tu llamada sobre ${oneLine(row.title)}`;
+  const html = en
+    ? `<p>Hello ${first},</p><p>This is a reminder of your phone call about <strong>${esc(row.title)}</strong>:</p>
+       <p><strong>${esc(when(row.starts_at, 'en'))}</strong></p><p>We will call you on the number you gave us. Please keep your phone at hand.</p>
+       ${manage ? `<p>Need to change or cancel it? <a href="${manage}">Manage your call</a>.</p>` : ''}
+       <p style="color:#6b6b68;font-size:13px">The call is free and creates no commitment.</p><p>Ledens</p>`
+    : `<p>Hola ${first}:</p><p>Te recordamos tu llamada sobre <strong>${esc(row.title)}</strong>:</p>
+       <p><strong>${esc(when(row.starts_at, 'es'))}</strong></p><p>Te llamaremos al teléfono que nos diste. Ten el móvil a mano.</p>
+       ${manage ? `<p>¿Necesitas cambiarla o cancelarla? <a href="${manage}">Gestiona tu llamada</a>.</p>` : ''}
+       <p style="color:#6b6b68;font-size:13px">La llamada es gratuita y no supone ningún compromiso.</p><p>Ledens</p>`;
+  return { to: row.email, subject, html };
+}
+
+/** Invitación del equipo a concertar la visita presencial tras una llamada (el enlace es la ficha pública, sin datos personales). */
+export async function visitInvitationMessage(pool, alert, { env = process.env } = {}) {
+  const id = alert.payload?.inquiry_id;
+  if (typeof id !== 'string') return null;
+  const row = (await pool.query(
+    `SELECT c.full_name, c.email, c.language, p.title, p.slug, p.status
+       FROM marketing.property_inquiries i
+       JOIN marketing.contacts c ON c.id = i.contact_id
+       JOIN marketing.properties p ON p.id = i.property_id
+      WHERE i.id = $1`, [id])).rows[0];
+  if (!row || row.status !== 'published') return null;
+  const site = siteUrlFrom(env);
+  const link = safeUrl(`${site}/inmuebles/${encodeURIComponent(row.slug)}#visita`);
+  if (!link) return null;
+  const en = row.language === 'en';
+  const first = esc(row.full_name.split(' ')[0]);
+  return {
+    to: row.email,
+    subject: en ? `Book a viewing of ${oneLine(row.title)}` : `Concierta tu visita a ${oneLine(row.title)}`,
+    html: en
+      ? `<p>Hello ${first},</p><p>Thank you for your call. If you would like to see <strong>${esc(row.title)}</strong> in person, you can choose a time here:</p>
+         <p><a href="${link}">Book a viewing</a></p><p style="color:#6b6b68;font-size:13px">A viewing is not a reservation and creates no commitment.</p><p>Ledens</p>`
+      : `<p>Hola ${first}:</p><p>Gracias por tu llamada. Si quieres ver <strong>${esc(row.title)}</strong> en persona, puedes elegir hora aquí:</p>
+         <p><a href="${link}">Concertar visita presencial</a></p><p style="color:#6b6b68;font-size:13px">La visita no es una reserva ni supone ningún compromiso.</p><p>Ledens</p>`,
   };
 }

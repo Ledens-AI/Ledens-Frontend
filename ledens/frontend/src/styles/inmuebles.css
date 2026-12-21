@@ -180,3 +180,5 @@
 .inm-verify-actions .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .inm-steps li { min-width: 0; }
 @media (max-width: 520px) { .inm-steps { gap: 6px; } .inm-steps li { font-size: 12.5px; } }
+
+.inm-switch { display: grid; gap: 8px; justify-items: start; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--border-subtle, #e5e3ee); }

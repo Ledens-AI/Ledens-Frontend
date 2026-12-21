@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { CONSENT_VERSION, consents as consentTexts } from '../../data/inmuebles.js';
 import {
-  BUYER_TYPES, MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isAgency, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateForm, verifyErrorAction, visitPath,
+  CALL_REASON_MAX, BUYER_TYPES, MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildCallPayload, buildPayload, emptyCallForm, emptyForm, isAgency, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateCallForm, validateForm, verifyErrorAction, visitPath,
 } from '../../lib/inmuebleForm.js';
 import { ensureFlow, forgetFlow, getAttribution, getFlowToken } from '../../lib/attribution.js';
 import Icon from './Icons.jsx';
@@ -81,6 +81,29 @@ const TXT = {
       confirmedTitle: 'Cita confirmada', confirmedMail: 'Te hemos enviado la confirmación por correo y te recordaremos la cita 24 horas antes.',
       manage: 'Cambiar o cancelar la cita', notReservation: 'La cita no supone ningún compromiso contractual.',
     },
+    // Llamada telefónica con la persona propietaria: sin precualificación, sin datos económicos y sin horarios fijos
+    // (los huecos los gestiona Cal.com). Estos textos sustituyen a los de la visita.
+    call: {
+      kicker: 'Reservar llamada', title: 'Reserva tu llamada',
+      gateTitle: 'Para reservar una llamada necesitas una cuenta',
+      gateIntro: 'Puedes ver toda la información del inmueble sin registrarte. Solo si quieres hablar con la persona propietaria te pedimos una cuenta: así sabemos quién reserva y podemos retomar tu solicitud desde cualquier dispositivo.',
+      gateNote: 'Después de entrar te pediremos unos datos para preparar la llamada.',
+      accountHint: 'Usaremos el correo de tu cuenta para la llamada.',
+      intro: 'Llamada gratuita de 15 minutos, sin compromiso, para resolver tus dudas sobre el inmueble. No te pedimos datos económicos ni documentación.',
+      contact: 'Datos de contacto', fullName: 'Nombre y apellidos', phone: 'Teléfono (con prefijo internacional)', phoneHint: 'Por ejemplo, +34 600 000 000. Te llamaremos a este número.',
+      language: 'Idioma de la llamada', languages: { es: 'Español', en: 'Inglés' },
+      reason: 'Motivo de la llamada', reasonHint: 'Opcional: si quieres, cuéntanos qué te gustaría preguntar. No incluyas datos bancarios ni sensibles.',
+      notice: (link) => <>Usaremos tus datos para atender tu consulta y gestionar la llamada. Responsable: Sociedad Inversora Navarro Robinson S.L. (Ledens). La agenda de llamadas la gestiona Cal.com como proveedor de reservas. Más información y tus derechos en la {link}.</>,
+      consentNote: 'Marcar estas casillas no es necesario para reservar la llamada. Puedes retirar tu consentimiento cuando quieras.',
+      errors: { prefix: 'Incluye el prefijo internacional, por ejemplo +34', phone: 'El teléfono no es válido (con prefijo, por ejemplo +34 600 000 000)', reason: 'El motivo es demasiado largo (máximo 500 caracteres)' },
+      server: { call_unavailable: 'Ahora mismo no se pueden reservar llamadas para este inmueble. Puedes pedir una visita o escribirnos por WhatsApp.' },
+      bookingTitle: 'Elige fecha y hora', bookingIntro: 'Correo verificado. Llamadas de 15 minutos. Estos son los huecos realmente disponibles:', hours: null,
+      calTitle: 'Calendario de llamadas',
+      receivedTitle: 'Hemos recibido tu solicitud', received: 'Todavía no podemos mostrarte el calendario de llamadas. Te contactaremos lo antes posible para acordar el día y la hora.',
+      confirmedTitle: 'Llamada confirmada', confirmedAt: 'Te llamaremos el', confirmedMail: 'Te hemos enviado la confirmación por correo y te recordaremos la llamada antes de que empiece. Mantén tu teléfono a mano.',
+      manage: 'Cambiar o cancelar la llamada', notReservation: 'La llamada es gratuita y no supone ningún compromiso ni reserva del inmueble.',
+      switchHint: '¿Prefieres ver el inmueble en persona? También puedes concertar una visita.', switchVisit: 'Concertar visita presencial',
+    },
   },
   en: {
     kicker: 'Book a viewing', title: 'Book your viewing',
@@ -146,6 +169,27 @@ const TXT = {
       confirmedTitle: 'Meeting confirmed', confirmedMail: 'We have emailed you the confirmation and we will remind you 24 hours before.',
       manage: 'Change or cancel the meeting', notReservation: 'A meeting creates no contractual commitment.',
     },
+    call: {
+      kicker: 'Book a phone call', title: 'Book your call',
+      gateTitle: 'You need an account to book a call',
+      gateIntro: 'You can see all the information about the property without signing up. We only ask for an account if you want to speak with the owner: that way we know who is booking and you can pick up your request from any device.',
+      gateNote: 'Once you are in, we will ask for a few details to prepare the call.',
+      accountHint: 'We will use your account email for the call.',
+      intro: 'A free 15-minute call, with no commitment, to answer your questions about the property. We do not ask for financial details or documents.',
+      contact: 'Contact details', fullName: 'Full name', phone: 'Phone (with international code)', phoneHint: 'For example, +44 7700 900000. We will call this number.',
+      language: 'Call language', languages: { es: 'Spanish', en: 'English' },
+      reason: 'Reason for the call', reasonHint: 'Optional: tell us what you would like to ask. Please do not include bank or sensitive details.',
+      notice: (link) => <>We will use your details to handle your enquiry and arrange the call. Data controller: Sociedad Inversora Navarro Robinson S.L. (Ledens). Call scheduling is handled by Cal.com as our booking provider. More information and your rights in the {link}.</>,
+      consentNote: 'You do not need to tick these boxes to book the call. You can withdraw your consent at any time.',
+      errors: { prefix: 'Include the international code, for example +34', phone: 'The phone number is not valid (with country code, for example +34 600 000 000)', reason: 'The reason is too long (500 characters maximum)' },
+      server: { call_unavailable: 'Calls cannot be booked for this property right now. You can request a viewing or message us on WhatsApp.' },
+      bookingTitle: 'Pick a date and time', bookingIntro: 'Email verified. Calls last 15 minutes. These are the slots that are actually available:', hours: null,
+      calTitle: 'Call calendar',
+      receivedTitle: 'We have received your request', received: 'We cannot show the call calendar yet. We will contact you as soon as possible to agree a day and time.',
+      confirmedTitle: 'Call confirmed', confirmedAt: 'We will call you on', confirmedMail: 'We have emailed you the confirmation and we will remind you before the call starts. Please keep your phone at hand.',
+      manage: 'Change or cancel the call', notReservation: 'The call is free and creates no commitment or reservation of the property.',
+      switchHint: 'Would you rather see the property in person? You can also book a viewing.', switchVisit: 'Book a viewing',
+    },
   },
 };
 
@@ -183,14 +227,23 @@ function RadioGroup({ name, legend, options, labels, value, onChange, error }) {
   );
 }
 
-export default function VisitFlow({ property, preview = false }) {
+// Los textos de la llamada sustituyen a los de la visita; los errores y mensajes del servidor se suman, no se reemplazan.
+const forCall = (base) => ({ ...base, ...base.call, errors: { ...base.errors, ...base.call.errors }, server: { ...base.server, ...base.call.server } });
+
+/**
+ * `mode`: 'visit' (visita presencial, con precualificación) o 'call' (llamada telefónica de 15 min, sin datos económicos).
+ * `onSwitch('visit')` deja al comprador pasar de la llamada a la visita sin salir de la ficha.
+ */
+export default function VisitFlow({ property, preview = false, mode = 'visit', onSwitch }) {
+  const isCall = mode === 'call';
+  const action = isCall ? 'llamada' : 'visita';
   const base = useT(TXT);
   const { lang, locale } = useI18n();
   const { user, loading: authLoading, refresh } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed (sin cuenta: se muestra la puerta)
-  const [form, setForm] = useState(() => emptyForm(user));
-  const t = isAgency(form) ? { ...base, ...base.agency } : base; // una inmobiliaria agenda una cita, no una visita
+  const [form, setForm] = useState(() => (isCall ? emptyCallForm(user, lang) : emptyForm(user)));
+  const t = isCall ? forCall(base) : isAgency(form) ? { ...base, ...base.agency } : base; // una inmobiliaria agenda una cita, no una visita
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -212,10 +265,12 @@ export default function VisitFlow({ property, preview = false }) {
   const set = (k) => (e) => { clearError(k); setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })); };
 
   const apply = useCallback((data) => {
-    if (data.appointment) { setAppointment(data.appointment); setStep('confirmed'); }
-    else if (data.booking?.url) { setBookingUrl(data.booking.url); setStep('booking'); }
+    const appt = isCall ? data.callAppointment : data.appointment;
+    const url = isCall ? data.call?.url : data.booking?.url;
+    if (appt) { setAppointment(appt); setStep('confirmed'); }
+    else if (url) { setBookingUrl(url); setStep('booking'); }
     else setStep('received');
-  }, []);
+  }, [isCall]);
 
   // Antes de salir hacia Google/Microsoft, el registro o el inicio de sesión, la atribución (campaña, procedencia) se deja
   // unas horas en el servidor con un identificador opaco: la salida a otro sitio y la vuelta no deben perderla. Si no hay
@@ -225,7 +280,7 @@ export default function VisitFlow({ property, preview = false }) {
     ev.preventDefault();
     if (leaving) return;
     setLeaving(true);
-    const path = visitPath(property.slug, await ensureFlow(property.slug));
+    const path = visitPath(property.slug, await ensureFlow(property.slug), action);
     setLeaving(false); // también si se vuelve atrás desde el proveedor (la página puede restaurarse tal cual)
     if (target === 'google' || target === 'microsoft') window.location.assign(oauthHref(target, path));
     else navigate(`/${target}?redirect=${encodeURIComponent(path)}`);
@@ -247,12 +302,13 @@ export default function VisitFlow({ property, preview = false }) {
       if (status === 401) { refresh(); return; }
       if (ok && data?.exists) {
         setForm((f) => ({ ...f, fullName: data.contact?.fullName || f.fullName, phone: data.contact?.phone || f.phone,
-          buyerType: BUYER_TYPES.includes(data.buyerType) ? data.buyerType : f.buyerType, agencyName: data.agencyName || f.agencyName }));
-        apply(data);
+          ...(isCall ? {} : { buyerType: BUYER_TYPES.includes(data.buyerType) ? data.buyerType : f.buyerType, agencyName: data.agencyName || f.agencyName }) }));
+        // Solo se retoma lo que se pidió en ESTA acción: una llamada ya pedida no salta a la visita (ni al revés).
+        if (isCall ? data.callRequested : data.visitRequested) apply(data);
       }
     }).catch(() => {}).finally(() => { if (!stop) setResumed(true); });
     return () => { stop = true; };
-  }, [userId, property.slug, apply, refresh]);
+  }, [userId, property.slug, apply, refresh, isCall]);
 
   // El nombre de la cuenta rellena el formulario si la persona aún no ha escrito nada.
   useEffect(() => {
@@ -260,10 +316,10 @@ export default function VisitFlow({ property, preview = false }) {
     if (n) setForm((f) => (f.fullName ? f : { ...f, fullName: n }));
   }, [user]);
 
-  // Volver de Google/Microsoft o del registro lleva a #visita: se muestra la sección.
+  // Volver de Google/Microsoft o del registro lleva a #visita / #llamada: se muestra la sección.
   useEffect(() => {
-    if (!authLoading && window.location.hash === '#visita') sectionRef.current?.scrollIntoView({ block: 'start' });
-  }, [authLoading, userId]);
+    if (!authLoading && window.location.hash === `#${action}`) sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [authLoading, userId, action]);
 
   // Mientras se elige hora, consulta si la visita ya consta (la reserva la confirma Cal.com por webhook).
   useEffect(() => {
@@ -273,13 +329,13 @@ export default function VisitFlow({ property, preview = false }) {
       if (document.hidden) return;
       try {
         const { ok, data } = await api(`/api/inmuebles/${property.slug}/mi-consulta`);
-        if (!stop && ok && data?.appointment) apply(data);
+        if (!stop && ok && (isCall ? data?.callAppointment : data?.appointment)) apply(data);
       } catch { /* se reintenta en el siguiente ciclo */ }
     };
     const id = setInterval(tick, POLL_MS);
     document.addEventListener('visibilitychange', tick);
     return () => { stop = true; clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [step, userId, property.slug, apply]);
+  }, [step, userId, property.slug, apply, isCall]);
 
   // Cuenta atrás para poder pedir otro código.
   useEffect(() => {
@@ -301,7 +357,7 @@ export default function VisitFlow({ property, preview = false }) {
     e.preventDefault();
     setServerError('');
     if (preview) { setServerError(t.previewOnly); return; }
-    const errs = validateForm(form);
+    const errs = isCall ? validateCallForm(form) : validateForm(form);
     setErrors(errs);
     const first = Object.keys(errs)[0];
     if (first) {
@@ -310,12 +366,15 @@ export default function VisitFlow({ property, preview = false }) {
     }
     setBusy(true);
     try {
-      const payload = buildPayload(form, { lang, consentVersion: CONSENT_VERSION, attribution: getAttribution(property.slug), attributionToken: getFlowToken(property.slug) });
-      const { ok, status, data } = await api(`/api/inmuebles/${property.slug}/consultas`, payload);
+      const ctx = { lang, consentVersion: CONSENT_VERSION, attribution: getAttribution(property.slug), attributionToken: getFlowToken(property.slug) };
+      const { ok, status, data } = isCall
+        ? await api(`/api/inmuebles/${property.slug}/llamadas`, buildCallPayload(form, ctx))
+        : await api(`/api/inmuebles/${property.slug}/consultas`, buildPayload(form, ctx));
       if (!ok) {
         if (status === 401) { setServerError(t.server.login_required); refresh(); return; }
         if (status === 400 && data?.field && data?.code) {
-          setErrors({ [data.field]: data.code.startsWith('email') ? 'email' : data.code.startsWith('phone') ? 'phone' : data.code.startsWith('name') ? 'name'
+          setErrors({ [data.field]: data.code.startsWith('email') ? 'email' : data.code.startsWith('phone_prefix') ? 'prefix' : data.code.startsWith('phone') ? 'phone' : data.code.startsWith('name') ? 'name'
+            : data.code.startsWith('reason') ? 'reason'
             : data.code === 'agency_name_invalid' ? 'agency' : data.code === 'agency_message_invalid' ? 'message' : 'required' });
           setServerError(t.fix);
         } else {
@@ -398,10 +457,10 @@ export default function VisitFlow({ property, preview = false }) {
   const wait = secondsLeft(resendAt, now);
 
   return (
-    <section id="visita" className="inm-visit" ref={sectionRef} aria-labelledby="visita-title">
+    <section id={action} className={`inm-visit${isCall ? ' inm-call' : ''}`} ref={sectionRef} aria-labelledby={`${action}-title`}>
       <div className="inm-visit-head">
         <span className="inm-kicker">{t.kicker}</span>
-        <h2 id="visita-title">{!user ? t.title : step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : step === 'verify' ? t.verifyTitle : t.title}</h2>
+        <h2 id={`${action}-title`}>{!user ? t.title : step === 'confirmed' ? t.confirmedTitle : step === 'received' ? t.receivedTitle : step === 'verify' ? t.verifyTitle : t.title}</h2>
         {(!user || step === 'form' || step === 'verify' || step === 'booking') && (
           <ol className="inm-steps" aria-label={t.title}>
             {t.steps.map((s, i) => (
@@ -421,13 +480,13 @@ export default function VisitFlow({ property, preview = false }) {
           <p className="inm-intro">{t.gateIntro}</p>
           <div className="inm-actions">
             <span className="inm-hint">{t.gateWith}</span>
-            <a className="btn btn-md btn-outline" href={oauthHref('google', visitPath(property.slug))} onClick={startAccount('google')} aria-disabled={leaving || undefined}>Google</a>
-            <a className="btn btn-md btn-outline" href={oauthHref('microsoft', visitPath(property.slug))} onClick={startAccount('microsoft')} aria-disabled={leaving || undefined}>Microsoft</a>
+            <a className="btn btn-md btn-outline" href={oauthHref('google', visitPath(property.slug, undefined, action))} onClick={startAccount('google')} aria-disabled={leaving || undefined}>Google</a>
+            <a className="btn btn-md btn-outline" href={oauthHref('microsoft', visitPath(property.slug, undefined, action))} onClick={startAccount('microsoft')} aria-disabled={leaving || undefined}>Microsoft</a>
           </div>
           <p className="inm-hint">{t.gateOr}</p>
           <div className="inm-actions">
-            <Link className="btn btn-md btn-blue" to={`/registro?redirect=${encodeURIComponent(visitPath(property.slug))}`} onClick={startAccount('registro')} aria-disabled={leaving || undefined}>{t.gateCreate}</Link>
-            <Link className="btn btn-md btn-outline" to={`/auth?redirect=${encodeURIComponent(visitPath(property.slug))}`} onClick={startAccount('auth')} aria-disabled={leaving || undefined}>{t.gateLogin}</Link>
+            <Link className="btn btn-md btn-blue" to={`/registro?redirect=${encodeURIComponent(visitPath(property.slug, undefined, action))}`} onClick={startAccount('registro')} aria-disabled={leaving || undefined}>{t.gateCreate}</Link>
+            <Link className="btn btn-md btn-outline" to={`/auth?redirect=${encodeURIComponent(visitPath(property.slug, undefined, action))}`} onClick={startAccount('auth')} aria-disabled={leaving || undefined}>{t.gateLogin}</Link>
           </div>
           <p className="inm-fine">{t.gateNote}</p>
         </div>
@@ -435,7 +494,63 @@ export default function VisitFlow({ property, preview = false }) {
 
       {user && !resumed && !authLoading && step === 'form' && <p className="inm-intro" role="status">{t.checking}</p>}
 
-      {user && resumed && step === 'form' && (
+      {user && resumed && step === 'form' && isCall && (
+        <form className="inm-form" onSubmit={onSubmit} noValidate>
+          <p className="inm-intro">{t.intro}</p>
+          {serverError && <div className="inm-alert" role="alert">{serverError}</div>}
+
+          <fieldset className="inm-group">
+            <legend>{t.contact}</legend>
+            <Field id="f-fullName" label={t.fullName} error={e('fullName')}>
+              <input id="f-fullName" name="fullName" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} maxLength={120}
+                aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'f-fullName-err' : undefined} />
+            </Field>
+            <Field id="f-account" label={t.account} hint={t.accountHint}>
+              <input id="f-account" name="account" type="email" value={user?.email || ''} readOnly autoComplete="email" />
+            </Field>
+            <Field id="f-phone" label={t.phone} error={e('phone')} hint={t.phoneHint}>
+              <input id="f-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+34 600 000 000" value={form.phone} onChange={set('phone')} maxLength={40}
+                aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'f-phone-err' : undefined} required />
+            </Field>
+            <Field id="f-language" label={t.language}>
+              <select id="f-language" name="preferredLanguage" value={form.preferredLanguage} onChange={set('preferredLanguage')}>
+                {['es', 'en'].map((l) => <option key={l} value={l}>{t.languages[l]}</option>)}
+              </select>
+            </Field>
+            <Field id="f-reason" label={<>{t.reason} <span className="inm-opt">{t.optional}</span></>} error={e('reason')} hint={t.reasonHint}>
+              <textarea id="f-reason" name="reason" rows={3} maxLength={CALL_REASON_MAX} value={form.reason} onChange={set('reason')}
+                aria-invalid={!!errors.reason} aria-describedby={errors.reason ? 'f-reason-err' : undefined} />
+            </Field>
+          </fieldset>
+
+          <div className="inm-legal">
+            <p><Icon name="shield" size={16} /> {t.notice(privacyLink)}</p>
+          </div>
+
+          <fieldset className="inm-group inm-consents">
+            <legend>{t.optionalConsents}</legend>
+            <label className="inm-check">
+              <input type="checkbox" name="propertyAlerts" checked={form.propertyAlerts} onChange={set('propertyAlerts')} />
+              <span>{consentTexts[lang].propertyAlerts}</span>
+            </label>
+            <label className="inm-check">
+              <input type="checkbox" name="renovationMarketing" checked={form.renovationMarketing} onChange={set('renovationMarketing')} />
+              <span>{consentTexts[lang].renovationMarketing}</span>
+            </label>
+            <small className="inm-hint">{t.consentNote}</small>
+          </fieldset>
+
+          <div className="inm-trap" aria-hidden="true">
+            <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set('website')} /></label>
+          </div>
+
+          <button type="submit" className="btn btn-lg btn-pink inm-submit" disabled={busy}>
+            {busy ? t.submitting : t.submit} {!busy && <Icon name="arrow" size={18} />}
+          </button>
+        </form>
+      )}
+
+      {user && resumed && step === 'form' && !isCall && (
         <form className="inm-form" onSubmit={onSubmit} noValidate>
           <RadioGroup name="buyerType" legend={base.buyerType} options={BUYER_TYPES} labels={base.buyerTypes} value={form.buyerType}
             onChange={(v) => { clearError('buyerType'); setForm((f) => ({ ...f, buyerType: v })); }} error={e('buyerType')} />
@@ -559,7 +674,7 @@ export default function VisitFlow({ property, preview = false }) {
       {step === 'booking' && bookingUrl && (
         <div className="inm-booking">
           <p className="inm-intro">{t.bookingIntro}</p>
-          <p className="inm-hours"><Icon name="calendar" size={16} /> {t.hours}</p>
+          {t.hours && <p className="inm-hours"><Icon name="calendar" size={16} /> {t.hours}</p>}
           {property.booking?.mode !== 'link' && (
             <iframe className="inm-cal" src={bookingUrl} title={t.calTitle} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
           )}
@@ -590,6 +705,12 @@ export default function VisitFlow({ property, preview = false }) {
             <a className="btn btn-md btn-blue" href="https://wa.me/34655638219" target="_blank" rel="noopener noreferrer"><i className="ri-whatsapp-fill" aria-hidden="true"></i> {t.whatsapp}</a>
           </div>
           <p className="inm-fine">{t.notReservation}</p>
+          {isCall && onSwitch && (
+            <div className="inm-switch">
+              <p className="inm-hint">{t.switchHint}</p>
+              <button type="button" className="btn btn-md btn-outline" onClick={() => onSwitch('visit')}>{t.switchVisit}</button>
+            </div>
+          )}
         </div>
       )}
     </section>

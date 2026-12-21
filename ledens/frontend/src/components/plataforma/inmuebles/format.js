@@ -99,6 +99,34 @@ export const VISIT_STATUS = {
 };
 export const visitInfo = (id) => VISIT_STATUS[id] || { ...UNKNOWN, label: id || '—' };
 
+// Tipos de cita. Una llamada (fase de interés) y una visita presencial son cosas distintas: no se mezclan en las cuentas.
+export const APPT_KIND = {
+  property_viewing: { label: 'Visita presencial', short: 'Visita', bg: '#DEF3F0', fg: '#2F6B63', icon: 'ri-home-smile-line', band: '#2F6B63' },
+  phone_call: { label: 'Llamada telefónica', short: 'Llamada', bg: '#E8E4F7', fg: '#4B3FA0', icon: 'ri-phone-line', band: '#6A55C9' },
+};
+export const apptKindInfo = (k) => APPT_KIND[k] || { ...UNKNOWN, short: k || '—', label: k || '—', band: '#9A9A96' };
+
+// Estado de cada llamada: lo que dice Cal.com (confirmada, cancelada, cambiada, en conflicto) y lo que apunta el equipo
+// (realizada, no atendida). «Pendiente» = pidió la llamada y todavía no la ha reservado. El estado COMERCIAL del interesado es otro.
+export const CALL_STATE = {
+  pendiente: { label: 'Pendiente', bg: '#FBF1DE', fg: '#7A4E0E', icon: 'ri-time-line' },
+  confirmada: { label: 'Confirmada', bg: '#DEF3F0', fg: '#2F6B63', icon: 'ri-calendar-check-line' },
+  realizada: { label: 'Realizada', bg: '#DCF1E3', fg: '#1F7A4D', icon: 'ri-check-double-line' },
+  no_atendida: { label: 'No atendida', bg: '#FDECEC', fg: '#A23B3B', icon: 'ri-phone-fill' },
+  cancelada: { label: 'Cancelada', bg: '#EDEDEA', fg: '#3A3A38', icon: 'ri-calendar-close-line' },
+  reprogramada: { label: 'Cambiada de hora', bg: '#E3E7F3', fg: '#3E4D85', icon: 'ri-calendar-event-line' },
+  conflicto: { label: 'En conflicto', bg: '#FDECEC', fg: '#A23B3B', icon: 'ri-alert-line' },
+};
+export const callStateInfo = (id) => CALL_STATE[id] || { ...UNKNOWN, label: id || '—' };
+/** Filtro «Llamada» de Interesados (valores del servidor, ver admin.js `CALL_FILTERS`). */
+export const CALL_FILTERS = [['con', 'Con llamada pedida'], ['sin', 'Sin llamada'], ['pendiente', 'Pendiente de reservar'], ['proxima', 'Con llamada próxima'], ['realizada', 'Realizada'], ['no_atendida', 'No atendida']];
+/** Resultado que apunta el equipo tras la hora de la llamada. */
+export const CALL_OUTCOME_ACTIONS = [
+  ['done', 'Realizada', 'ri-check-double-line'],
+  ['no_answer', 'No atendida', 'ri-phone-fill'],
+  ['cancelled', 'Cancelada', 'ri-close-circle-line'],
+];
+
 export const CONSENT_PURPOSE = {
   property_alerts: 'Información sobre futuros inmuebles',
   renovation_marketing: 'Publicidad de reformas de Ledens',
@@ -164,7 +192,7 @@ export function whatsappUrl(phone) {
 }
 
 /** Cuántos filtros activos hay (sin contar la búsqueda). */
-export const FILTER_KEYS = ['inmueble', 'estado', 'tipo', 'modalidad', 'ahorros', 'hipoteca', 'plazo', 'origen', 'desde', 'hasta', 'visitas'];
+export const FILTER_KEYS = ['inmueble', 'estado', 'tipo', 'modalidad', 'ahorros', 'hipoteca', 'plazo', 'origen', 'desde', 'hasta', 'visitas', 'llamada'];
 export const activeFilters = (f) => FILTER_KEYS.filter((k) => f[k]).length;
 export const EMPTY_FILTERS = { q: '', ...Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])) };
 

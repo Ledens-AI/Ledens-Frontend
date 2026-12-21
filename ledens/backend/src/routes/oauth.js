@@ -32,11 +32,12 @@ const MOBILE_COOKIE = 'oauth_mobile';
 // request, so there is no open redirect.
 const DEST_COOKIE = 'oauth_destino';
 const DESTINATIONS = { movil: { ok: '/movil/', error: '/movil/acceso' }, obra: { ok: '/obra-compartida', error: '/obra-compartida' } };
-const INMUEBLE_DEST = /^inmueble\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+// `inmueble.<slug>` vuelve a `#visita`; `inmueble.<slug>.llamada` (solicitud de llamada) vuelve a `#llamada`. El punto no puede estar en un slug.
+const INMUEBLE_DEST = /^inmueble\.([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.(llamada))?$/;
 const destinationOf = (v) => (typeof v === 'string' && v.length <= 100 && (Object.hasOwn(DESTINATIONS, v) || INMUEBLE_DEST.test(v)) ? v : null);
 // Where a login that started from a property page ends: back on it (ok), or on /auth with the
 // error and the same way back (so the person can use another method and still return).
-const propertyPath = (dest, token) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}${token ? `?atr=${token}` : ''}#visita` : null; };
+const propertyPath = (dest, token) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}${token ? `?atr=${token}` : ''}#${m[2] ? 'llamada' : 'visita'}` : null; };
 const destOk = (dest) => propertyPath(dest) || DESTINATIONS[dest].ok;
 const destError = (dest, code, token) => {
   const p = propertyPath(dest, token);

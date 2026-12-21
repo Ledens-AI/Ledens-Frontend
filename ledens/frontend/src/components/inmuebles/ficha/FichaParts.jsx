@@ -62,7 +62,7 @@ export function KeyFacts({ items }) {
 }
 
 /** PropertyPriceCard: precio, precio/m² calculado (no se almacena), CTA único y avisos. */
-export function PriceCard({ p, onBook, bookingOn, money, perM2 }) {
+export function PriceCard({ p, onBook, bookingOn, onCall, money, perM2 }) {
   const t = useT(TXT);
   const { lang } = useI18n();
   const rent = p.operation === 'rent';
@@ -80,6 +80,12 @@ export function PriceCard({ p, onBook, bookingOn, money, perM2 }) {
       {bookingOn && <div className="fch-pn"><Icon name="info" size={18} /><span>{has(p.booking?.durationMinutes) ? t.visitMinutes(p.booking.durationMinutes) : t.visitFree}</span></div>}
       {bookingOn && pick(p.booking?.schedule, lang) && <div className="fch-pn"><Icon name="calendar" size={18} /><span>{pick(p.booking.schedule, lang)}</span></div>}
       <div className="fch-pn"><Icon name="shield" size={18} /><span>{t.noReserve}</span></div>
+      {onCall && (
+        <div className="fch-call" data-component="PropertyCallCard">
+          <button type="button" className="btn btn-outline btn-block fch-call-btn" onClick={onCall}>{t.callBook}<Icon name="phone" size={20} /></button>
+          <div className="fch-pn"><Icon name="info" size={18} /><span>{t.callFree(has(p.call?.durationMinutes) ? p.call.durationMinutes : 15)}</span></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -240,13 +246,16 @@ export function RenoCta({ onLead }) {
 }
 
 /** PropertyStickyCTA: barra inferior móvil (≤ 600/900 px), oculta con el flujo abierto. */
-export function StickyBar({ priceText, label, onBook, hidden }) {
+export function StickyBar({ priceText, label, onBook, onCall, hidden }) {
   const t = useT(TXT);
   if (hidden) return null;
   return (
     <div className="fch-bar" data-component="PropertyStickyCTA">
       <div className="bp">{priceText && <><small>{t.price}</small><b className="num">{priceText}</b></>}</div>
-      <button type="button" className="btn btn-accent" onClick={onBook}>{label}</button>
+      <div className="acts">
+        <button type="button" className="btn btn-accent" onClick={onBook}>{label}</button>
+        {onCall && <button type="button" className="btn btn-outline fch-bar-call" onClick={onCall} aria-label={t.callBook}><Icon name="phone" size={20} /><span>{t.callShort}</span></button>}
+      </div>
     </div>
   );
 }

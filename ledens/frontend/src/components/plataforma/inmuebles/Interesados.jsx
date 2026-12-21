@@ -4,8 +4,8 @@ import { BuyerBadge, ContactLinks, OriginCell, StatusBadge } from './parts.jsx';
 import EstadoDialog from './EstadoDialog.jsx';
 import Ficha from './Ficha.jsx';
 import {
-  BUYER_TYPE, EMPTY_FILTERS, MODE, MORTGAGE, SAVINGS, STATUS, STATUS_IDS, TIMEFRAME, activeFilters, fmtDate, fmtDateTime, fmtTime, mortgageInfo, savingsLabel,
-  sourceLabel, statusInfo, telUrl, timeframeLabel,
+  BUYER_TYPE, CALL_FILTERS, EMPTY_FILTERS, MODE, MORTGAGE, SAVINGS, STATUS, STATUS_IDS, TIMEFRAME, activeFilters, fmtDate, fmtDateTime, fmtTime, mortgageInfo, savingsLabel,
+  callStateInfo, sourceLabel, statusInfo, telUrl, timeframeLabel,
 } from './format.js';
 import { num } from '../finanzas/format.js';
 import { Badge, Empty, ErrorBox, Kpi, Pager } from '../finanzas/ui.jsx';
@@ -15,9 +15,10 @@ const PAGE_SIZE = 25;
 const SORTS = [
   ['captacion:desc', 'Captación (más reciente)'], ['captacion:asc', 'Captación (más antigua)'],
   ['visita:asc', 'Próxima visita (más cercana)'], ['visita:desc', 'Próxima visita (más lejana)'],
+  ['llamada:asc', 'Próxima llamada (más cercana)'], ['llamada:desc', 'Próxima llamada (más lejana)'],
   ['estado:asc', 'Estado (nuevos primero)'], ['estado:desc', 'Estado (cerrados primero)'],
 ];
-const FIRST_DIR = { captacion: 'desc', visita: 'asc', estado: 'asc' };
+const FIRST_DIR = { captacion: 'desc', visita: 'asc', llamada: 'asc', estado: 'asc' };
 
 function SortHead({ col, label, sort, onSort }) {
   const on = sort.orden === col;
@@ -139,6 +140,9 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
               {options.sources.map((o) => <option key={o} value={o}>{sourceLabel(o)}</option>)}</select></label>
           <label className="fin-field"><span>Visitas programadas</span>
             <select value={filters.visitas} onChange={setFilter('visitas')}><option value="">Todas</option><option value="con">Con visita próxima confirmada</option><option value="sin">Sin visita próxima</option></select></label>
+          <label className="fin-field"><span>Llamada telefónica</span>
+            <select value={filters.llamada} onChange={setFilter('llamada')}><option value="">Todas</option>
+              {CALL_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label className="fin-field"><span>Captado desde</span><input type="date" value={filters.desde} max={filters.hasta || undefined} onChange={setFilter('desde')} /></label>
           <label className="fin-field"><span>Captado hasta</span><input type="date" value={filters.hasta} min={filters.desde || undefined} onChange={setFilter('hasta')} /></label>
         </div>
@@ -162,6 +166,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                 <th>Hipoteca</th><th>Plazo</th>
                 <SortHead col="estado" label="Estado comercial" sort={sort} onSort={onSort} />
                 <SortHead col="visita" label="Próxima visita" sort={sort} onSort={onSort} />
+                <SortHead col="llamada" label="Llamada" sort={sort} onSort={onSort} />
                 <SortHead col="captacion" label="Captación" sort={sort} onSort={onSort} />
                 <th><span className="fin-sr">Acciones</span></th>
               </tr></thead>
@@ -180,6 +185,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                     <td className="fin-nowrap">{timeframeLabel(r.purchase_timeframe) || '—'}</td>
                     <td><StatusBadge id={r.status} /></td>
                     <td><Visit at={r.next_visit_at} /></td>
+                    <td><CallCell r={r} /></td>
                     <td className="fin-nowrap">{fmtDate(r.captured_at)}<span className="imb-sub">{fmtTime(r.captured_at)} h</span></td>
                     <td><RowActions r={r} readOnly={readOnly} onStatus={() => setQuick(r)} onOpen={(focus) => setOpen({ id: r.id, focus })} /></td>
                   </tr>
@@ -203,6 +209,7 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
                     <dt>Ahorros</dt><dd>{savingsLabel(r.savings_range, true) || '—'}</dd>
                     <dt>Plazo</dt><dd>{timeframeLabel(r.purchase_timeframe, true) || '—'}</dd>
                     <dt>Próxima visita</dt><dd>{r.next_visit_at ? fmtDateTime(r.next_visit_at) : '—'}</dd>
+                    <dt>Llamada</dt><dd><CallCell r={r} /></dd>
                     <dt>Captación</dt><dd>{fmtDateTime(r.captured_at)}</dd>
                   </dl>
                   <div className="imb-card-actions">
@@ -222,6 +229,18 @@ export default function Interesados({ toast, readOnly, inmueble = '' }) {
       {quick ? <EstadoDialog row={quick} onClose={() => setQuick(null)} onDone={quickDone} /> : null}
       {open ? <Ficha id={open.id} focus={open.focus} readOnly={readOnly} toast={toast} onClose={() => setOpen(null)} onChanged={refresh} /> : null}
     </div>
+  );
+}
+
+/** Llamada del interesado: su estado (Pendiente, Confirmada, Realizada…) y, si hay una próxima, cuándo. */
+function CallCell({ r }) {
+  if (!r.call_state) return <span className="fin-muted">—</span>;
+  const s = callStateInfo(r.call_state);
+  return (
+    <>
+      <Badge bg={s.bg} fg={s.fg} icon={s.icon}>{s.label}</Badge>
+      {r.next_call_at ? <span className="imb-sub">{fmtDateTime(r.next_call_at)}</span> : null}
+    </>
   );
 }
 

@@ -145,6 +145,9 @@
 .fch .fch-pn{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;color:var(--fg2);margin-top:14px}
 .fch .fch-pn .ic{width:18px;height:18px;margin-top:1px;color:var(--ledens-blue)}
 .fch .fch-pn+.fch-pn{margin-top:10px}
+.fch .fch-call{margin-top:18px;padding-top:18px;border-top:1px solid var(--border-subtle)}
+.fch .fch-call .fch-pn{margin-top:12px}
+.fch .fch-call-btn{height:52px;font-size:17px;font-weight:700;gap:8px}
 
 /* Secciones */
 .fch .fch-sec{padding:56px 0 8px;border-top:1px solid var(--border-subtle);margin-top:56px}
@@ -443,6 +446,10 @@
 
 /* Barra inferior: respeta el área segura; no tapa el pie */
 .fch .fch-bar .btn{min-width:0}
+.fch .fch-bar .acts{flex:1;display:flex;gap:8px;min-width:0}
+.fch .fch-bar .acts .btn-accent{flex:1}
+.fch .fch-bar .fch-bar-call{flex:0 0 auto;padding:0 14px;gap:6px;font-size:15px;font-weight:700}
+@container fch (max-width:400px){ .fch .fch-bar .fch-bar-call span{display:none} .fch .fch-bar .fch-bar-call{padding:0 14px} }
 .fch .fch-dlg-body .inm-visit-head h2{margin-bottom:12px}
 .fch .fch-dlg-body .inm-steps{margin:0 0 14px}
 .fch .lb{position:fixed;inset:0;z-index:120}

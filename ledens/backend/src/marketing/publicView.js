@@ -122,6 +122,9 @@ export function publicDetail(row, ctx) {
       schedule: bi(f.visitScheduleEs, f.visitScheduleEn),
       instructions: bi(f.visitInstructionsEs, f.visitInstructionsEn),
     },
+    // Llamada de 15 min con el propietario (evento de Cal.com aparte). Solo si está activada, la ficha admite consultas
+    // y hay enlace y secreto de webhook (sin ellos nunca sabríamos qué se reservó). Nunca se expone el identificador del evento.
+    call: { enabled: f.callEnabled === true && !!f.callBookingUrl && row.status === 'published', durationMinutes: f.callDurationMinutes || 15 },
     contact: { phone: f.contactPhone, email: f.contactEmail },
     publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,

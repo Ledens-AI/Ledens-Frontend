@@ -5,6 +5,7 @@ import {
   CONSENT_PURPOSE, EVENT_SOURCE, LANGUAGE, STATUS_IDS, WITHDRAWAL_VIAS, consentInfo, consentSource, fmtDateTime, mortgageInfo, savingsLabel,
   ORIGIN_KIND, originLabel, sourceLabel, statusInfo, timeframeLabel, visitInfo,
 } from './format.js';
+import Llamadas from './Llamadas.jsx';
 import { Badge, Dialog, ErrorBox } from '../finanzas/ui.jsx';
 
 const NOTE_MAX = 2000;
@@ -220,14 +221,16 @@ export default function Ficha({ id, focus, readOnly, toast, onClose, onChanged }
                 ) : <p className="fin-muted">Sin cambios registrados.</p>}
               </section>
 
+              <Llamadas rec={rec} readOnly={readOnly} toast={toast} reload={load} onChanged={onChanged} />
+
               <section className="fin-section imb-section" id="imb-sec-visitas">
-                <h3><i className="ri-calendar-event-line"></i>Visitas</h3>
+                <h3><i className="ri-calendar-event-line"></i>Visitas presenciales</h3>
                 <dl className="fin-dl">
                   <dt>Próxima visita</dt>
                   <dd>{rec.next_visit ? <><strong>{fmtDateTime(rec.next_visit.starts_at)}</strong> <Badge bg={visitInfo('confirmed').bg} fg={visitInfo('confirmed').fg} icon={visitInfo('confirmed').icon}>Reserva confirmada</Badge></> : <span className="fin-muted">Ninguna visita futura confirmada</span>}</dd>
                 </dl>
-                {rec.appointments.length ? (
-                  <ul className="imb-timeline">{rec.appointments.map((a) => { const v = visitInfo(a.status); return (
+                {rec.appointments.some((a) => a.kind !== 'phone_call') ? (
+                  <ul className="imb-timeline">{rec.appointments.filter((a) => a.kind !== 'phone_call').map((a) => { const v = visitInfo(a.status); return (
                     <li key={a.id}>
                       <span className="imb-when">Registrada el {fmtDateTime(a.created_at)}{a.updated_at && a.updated_at !== a.created_at ? ` · última novedad ${fmtDateTime(a.updated_at)}` : ''}</span>
                       <span><strong>{fmtDateTime(a.starts_at)}</strong> <Badge bg={v.bg} fg={v.fg} icon={v.icon}>{v.label}</Badge></span>

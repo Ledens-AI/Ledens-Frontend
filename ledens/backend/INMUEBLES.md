@@ -10,7 +10,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Visitas) | `frontend/src/components/plataforma/inmuebles/`, estilos `frontend/src/styles/inmuebles-admin.css`; solo rol `admin` |
 | SEO dinámico (título, descripción, canonical, Open Graph, JSON-LD) | `backend/src/marketing/seo.js`, `GET /api/inmuebles/seo[/:slug]` (shell del SPA con la `<head>` ya resuelta). Textos propios o generados por defecto con los datos guardados |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage del navegador; lo que debe sobrevivir a Google/Microsoft, al registro o a una recarga se guarda 2 h en el servidor con un identificador opaco (ver «Atribución») · `backend/src/marketing/atribucion.js` |
-| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha), `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) y `068_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual) |
+| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha), `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) y `068_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual), `069_marketing_llamadas_telefonicas.sql` (llamadas telefónicas: configuración por inmueble, tipo de cita, resultado y solicitudes) |
 | Lógica | `backend/src/marketing/` (gestión: `properties`, `fields`, `readiness`, `publicView`, `files`, `images`, `assets`, `storage`, `seo`, `labels`, `common`; consultas: `validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`, `admin`) |
 | API | `backend/src/routes/inmuebles.js` (público + consultas + webhook + panel comercial) y `backend/src/routes/inmueblesAdmin.js` (gestión de fichas) |
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Agenda de visitas, Captación) | `frontend/src/components/plataforma/inmuebles/` (gestión: `Lista`, `Editor`, `apiPropiedades.js`, estilos `inmuebles-admin.css`; comercial: `Interesados`, `Agenda`, `Captacion`, `api.js`, estilos `inmueblesAdmin.css`); solo rol `admin` |
@@ -79,6 +79,7 @@ Se acabó la asociación automática por correo. Una reserva nueva se asocia sol
 | GET | `/api/inmuebles/:slug/estado` | público: solo si el inmueble está publicado y si la reserva está operativa |
 | GET | `/api/inmuebles/:slug/mi-consulta` | **sesión**; `{ exists: false }` o estado, contacto, cita y enlace de reserva de la propia cuenta |
 | POST | `/api/inmuebles/:slug/consultas` | **sesión** (401 `login_required`); 201 si la cuenta ya tiene el correo comprobado, si no  202 con `verificationId`; límite 8 / 15 min por IP; campo trampa `website` (misma respuesta, nada guardado ni enviado); máx. 3 códigos/15 min por correo |
+| POST | `/api/inmuebles/:slug/llamadas` | **sesión** (401 `login_required`), mismo origen; solicitud de **llamada telefónica** (ver «Llamadas telefónicas»). Misma respuesta que `consultas` (201 con `call: { url }` o 202 con `verificationId`); límite por IP como `consultas`, 5 solicitudes/hora por consulta; campo trampa `website`; 409 `call_unavailable` si el inmueble no tiene la llamada operativa |
 | POST | `/api/inmuebles/consultas/verificar-email` | público, `{ verificationId, code }`; límite 30 / 15 min por IP; 200 con token de acceso y enlace de reserva; errores `code_invalid` (+`attemptsLeft`), `code_expired`, `too_many_attempts`, `verification_expired`, `code_not_sent`, `too_many_submissions` (máx. 5 precualificaciones/hora por contacto) |
 | POST | `/api/inmuebles/consultas/reenviar-codigo` | público, `{ verificationId }`; límite 8 / 15 min por IP; 429 `resend_too_soon` (+`retryAfterSeconds`) / `too_many_codes`; 410 `verification_expired` |
 | POST | `/api/inmuebles/:slug/atribucion` | público, mismo origen, `{ attribution }` → `{ token, expiresAt }` o `{ token: null }`; límite 30 / 15 min por IP. Guarda la atribución del visitante 2 h con un identificador opaco **solo** si hay campaña o referido (directo/desconocido no se guarda). Ver «Atribución» |
@@ -261,3 +262,70 @@ El formulario de la visita pregunta primero **quién consulta**: un particular (
 - Servidor: `validateQualification` (sin `buyerType` ⇒ particular; tipo fuera de lista ⇒ 400 `buyer_type_invalid`; inmobiliaria sin nombre ⇒ 400 `agency_name_required`). `GET /:slug/mi-consulta` devuelve `buyerType` y `agencyName` para retomar el formulario.
 - Panel: filtro «Tipo de interesado», la búsqueda también encuentra por nombre de la inmobiliaria, insignia «Inmobiliaria» con su nombre bajo el del contacto, sección «Lo que la inmobiliaria quiere contarnos» en la ficha, y «Particulares e inmobiliarias» en Captación (`buyer_types`). «Ahorros sin indicar» no incluye inmobiliarias.
 - El aviso interno a Ledens dice que es una inmobiliaria y su nombre; el mensaje libre solo está en el panel.
+
+
+## Llamadas telefónicas (migración 069)
+
+Segunda acción de la ficha, **independiente** de la visita: una llamada gratuita de 15 minutos, sin compromiso, con la persona propietaria. Se reserva en su propio evento de Cal.com (tipo «llamada telefónica», confirmación automática, **disponibilidad independiente de las visitas**). Cal.com es la fuente de verdad de los horarios: Ledens no tiene horarios fijos ni calcula huecos o conflictos.
+
+### Configuración por inmueble (reutilizable)
+
+`marketing.properties.call_enabled`, `call_booking_url` (https), `call_event_id` (solo cifras) y `call_duration_minutes` (informativa, 5–120). Se editan en el panel (inmueble → Reservas → «Llamada telefónica»), independientes de `booking_*` y de las visitas. La API pública solo expone `call: { enabled, durationMinutes }`; **nunca** la URL ni el id del evento. `enabled` exige URL, inmueble publicado y, en el servidor, `CAL_WEBHOOK_SECRET` y la clave de correlación. Un inmueble sin esa configuración no muestra ninguna opción de llamada. La migración deja `mijas-diamante-44` configurado: evento **8373568**, `https://cal.com/alvaro-jose-navarro-silva/llamada-calle-diamante-44-mijas`, 15 min.
+
+### Flujo del comprador
+
+1. En la ficha: «Concertar visita presencial» / «Book a viewing» (principal) y «Reservar llamada telefónica» / «Book a phone call» (secundaria), con el aviso de 15 min, gratuita y sin compromiso (tarjeta de precio y barra móvil). Se abre el mismo diálogo (`#llamada`; `#visita` para la visita).
+2. Cuenta: se reutiliza todo (Google, Microsoft, contraseña + código por correo). Sin sesión, la puerta de acceso conserva **inmueble, acción, idioma y atribución UTM** (la acción viaja en el fragmento de la ruta de retorno y en `?destino=inmueble.<slug>.llamada` de OAuth; la atribución, con el mismo identificador opaco `?atr=` de la 066, sin duplicarlo). Una cuenta ya verificada no se vuelve a verificar.
+3. Formulario corto: nombre y apellidos, correo de la cuenta (solo lectura; el del cuerpo se ignora), **teléfono con prefijo internacional obligatorio** (se normaliza a `+<cifras>`, 7–15 cifras; sin prefijo → 400 `phone_prefix_required`), idioma preferido y motivo opcional (≤ 500). **Sin precualificación ni datos económicos** (si llegan en el cuerpo se ignoran). Consentimientos comerciales opcionales, independientes y desmarcados.
+4. `POST /:slug/llamadas` (misma verificación/OTP que la visita) guarda el contacto **único por correo**, la **misma consulta** `(inmueble, contacto)` que tendría por una visita (nunca un duplicado), una fila de `marketing.call_requests`, los consentimientos y la atribución original (la primera válida se conserva) y devuelve el enlace de reserva con el **código de correlación**. Pedir después una visita reutiliza contacto y consulta.
+5. `mi-consulta` devuelve `callRequested`, `callAppointment` (próxima llamada confirmada) y `call.url` (solo si no hay una próxima); la visita, `visitRequested`/`appointment`/`booking` (solo si hay precualificación). Mientras se elige hora, la página sondea y pasa a «Llamada confirmada».
+
+### Cal.com: dos tipos de cita y control de asociación
+
+`marketing.appointments.kind` = `property_viewing` | `phone_call` (el índice único de hueco es por `(inmueble, tipo, inicio)`). El webhook **no cambia de endpoint ni de firma** (`/webhooks/cal`, HMAC, idempotencia por hash del cuerpo). El tipo se decide por el **id del evento** del payload (`eventTypeId`) y, solo si no hay id, por el slug: si el inmueble tiene `call_event_id` y el payload trae id, **tienen que coincidir** (el id manda sobre el slug). Reglas:
+
+- Evento de **otro inmueble** o de ningún evento nuestro → `manual_review` (`property_mismatch`) o `unmatched`; nunca se asocia.
+- Payload sin id ni slug en un inmueble con llamada → `manual_review` (`event_unknown`): ambiguo entre visita y llamada.
+- Una **visita** además exige una precualificación previa (`visit_not_requested` → `manual_review`): no se registra una visita de quien solo pidió una llamada.
+- Reprogramar conserva el tipo; cancelar la marca `cancelled`. Las llamadas **no cambian el estado comercial** del interesado (eso es solo de las visitas); el estado comercial y el de cada cita son cosas separadas.
+- Como siempre: hace falta código de correlación válido (o reprogramación de una cita ya asociada), consulta verificada y el correo de un asistente igual al del contacto verificado. **Nunca por correo solo.**
+
+### Evaluación de la API de Cal.com y límite de la URL pública
+
+La URL pública del evento **no se puede proteger desde Ledens**: cualquiera con el enlace puede reservar sin pasar por el formulario, y ocultar el enlace no es autenticación. Qué se hace, y qué no, en este MVP:
+
+- **Control implementado (detectar y no confiar):** una reserva que no llega con un código de correlación válido, de un contacto verificado, del evento del inmueble y con el correo del contacto no se asocia ni se cuenta como llamada/visita de nadie: queda en `manual_review`/`unmatched` (aviso al equipo sin datos personales) para decidir a mano. Es una limitación conocida: esas reservas existen en Cal.com y ocupan hueco, y no llevan atribución.
+- **Opciones evaluadas, no implementadas** (a confirmar contra la documentación y el plan reales de Cal.com antes de decidir): (a) crear la reserva desde el servidor con la API v2 de reservas — elimina el enlace público como vía de reserva, pero exige guardar una clave de API de Cal.com en Key Vault y un cliente nuevo, y hay que decidir qué pasa con la gestión de horarios; (b) enlaces privados/ocultos de Cal.com con caducidad o un solo uso, generados por Ledens por comprador, si el plan lo permite; (c) obligar a confirmar manualmente las reservas del evento en Cal.com, con lo que las no correlacionadas no ocupan hueco hasta ser aceptadas. Se deja para una segunda iteración; hoy **no hay ninguna clave de Cal.com en el backend ni en el navegador**.
+
+### Notificaciones (infraestructura existente)
+
+Cola `ledens.transaction_alerts`; sin proveedor nuevo y **sin duplicar los correos de Cal.com**: Cal.com envía al comprador la confirmación y los avisos de cambio/cancelación del evento; Ledens envía los avisos al equipo (`call_request`, `call_confirmed`, `call_rescheduled`, `call_cancelled`, `call_conflict`: sin teléfono, sin motivo —«ver panel»— y sin datos económicos) y el **recordatorio** `call_reminder` al comprador **2 h antes** (no se encola si falta menos). **No activar los recordatorios (workflows) de Cal.com del evento de llamada.** La invitación a la visita tras una llamada realizada es `visit_invitation` (ver abajo).
+
+### Panel
+
+- **Ficha del interesado**: «Llamadas telefónicas» (próxima llamada, solicitudes con motivo e idioma, historial de llamadas con estado, resultado y nota de cada una) y «Visitas presenciales», con historiales separados; origen/UTM original y consentimientos como siempre. Resultado de una llamada confirmada: **Realizada**, **No atendida** o **Cancelada** (`PATCH /admin/citas/:id` `{ outcome, note, updatedAt }`; realizada/no atendida solo después de la hora de inicio; 409 `stale` si cambió; audita sin el texto de la nota). Apuntar el resultado **no crea, mueve ni cancela** ninguna reserva de Cal.com. «Pendiente» = pidió la llamada y aún no hay cita. Estados: Pendiente, Confirmada, Realizada, Cancelada, No atendida (y Cambiada de hora / En conflicto).
+- **Continuar a una visita**: `POST /admin/consultas/:id/invitar-visita` (solo tras una llamada **realizada**, inmueble publicado con la reserva de visitas operativa, sin visita ya confirmada, una invitación cada 24 h): registra el evento y encola `visit_invitation` con el enlace `<web>/inmuebles/<slug>#visita`. No crea ninguna cita; el comprador sigue el flujo normal (precualificación incluida). Requiere `PUBLIC_APP_URL` si no es el host de SWA.
+- **Interesados**: columna y filtro «Llamada» (`con`, `sin`, `pendiente`, `proxima`, `realizada`, `no_atendida`) y orden por próxima llamada.
+- **Agenda**: visitas y llamadas, con icono/color por tipo, filtro por tipo e inmueble, rango «Llamadas sin resultado» (pasadas, últimos 30 días), botón **Llamar** (`tel:`) y WhatsApp, resultado rápido y acceso a la nota. El teléfono solo lo ven administradores (todo `/admin` lo exige). La disponibilidad y los conflictos se gestionan en Cal.com.
+- **Captación**: solicitudes de llamada, llamadas confirmadas, realizadas, no atendidas, visitas presenciales confirmadas (aparte), conversión llamada → visita (sobre interesados con llamada confirmada) y llamadas por plataforma de origen. Es **analítica operativa** calculada de la base de datos propia; no se envía nada a herramientas de analítica o publicidad y no depende de las preferencias de cookies.
+
+### Configuración requerida (Azure / Cal.com)
+
+1. Cal.com: el evento «Llamada Calle Diamante 44 Mijas» (id 8373568, 15 min, Europe/Madrid, `phone_call`, confirmación automática, disponibilidad propia).
+2. Webhook de Cal.com con los eventos `BOOKING_CREATED`, `BOOKING_RESCHEDULED`, `BOOKING_CANCELLED` del evento de llamada (el mismo endpoint y secreto que el de visitas).
+3. `CAL_WEBHOOK_SECRET` (Key Vault, ya requerido), `INMUEBLES_OTP_SECRET` (o `JWT_SECRET`) y `PUBLIC_APP_URL` si el host no es el de SWA. **Sin `CAL_WEBHOOK_SECRET` no se ofrece la llamada.**
+4. Cola de notificaciones y Logic App activas (`NOTIFICATIONS.md`). No activar los workflows de recordatorio de Cal.com.
+5. Aplicar la migración `069_marketing_llamadas_telefonicas.sql` (se aplica sola al arrancar el backend).
+6. Prueba real con una reserva: fila `kind = 'phone_call'` en `marketing.appointments`, «Llamada confirmada» en la página, aviso al equipo y recordatorio. Como con las visitas, los campos del payload (`eventTypeId`, `uid`, `rescheduleUid`, `metadata`) siguen **sin probarse contra el servicio real**.
+
+### Pruebas
+
+`backend/test/inmuebles-llamadas.test.js` (los 14 escenarios: anónimo, cuenta, Google/Microsoft, contraseña + OTP, UTM, sin precualificación, agenda, visita posterior sin duplicar contacto, cancelar/reprogramar, webhook duplicado, evento de otro inmueble, sin acceso a llamadas ajenas, la visita existente intacta, resultados y conversión), `frontend/test/inmuebles-llamadas.test.js` (teléfono con prefijo, formulario, rutas de retorno/OAuth con la acción, textos ES/EN, el formulario no pide datos económicos, ajustes del inmueble y estados del panel).
+
+### Limitaciones
+
+- La URL pública de Cal.com no se puede bloquear (ver arriba): las reservas directas van a revisión, no se asocian ni cuentan.
+- El teléfono se valida por formato y longitud (prefijo obligatorio), no por país ni por existencia.
+- El resultado de la llamada lo apunta el equipo a mano: Cal.com no sabe si la conversación ocurrió.
+- Sin captcha en `llamadas` (honeypot, límites por IP —en memoria, por réplica— y 5 solicitudes/hora por consulta).
+- No se graban las llamadas ni hay telefonía integrada: el botón «Llamar» abre el marcador del dispositivo del equipo (`tel:`).
