@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { CONSENT_VERSION, consents as consentTexts } from '../../data/inmuebles.js';
 import {
   BUYER_TYPES, MORTGAGE_STATUSES, PURCHASE_MODES, SAVINGS_RANGES, TIMEFRAMES, accountName, asksMortgage, asksSavings, buildPayload, emptyForm, isAgency, isCodeComplete, maskEmail, normalizeCode, oauthHref, secondsLeft, validateForm, verifyErrorAction, visitPath,
 } from '../../lib/inmuebleForm.js';
-import { getAttribution } from '../../lib/attribution.js';
+import { ensureFlow, forgetFlow, getAttribution, getFlowToken } from '../../lib/attribution.js';
 import Icon from './Icons.jsx';
 
 // Pedir visita exige una cuenta: la consulta se recupera con la sesión (`mi-consulta`), sin guardar nada en el navegador.
@@ -187,6 +187,7 @@ export default function VisitFlow({ property, preview = false }) {
   const base = useT(TXT);
   const { lang, locale } = useI18n();
   const { user, loading: authLoading, refresh } = useAuth();
+  const navigate = useNavigate();
   const [step, setStep] = useState('form'); // form | verify | booking | received | confirmed (sin cuenta: se muestra la puerta)
   const [form, setForm] = useState(() => emptyForm(user));
   const t = isAgency(form) ? { ...base, ...base.agency } : base; // una inmobiliaria agenda una cita, no una visita
@@ -196,6 +197,7 @@ export default function VisitFlow({ property, preview = false }) {
   const [resumed, setResumed] = useState(false); // ya se ha consultado «mi consulta» con esta sesión
   const [bookingUrl, setBookingUrl] = useState(null);
   const [appointment, setAppointment] = useState(null);
+  const [leaving, setLeaving] = useState(false); // dejando la ficha hacia el registro / inicio de sesión
   const [verification, setVerification] = useState(null); // { id, email }: la solicitud pendiente, solo en memoria
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState(null); // { message, action }
@@ -214,6 +216,20 @@ export default function VisitFlow({ property, preview = false }) {
     else if (data.booking?.url) { setBookingUrl(data.booking.url); setStep('booking'); }
     else setStep('received');
   }, []);
+
+  // Antes de salir hacia Google/Microsoft, el registro o el inicio de sesión, la atribución (campaña, procedencia) se deja
+  // unas horas en el servidor con un identificador opaco: la salida a otro sitio y la vuelta no deben perderla. Si no hay
+  // nada que conservar o el servidor tarda más de unos segundos, la persona sigue igual (con el enlace de siempre).
+  const startAccount = (target) => async (ev) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; // abrir en otra pestaña: el enlace tal cual
+    ev.preventDefault();
+    if (leaving) return;
+    setLeaving(true);
+    const path = visitPath(property.slug, await ensureFlow(property.slug));
+    setLeaving(false); // también si se vuelve atrás desde el proveedor (la página puede restaurarse tal cual)
+    if (target === 'google' || target === 'microsoft') window.location.assign(oauthHref(target, path));
+    else navigate(`/${target}?redirect=${encodeURIComponent(path)}`);
+  };
 
   // Con sesión, la consulta se recupera del servidor (no hay nada guardado en el navegador): si ya existe,
   // se retoma donde estaba y el formulario parte de los datos de contacto ya dados.
@@ -294,7 +310,7 @@ export default function VisitFlow({ property, preview = false }) {
     }
     setBusy(true);
     try {
-      const payload = buildPayload(form, { lang, consentVersion: CONSENT_VERSION, attribution: getAttribution() });
+      const payload = buildPayload(form, { lang, consentVersion: CONSENT_VERSION, attribution: getAttribution(property.slug), attributionToken: getFlowToken(property.slug) });
       const { ok, status, data } = await api(`/api/inmuebles/${property.slug}/consultas`, payload);
       if (!ok) {
         if (status === 401) { setServerError(t.server.login_required); refresh(); return; }
@@ -308,7 +324,7 @@ export default function VisitFlow({ property, preview = false }) {
         return;
       }
       // Cuenta con el correo ya comprobado (Google/Microsoft o una verificación anterior): la consulta queda guardada.
-      if (status === 201 && !data?.verificationId) { apply(data); return; }
+      if (status === 201 && !data?.verificationId) { forgetFlow(property.slug); apply(data); return; }
       if (!data?.verificationId) { setServerError(t.server.internal); return; }
       // Todavía no hay acceso a nada: el servidor solo ha enviado un código al correo de la cuenta.
       setVerification({ id: data.verificationId, email: user.email });
@@ -343,6 +359,7 @@ export default function VisitFlow({ property, preview = false }) {
         return;
       }
       setVerification(null); setCode('');
+      forgetFlow(property.slug);
       apply(data);
     } catch {
       setCodeError({ message: t.server.network, action: 'retry' });
@@ -404,13 +421,13 @@ export default function VisitFlow({ property, preview = false }) {
           <p className="inm-intro">{t.gateIntro}</p>
           <div className="inm-actions">
             <span className="inm-hint">{t.gateWith}</span>
-            <a className="btn btn-md btn-outline" href={oauthHref('google', visitPath(property.slug))}>Google</a>
-            <a className="btn btn-md btn-outline" href={oauthHref('microsoft', visitPath(property.slug))}>Microsoft</a>
+            <a className="btn btn-md btn-outline" href={oauthHref('google', visitPath(property.slug))} onClick={startAccount('google')} aria-disabled={leaving || undefined}>Google</a>
+            <a className="btn btn-md btn-outline" href={oauthHref('microsoft', visitPath(property.slug))} onClick={startAccount('microsoft')} aria-disabled={leaving || undefined}>Microsoft</a>
           </div>
           <p className="inm-hint">{t.gateOr}</p>
           <div className="inm-actions">
-            <Link className="btn btn-md btn-blue" to={`/registro?redirect=${encodeURIComponent(visitPath(property.slug))}`}>{t.gateCreate}</Link>
-            <Link className="btn btn-md btn-outline" to={`/auth?redirect=${encodeURIComponent(visitPath(property.slug))}`}>{t.gateLogin}</Link>
+            <Link className="btn btn-md btn-blue" to={`/registro?redirect=${encodeURIComponent(visitPath(property.slug))}`} onClick={startAccount('registro')} aria-disabled={leaving || undefined}>{t.gateCreate}</Link>
+            <Link className="btn btn-md btn-outline" to={`/auth?redirect=${encodeURIComponent(visitPath(property.slug))}`} onClick={startAccount('auth')} aria-disabled={leaving || undefined}>{t.gateLogin}</Link>
           </div>
           <p className="inm-fine">{t.gateNote}</p>
         </div>

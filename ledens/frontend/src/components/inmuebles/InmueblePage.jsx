@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import Header from '../Header.jsx';
 import Footer from '../Footer.jsx';
 import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { useProperty } from '../../lib/inmueblesApi.js';
+import { captureForProperty } from '../../lib/attribution.js';
 import PropertyView from './PropertyView.jsx';
 import useSeo from './useSeo.js';
 import '../../styles/inmuebles.css';
@@ -31,6 +32,8 @@ export default function InmueblePage({ onOpenLead }) {
   const { slug } = useParams();
   const t = useT(TXT);
   const st = useProperty(slug);
+  // La atribución (utm_*, procedencia) es de ESTA ficha: se captura al entrar, antes de cualquier registro o inicio de sesión.
+  useEffect(() => { captureForProperty(slug); }, [slug]);
 
   if (st.state === 'redirect') return <Navigate to={`/inmuebles/${st.redirectTo}${window.location.search}${window.location.hash}`} replace />;
   if (st.state === 'ready') {

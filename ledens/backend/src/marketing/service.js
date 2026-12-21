@@ -10,7 +10,9 @@ import {
   correlationToken, emailHash, open, otpHash, safeEqualHex, seal, serverKey,
 } from './verificacion.js';
 import { isWithinVisitHours } from './schedule.js';
-import { cleanText, validateInquiry } from './validation.js';
+import { cleanText, validateAttribution, validateInquiry, KIND_RANK, attributionKind } from './validation.js';
+import { createFlow, purgeFlows, rankSql, resolveAttribution } from './atribucion.js';
+import { ownHostsFrom } from './common.js';
 
 // Casos de uso de la comercialización de inmuebles (ver ledens/backend/INMUEBLES.md).
 // Todas las consultas SQL van parametrizadas. Nada de lo que se guarda (datos de
@@ -122,12 +124,19 @@ export class InmueblesService {
     if (!user?.id || !user.email) throw new HttpError(401, 'login_required', 'Para pedir una visita necesitas iniciar sesión.');
     const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
     const accountName = user.name && user.name !== user.email ? user.name : '';
-    const data = validateInquiry({ ...raw, email: user.email, fullName: typeof raw.fullName === 'string' && raw.fullName.trim() ? raw.fullName : accountName }, this.now());
+    const data = validateInquiry({ ...raw, email: user.email, fullName: typeof raw.fullName === 'string' && raw.fullName.trim() ? raw.fullName : accountName }, this.now(), { ownHosts: ownHostsFrom(this.env) });
     const key = this.#key();
     const prop = await findBySlug(this.pool, slug);
     if (!prop) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
     if (prop.status !== 'published') throw new HttpError(409, 'property_unavailable', 'Este inmueble ya no admite nuevas consultas');
     const now = this.now();
+    // La atribución original puede haberse quedado en el servidor (Google/Microsoft, recarga, otra página):
+    // gana la primera con información. Si el servidor no puede leerla, la consulta sigue con la del navegador.
+    try {
+      data.attribution = await resolveAttribution(this.pool, { propertyId: prop.id, userId: user.id, token: raw.attributionToken, attribution: data.attribution, now });
+    } catch (e) {
+      console.error('[inmuebles] no se pudo leer la atribución temporal:', e.code || 'error');
+    }
 
     if (user.email_verified === true || await this.#accountProvedEmail(this.pool, user)) {
       return tx(this.pool, (db) => this.#consolidate(db, key, prop.id, data, now, user.id));
@@ -153,6 +162,21 @@ export class InmueblesService {
       await enqueueStrict(db, { key: `email_verification:${id}:1`, type: 'email_verification', payload: { verification_id: id, sent_count: 1 } });
     });
     return PENDING({ verificationId: challenge });
+  }
+
+  /**
+   * Guarda unas horas la atribución de quien va a crear una cuenta o iniciar sesión para pedir una visita y
+   * devuelve su identificador opaco (`token: null` si no hay nada que conservar). Es público (todavía no hay
+   * sesión) y no devuelve ni guarda datos personales: ni IP, ni agente, ni correo.
+   */
+  async createAttributionFlow(slug, body) {
+    const prop = await findBySlug(this.pool, slug);
+    if (!prop || prop.status !== 'published') throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
+    const now = this.now();
+    const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+    const attribution = validateAttribution(raw.attribution, now, { ownHosts: ownHostsFrom(this.env) });
+    const flow = await createFlow(this.pool, { propertyId: prop.id, attribution, now });
+    return flow ? { token: flow.token, expiresAt: flow.expiresAt.toISOString() } : { token: null };
   }
 
   /** ¿Esta cuenta ya demostró, con el código, que el correo es suyo? (contacto enlazado solo al consolidar con identidad verificada) */
@@ -272,27 +296,27 @@ export class InmueblesService {
     const prev = (await db.query(
       'SELECT status FROM marketing.property_inquiries WHERE property_id = $1 AND contact_id = $2', [prop.id, contact.id])).rows[0];
     const a = data.attribution;
-    // Primera captación: si la consulta ya traía atribución no se sobrescribe.
-    const keep = `(property_inquiries.utm_source IS NOT NULL OR property_inquiries.entry_url IS NOT NULL OR property_inquiries.referrer IS NOT NULL)`;
     const inquiry = (await db.query(
       `INSERT INTO marketing.property_inquiries
-         (property_id, contact_id, status, access_token_hash, access_token_expires_at, identity_verified_at, utm_source, utm_medium, utm_campaign, utm_content, entry_url, referrer, captured_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         (property_id, contact_id, status, access_token_hash, access_token_expires_at, identity_verified_at, utm_source, utm_medium, utm_campaign, utm_content, utm_term, entry_url, referrer, captured_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (property_id, contact_id) DO UPDATE SET
          access_token_hash = EXCLUDED.access_token_hash, access_token_expires_at = EXCLUDED.access_token_expires_at,
          identity_verified_at = EXCLUDED.identity_verified_at, updated_at = now(),
-         status = CASE WHEN property_inquiries.status = 'nuevo_interesado' AND $14::boolean THEN 'pendiente_de_visita' ELSE property_inquiries.status END,
-         utm_source   = CASE WHEN ${keep} THEN property_inquiries.utm_source   ELSE EXCLUDED.utm_source   END,
-         utm_medium   = CASE WHEN ${keep} THEN property_inquiries.utm_medium   ELSE EXCLUDED.utm_medium   END,
-         utm_campaign = CASE WHEN ${keep} THEN property_inquiries.utm_campaign ELSE EXCLUDED.utm_campaign END,
-         utm_content  = CASE WHEN ${keep} THEN property_inquiries.utm_content  ELSE EXCLUDED.utm_content  END,
-         entry_url    = CASE WHEN ${keep} THEN property_inquiries.entry_url    ELSE EXCLUDED.entry_url    END,
-         referrer     = CASE WHEN ${keep} THEN property_inquiries.referrer     ELSE EXCLUDED.referrer     END,
-         captured_at  = CASE WHEN ${keep} THEN property_inquiries.captured_at  ELSE EXCLUDED.captured_at  END
+         status = CASE WHEN property_inquiries.status = 'nuevo_interesado' AND $15::boolean THEN 'pendiente_de_visita' ELSE property_inquiries.status END
        RETURNING id, status`,
       [prop.id, contact.id, bookingOn ? 'pendiente_de_visita' : 'nuevo_interesado', sha256(token), new Date(now.getTime() + ACCESS_TTL_MS), now,
-        a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.entry_url, a.referrer, a.captured_at, bookingOn],
+        a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term, a.entry_url, a.referrer, a.captured_at, bookingOn],
     )).rows[0];
+    // La PRIMERA atribución con información se conserva: campaña o referido (3) > directo (2) > desconocido (1).
+    // Una consulta ya atribuida no se pisa con un acceso posterior (volver de Google, un enlace directo, otro
+    // dispositivo); solo una sin información (consultas anteriores, atribución perdida) puede completarse. La fecha
+    // de captación del interesado no se mueve, y el origen asignado a mano (`origin_override`) nunca se toca aquí.
+    await db.query(
+      `UPDATE marketing.property_inquiries i
+          SET utm_source = $2, utm_medium = $3, utm_campaign = $4, utm_content = $5, utm_term = $6, entry_url = $7, referrer = $8
+        WHERE i.id = $1 AND ${rankSql('i')} < $9`,
+      [inquiry.id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term, a.entry_url, a.referrer, KIND_RANK[attributionKind(a)]]);
 
     if (!prev || prev.status !== inquiry.status) {
       await admin.recordEvent(db, { inquiryId: inquiry.id, from: prev?.status ?? null, to: inquiry.status, source: 'formulario' });
@@ -345,6 +369,7 @@ export class InmueblesService {
       `DELETE FROM marketing.email_verifications
         WHERE expires_at < $1 OR consumed_at < $2 OR invalidated_at < $2`, [now, day]);
     await this.pool.query('DELETE FROM marketing.email_verification_sends WHERE sent_at < $1', [day]);
+    await purgeFlows(this.pool, now);
   }
 
   /**
@@ -606,5 +631,6 @@ export class InmueblesService {
   adminVisits(query) { return admin.visits(this.pool, query || {}, this.now()); }
   adminStats(query) { return admin.stats(this.pool, query || {}, this.now()); }
   adminSetStatus(actor, id, body) { return admin.update((fn) => tx(this.pool, fn), actor, id, body || {}); }
+  adminSetOrigin(actor, id, body) { return admin.setOrigin((fn) => tx(this.pool, fn), actor, id, body && typeof body === 'object' ? body : {}); }
   adminWithdrawConsent(actor, id, purpose, via) { return admin.withdrawConsent((fn) => tx(this.pool, fn), actor, id, purpose, via); }
 }

@@ -36,3 +36,11 @@ export const ADMIN_URLS = {
 
 export const DEFAULT_SITE_URL = 'https://ambitious-island-05d1d8a03.2.azurestaticapps.net';
 export const siteUrlFrom = (env = process.env) => (env.PUBLIC_APP_URL || DEFAULT_SITE_URL).replace(/\/+$/, '');
+/** Webs propias: un referrer de ellas es navegar por Ledens, no una procedencia del tráfico. */
+export function ownHostsFrom(env = process.env) {
+  const hosts = new Set(['ledens.es', 'www.ledens.es']);
+  for (const u of [siteUrlFrom(env), env.CORS_ORIGIN]) {
+    try { if (u) hosts.add(new URL(u).hostname.toLowerCase()); } catch { /* valor no válido: se ignora */ }
+  }
+  return [...hosts];
+}
