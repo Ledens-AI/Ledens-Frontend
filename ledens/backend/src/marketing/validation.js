@@ -257,3 +257,46 @@ export function validateInquiry(body, now = new Date(), { ownHosts = [] } = {}) 
     attribution: validateAttribution(body.attribution, now, { ownHosts }),
   };
 }
+
+// ── Llamada telefónica con el propietario ───────────────────────────────────────
+export const CALL_REASON_MAX = 500;
+
+/**
+ * Teléfono para una llamada: igual que validatePhone, pero el prefijo internacional es OBLIGATORIO
+ * (`+34…` o `0034…`): quien llama no puede adivinar el país de un número sin prefijo. Se guarda en
+ * formato `+<cifras>` (7–15 cifras, sin separadores).
+ */
+export function validateInternationalPhone(raw) {
+  const text = cleanText(raw, 40);
+  if (!text) bad('phone_required', 'phone', 'Indica tu teléfono con el prefijo internacional (por ejemplo +34 600 000 000)');
+  if (!/^\+?[\d\s().\-]+$/.test(text)) bad('phone_invalid', 'phone', 'El teléfono no es válido');
+  const digits = text.replace(/\D/g, '');
+  if (!text.startsWith('+') && !digits.startsWith('00')) {
+    bad('phone_prefix_required', 'phone', 'Incluye el prefijo internacional, por ejemplo +34 600 000 000');
+  }
+  const national = text.startsWith('+') ? digits : digits.slice(2);
+  if (national.length < 7 || national.length > 15 || national.startsWith('0')) bad('phone_invalid', 'phone', 'El teléfono no es válido');
+  return `+${national}`;
+}
+
+/**
+ * Solicitud de llamada: nombre, correo de la cuenta, teléfono internacional, idioma preferido, motivo
+ * opcional, consentimientos opcionales y atribución. NO lleva datos económicos ni precualificación: si
+ * llegasen en el cuerpo, se ignoran (nunca se leen).
+ */
+export function validateCallRequest(body, now = new Date(), { ownHosts = [] } = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) bad('body_invalid', null, 'Solicitud no válida');
+  const reason = cleanNote(body.reason);
+  if (reason.length > CALL_REASON_MAX) bad('reason_invalid', 'reason', `Resume el motivo en ${CALL_REASON_MAX} caracteres como máximo`);
+  const lang = validateLang(body.preferredLanguage ?? body.lang);
+  return {
+    intent: 'call',
+    fullName: validateName(body.fullName),
+    email: validateEmail(body.email),
+    phone: validateInternationalPhone(body.phone),
+    lang,
+    reason: reason || null,
+    consents: validateConsents(body),
+    attribution: validateAttribution(body.attribution, now, { ownHosts }),
+  };
+}

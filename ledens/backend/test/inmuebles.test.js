@@ -90,7 +90,7 @@ const flowOk = async (over, opts) => {
   return f.body;
 };
 
-function calEvent(trigger, { uid = 'bk1', token, email = 'maria@example.com', start = '2026-12-21T17:00:00Z', end = '2026-12-21T17:30:00Z', createdAt = '2026-12-18T10:05:00Z', type, ...extra } = {}) {
+function calEvent(trigger, { uid = 'bk1', token, email = 'maria@example.com', start = '2026-12-21T17:00:00Z', end = '2026-12-21T17:30:00Z', createdAt = '2026-12-18T10:05:00Z', type = 'visita-diamante', ...extra } = {}) {
   return { triggerEvent: trigger, createdAt, payload: { uid, startTime: start, endTime: end, attendees: [{ email, name: 'María' }], metadata: token ? { ledens_inquiry: token } : {}, ...(type ? { type } : {}), ...extra } };
 }
 const sign = (raw, secret = SECRET) => crypto.createHmac('sha256', secret).update(raw).digest('hex');
@@ -119,7 +119,7 @@ before(async () => {
     pool = { query: (...a) => db.query(...a), connect: async () => ({ query: (...a) => db.query(...a), release() {} }) };
   }
   await db.exec(schema);
-  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '066_marketing_atribucion.sql', '067_marketing_tipo_interesado.sql']) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
+  for (const m of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '066_marketing_atribucion.sql', '067_marketing_tipo_interesado.sql', '068_marketing_llamadas_telefonicas.sql',]) await db.exec(await fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8'));
   svc = new InmueblesService(pool, { env: ENV, now: () => clock });
   const app = express();
   app.use('/api/inmuebles/webhooks', createInmueblesWebhookRouter({ service: svc, env: ENV }));
@@ -187,7 +187,7 @@ test('schedule: only L–V 17–19 and Saturday 10–14 (Europe/Madrid), 30-minu
 test('public state: published property with a real calendar (link + webhook secret)', async () => {
   const r = await fetch(`${base}/api/inmuebles/${SLUG}/estado`);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { slug: SLUG, status: 'published', acceptsInquiries: true, bookingEnabled: true });
+  assert.deepEqual(await r.json(), { slug: SLUG, status: 'published', acceptsInquiries: true, bookingEnabled: true, callEnabled: true });
   assert.equal((await fetch(`${base}/api/inmuebles/no-existe/estado`)).status, 404);
 });
 
@@ -877,7 +877,7 @@ test('webhook: a booking is NEVER associated by email alone — it needs a valid
   const before = await count('marketing.appointments');
   const mailTo = 'estricto@example.com';
   // 1. Solo el correo de un interesado verificado, sin código ni tipo de evento nuestro: no se asocia.
-  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'e1', email: mailTo, ...slot(4) })), 'unmatched');
+  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'e1', email: mailTo, type: 'evento-ajeno', ...slot(4) })), 'unmatched');
   // 2. Igual, pero de un tipo de evento de nuestros inmuebles: revisión manual y aviso al equipo.
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'e2', email: mailTo, type: 'visita-diamante', ...slot(5) })), 'manual_review');
   // 3. Código inventado, o el código de ACCESO (no es de correlación): revisión manual.
@@ -912,7 +912,7 @@ test('webhook: a booking is NEVER associated by email alone — it needs a valid
 });
 
 test('webhook: unrelated Cal.com bookings are ignored; staff status is never regressed', async () => {
-  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'alien', email: 'desconocido@example.com' })), 'unmatched');
+  assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'alien', email: 'desconocido@example.com', type: 'evento-ajeno' })), 'unmatched');
   assert.equal(await count('ledens.transaction_alerts', "event_key = 'property_inquiry:manual_review:alien'"), 0);
   assert.equal(await outcome({ triggerEvent: 'PING', payload: {} }), 'ignored');
   assert.equal(await outcome(calEvent('BOOKING_CREATED', { uid: 'bk3', token: corrOf(second), email: 'segundo@example.com', start: '2026-12-23T17:30:00Z', end: '2026-12-23T18:00:00Z' })), 'applied');

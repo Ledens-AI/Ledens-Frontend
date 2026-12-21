@@ -25,6 +25,8 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     POST /consultas/estado       { token } → estado de la visita de esa consulta (código con caducidad; heredado)
 //   Con cuenta (sesión de cualquier rol; pedir una visita exige registrarse con Google, Microsoft o correo + contraseña):
 //     GET  /:slug/mi-consulta      estado de MI consulta y enlace de reserva
+//     POST /:slug/llamadas         solicitud de llamada con el propietario (nombre, teléfono con prefijo, idioma, motivo
+//                                  opcional; SIN precualificación). Misma verificación del correo que una visita (201 o 202)
 //     POST /:slug/consultas        formulario de precualificación. El correo es el de la cuenta. Con el correo verificado
 //                                  registra la consulta (201); si no, deja una verificación pendiente (202) y envía un
 //                                  código al correo de la cuenta, sin guardar al contacto ni sus consentimientos
@@ -38,7 +40,9 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     POST  /admin/consultas/:id/consentimientos/:finalidad/retirada   registra una retirada pedida por el interesado
 //     GET   /admin/resumen          indicadores de la cabecera (mismos filtros que el listado)
 //     GET   /admin/opciones         inmuebles y orígenes para los filtros
-//     GET   /admin/visitas          agenda de visitas por día (Europe/Madrid)
+//     GET   /admin/visitas          agenda de visitas y llamadas por día (Europe/Madrid); filtros tipo e inmueble
+//     PATCH /admin/citas/:id        resultado de una llamada (realizada, no atendida, cancelada) y nota de la cita (auditado)
+//     POST  /admin/consultas/:id/invitar-visita   tras una llamada realizada, invita al interesado a concertar la visita
 //     GET   /admin/estadisticas     captación: fuentes, modalidades, plazos y consentimientos
 //   Administración de fichas (sesión + rol admin + origen; ver inmueblesAdmin.js):
 //     /admin/propiedades…, /admin/fotos…, /admin/documentos…, /admin/caracteristicas
@@ -211,6 +215,15 @@ export function createInmueblesRouter({
     privateAnswer(res).status(out.status === 'pending_verification' ? 202 : 201).json(out);
   }));
 
+  router.post('/:slug/llamadas', consultLimiter, userAuth, sameOrigin, wrap(async (req, res) => {
+    if (!SLUG.test(req.params.slug)) throw new HttpError(404, 'property_not_found', 'Inmueble no encontrado');
+    if (typeof req.body?.website === 'string' && req.body.website.trim() !== '') {
+      return privateAnswer(res).status(202).json({ verificationId: newToken(), status: 'pending_verification', resendAfterSeconds: 60, codeValidMinutes: 10 });
+    }
+    const out = await get().createCallRequest(req.params.slug, req.body, req.user);
+    privateAnswer(res).status(out.status === 'pending_verification' ? 202 : 201).json(out);
+  }));
+
   // ── Administración ───────────────────────────────────────────────────────
   // Todo lo de /admin exige sesión de administrador (comprobado aquí, en el servidor; ocultar
   // el menú en el navegador no protege nada), nunca se guarda en cachés y el origen se
@@ -230,6 +243,12 @@ export function createInmueblesRouter({
   router.get('/admin/consultas/:id', wrap(async (req, res) => { res.json(await get().adminDetail(req.params.id)); }));
   router.patch('/admin/consultas/:id', wrap(async (req, res) => {
     res.json(await get().adminSetStatus(req.user, req.params.id, req.body && typeof req.body === 'object' ? req.body : {}));
+  }));
+  router.patch('/admin/citas/:id', wrap(async (req, res) => {
+    res.json(await get().adminSetAppointment(req.user, req.params.id, req.body));
+  }));
+  router.post('/admin/consultas/:id/invitar-visita', wrap(async (req, res) => {
+    res.status(201).json(await get().adminInviteVisit(req.user, req.params.id));
   }));
   router.put('/admin/consultas/:id/origen', wrap(async (req, res) => {
     res.json(await get().adminSetOrigin(req.user, req.params.id, req.body));

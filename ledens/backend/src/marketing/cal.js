@@ -67,3 +67,69 @@ export function verifyCalSignature(raw, header, secret) {
 export const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const isToken = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v);
+
+// ── Llamadas telefónicas (evento de Cal.com aparte del de las visitas) ──────────────────────────────
+// Un inmueble tiene dos eventos: el de visitas (`booking_url`, `cal_event_id`) y el de llamadas
+// (`call_booking_url`, `call_event_id`). Tipos de cita que distingue Ledens:
+export const APPOINTMENT_KINDS = ['property_viewing', 'phone_call'];
+
+/** Enlace del evento de llamadas del inmueble, o null si no está activado o no es utilizable (https). */
+export function callBaseUrl(property) {
+  if (!property || property.call_enabled !== true) return null;
+  try {
+    const u = new URL(property.call_booking_url || '');
+    return u.protocol === 'https:' ? u.toString() : null;
+  } catch { return null; }
+}
+
+/** La llamada solo se ofrece con enlace propio Y secreto de webhook: sin él nunca sabríamos qué se reservó. */
+export const isCallEnabled = (property, env = process.env) => Boolean(callBaseUrl(property) && env.CAL_WEBHOOK_SECRET);
+
+/** Igual que buildBookingUrl, pero con el evento de llamadas; el mismo código de correlación sirve para ambos. */
+export function buildCallBookingUrl(property, { token, name, email, lang } = {}, env = process.env) {
+  if (!isCallEnabled(property, env)) return null;
+  const u = new URL(callBaseUrl(property));
+  if (name) u.searchParams.set('name', name);
+  if (email) u.searchParams.set('email', email);
+  if (lang) u.searchParams.set('lang', lang);
+  u.searchParams.set('layout', 'month_view');
+  if (token) u.searchParams.set(`metadata[${INQUIRY_METADATA_KEY}]`, token);
+  return u.toString();
+}
+
+/** El identificador del tipo de evento que trae el webhook de Cal.com (número o texto de cifras), como texto; null si no viene. */
+export function payloadEventId(payload) {
+  const v = payload?.eventTypeId ?? payload?.eventType?.id;
+  const s = typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : typeof v === 'string' ? v.trim() : '';
+  return /^[0-9]{1,18}$/.test(s) ? s : null;
+}
+
+/** El «slug» del tipo de evento que trae el webhook (`type` o `eventType.slug`); null si no viene. */
+export function payloadEventSlug(payload) {
+  const v = typeof payload?.type === 'string' ? payload.type : typeof payload?.eventType?.slug === 'string' ? payload.eventType.slug : null;
+  return v && v.length <= 200 ? v : null;
+}
+
+/**
+ * ¿Qué tipo de cita es la reserva de Cal.com para este inmueble? Devuelve 'phone_call', 'property_viewing' o null
+ * (no corresponde a ninguno de los eventos del inmueble ⇒ revisión manual). Reglas:
+ *   · Si el inmueble tiene configurado el identificador del evento y el webhook trae el suyo, DEBEN coincidir
+ *     (un identificador distinto nunca se «salva» por tener el mismo slug).
+ *   · Si no, se compara el «slug» del evento con el del enlace configurado.
+ *   · Sin identificador ni slug en la reserva, no se puede atar a un evento: null.
+ */
+export function appointmentKindOf(property, payload, env = process.env) {
+  const id = payloadEventId(payload);
+  const slug = payloadEventSlug(payload);
+  const candidates = [
+    ['phone_call', property?.call_event_id, callBaseUrl(property)],
+    ['property_viewing', property?.cal_event_id, bookingBaseUrl(property, env)],
+  ];
+  for (const [kind, configuredId, url] of candidates) {
+    if (!url && !configuredId) continue;
+    if (configuredId && id) { if (String(configuredId) === id) return kind; continue; }
+    const expected = url ? eventTypeSlug(url) : null;
+    if (slug && expected && slug === expected) return kind;
+  }
+  return null;
+}

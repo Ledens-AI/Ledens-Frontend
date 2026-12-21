@@ -12,6 +12,21 @@ import {
 // Nada de lo que se lee aquí se escribe en logs ni en la auditoría: solo identificadores.
 
 export const TZ = 'Europe/Madrid';
+export const CALL_OUTCOMES = ['done', 'no_answer', 'cancelled'];
+export const APPOINTMENT_TYPES = ['visita', 'llamada'];
+const CALL_FILTERS = ['con', 'sin', 'proxima', 'pendiente', 'realizada', 'no_atendida'];
+const KIND_OF = { visita: 'property_viewing', llamada: 'phone_call' };
+// Estado de una llamada (cita de Cal.com + resultado que apunta el equipo). El estado COMERCIAL del interesado es otra cosa.
+const CALL_STATE = (a) => `CASE WHEN ${a}.outcome = 'done' THEN 'realizada' WHEN ${a}.outcome = 'no_answer' THEN 'no_atendida'
+  WHEN ${a}.outcome = 'cancelled' OR ${a}.status = 'cancelled' THEN 'cancelada' WHEN ${a}.status = 'conflict' THEN 'conflicto' ELSE 'confirmada' END`;
+export function callState(a) {
+  if (a.outcome === 'done') return 'realizada';
+  if (a.outcome === 'no_answer') return 'no_atendida';
+  if (a.outcome === 'cancelled' || a.status === 'cancelled') return 'cancelada';
+  if (a.status === 'conflict') return 'conflicto';
+  if (a.status === 'rescheduled') return 'reprogramada';
+  return 'confirmada';
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,7 +54,14 @@ const FROM = `
       FROM marketing.buyer_qualifications WHERE inquiry_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
   LEFT JOIN LATERAL (
     SELECT starts_at, ends_at FROM marketing.appointments
-     WHERE inquiry_id = i.id AND status = 'confirmed' AND starts_at >= $1::timestamptz ORDER BY starts_at LIMIT 1) nv ON true`;
+     WHERE inquiry_id = i.id AND status = 'confirmed' AND kind = 'property_viewing' AND starts_at >= $1::timestamptz ORDER BY starts_at LIMIT 1) nv ON true
+  LEFT JOIN LATERAL (
+    SELECT starts_at, ends_at FROM marketing.appointments
+     WHERE inquiry_id = i.id AND status = 'confirmed' AND kind = 'phone_call' AND outcome IS NULL AND starts_at >= $1::timestamptz ORDER BY starts_at LIMIT 1) nc ON true
+  LEFT JOIN LATERAL (
+    SELECT ${CALL_STATE('a')} AS state FROM marketing.appointments a
+     WHERE a.inquiry_id = i.id AND a.kind = 'phone_call' AND a.status <> 'rescheduled' ORDER BY a.starts_at DESC LIMIT 1) lc ON true`;
+const HAS_CALL_REQUEST = 'EXISTS (SELECT 1 FROM marketing.call_requests cr WHERE cr.inquiry_id = i.id)';
 
 // ── Filtros ───────────────────────────────────────────────────────────────────
 const text = (query, key, max = 100) => {
@@ -83,6 +105,7 @@ export function parseFilters(query = {}) {
     desde: day(q, 'desde'),
     hasta: day(q, 'hasta'),
     visitas: choice(q, 'visitas', ['con', 'sin']),
+    llamada: choice(q, 'llamada', CALL_FILTERS),
   };
 }
 
@@ -106,6 +129,12 @@ function scope(filters, now) {
   if (f.hasta) where.push(`${CAPTURED} < ((${add(f.hasta)}::date + 1)::timestamp AT TIME ZONE '${TZ}')`);
   if (f.visitas === 'con') where.push('nv.starts_at IS NOT NULL');
   if (f.visitas === 'sin') where.push('nv.starts_at IS NULL');
+  if (f.llamada === 'con') where.push(`(lc.state IS NOT NULL OR ${HAS_CALL_REQUEST})`);
+  if (f.llamada === 'sin') where.push(`(lc.state IS NULL AND NOT ${HAS_CALL_REQUEST})`);
+  if (f.llamada === 'proxima') where.push('nc.starts_at IS NOT NULL');
+  if (f.llamada === 'pendiente') where.push(`(lc.state IS NULL AND ${HAS_CALL_REQUEST})`);
+  if (f.llamada === 'realizada') where.push(`EXISTS (SELECT 1 FROM marketing.appointments xa WHERE xa.inquiry_id = i.id AND xa.kind = 'phone_call' AND xa.outcome = 'done')`);
+  if (f.llamada === 'no_atendida') where.push(`EXISTS (SELECT 1 FROM marketing.appointments xa WHERE xa.inquiry_id = i.id AND xa.kind = 'phone_call' AND xa.outcome = 'no_answer')`);
   if (f.q) {
     const term = add(`%${escapeLike(fold(f.q.trim()))}%`);
     const parts = [`${FOLD('c.full_name')} LIKE ${term}`, `${FOLD('c.email')} LIKE ${term}`, `${FOLD('q.agency_name')} LIKE ${term}`];
@@ -119,7 +148,7 @@ function scope(filters, now) {
 // ── Listado ───────────────────────────────────────────────────────────────────
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
-const SORTS = ['captacion', 'visita', 'estado'];
+const SORTS = ['captacion', 'visita', 'llamada', 'estado'];
 
 function parsePaging(query) {
   const int = (key, def, min, max) => {
@@ -150,6 +179,7 @@ export async function list(pool, query, now) {
   const order = {
     captacion: () => `${CAPTURED} ${D}, i.id`,
     visita: () => `nv.starts_at ${D} NULLS LAST, ${CAPTURED} DESC, i.id`,
+    llamada: () => `nc.starts_at ${D} NULLS LAST, ${CAPTURED} DESC, i.id`,
     estado: () => `array_position(${add(INQUIRY_STATUSES)}::text[], i.status) ${D}, ${CAPTURED} DESC, i.id`,
   }[orden]();
   const limit = add(tam);
@@ -162,7 +192,10 @@ export async function list(pool, query, now) {
             ${CAPTURED} AS captured_at, i.updated_at,
             (i.internal_note IS NOT NULL) AS has_note,
             q.buyer_type, q.agency_name, q.purchase_mode, q.savings_range, q.mortgage_status, q.purchase_timeframe,
-            nv.starts_at AS next_visit_at, nv.ends_at AS next_visit_ends_at
+            nv.starts_at AS next_visit_at, nv.ends_at AS next_visit_ends_at,
+            nc.starts_at AS next_call_at, nc.ends_at AS next_call_ends_at,
+            (q.buyer_type IS NOT NULL) AS visit_requested, ${HAS_CALL_REQUEST} AS call_requested,
+            COALESCE(lc.state, CASE WHEN ${HAS_CALL_REQUEST} THEN 'pendiente' END) AS call_state
        ${FROM} ${whereSql}
       ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params);
   return { consultas: rows, total, pagina, tam, orden, dir };
@@ -218,10 +251,10 @@ export async function detail(pool, id, now) {
        JOIN marketing.contacts c ON c.id = i.contact_id
       WHERE i.id = $1`, [id])).rows[0];
   if (!row) throw notFound();
-  const [qualifications, appointments, events, consents, originChanges] = (await Promise.all([
+  const [qualifications, apptRows, events, consents, originChanges, callRequests] = (await Promise.all([
     pool.query(`SELECT id, created_at, buyer_type, agency_name, agency_message, purchase_mode, savings_range, mortgage_status, purchase_timeframe
                   FROM marketing.buyer_qualifications WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
-    pool.query(`SELECT id, status, starts_at, ends_at, created_at, updated_at
+    pool.query(`SELECT id, kind, status, starts_at, ends_at, outcome, outcome_at, internal_note, created_at, updated_at
                   FROM marketing.appointments WHERE inquiry_id = $1 ORDER BY starts_at DESC, id`, [id]),
     pool.query(`SELECT id, kind, from_status, to_status, source, actor_label, created_at
                   FROM marketing.inquiry_events WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
@@ -229,10 +262,15 @@ export async function detail(pool, id, now) {
                   FROM marketing.consents WHERE contact_id = $1 ORDER BY recorded_at DESC, id DESC`, [row.contact_id]),
     pool.query(`SELECT id, previous, next, reason, actor_label, created_at
                   FROM marketing.inquiry_origin_changes WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
+    pool.query(`SELECT id, created_at, preferred_language, reason FROM marketing.call_requests WHERE inquiry_id = $1 ORDER BY created_at DESC, id DESC`, [id]),
   ])).map((r) => r.rows);
+  const appointments = apptRows.map((a) => (a.kind === 'phone_call' ? { ...a, call_state: callState(a) } : a));
   const current = {};
   for (const c of consents) if (!current[c.purpose]) current[c.purpose] = c; // el más reciente de cada finalidad
-  const live = appointments.filter((a) => a.status === 'confirmed' && new Date(a.starts_at) >= now);
+  const live = appointments.filter((a) => a.kind !== 'phone_call' && a.status === 'confirmed' && new Date(a.starts_at) >= now);
+  const liveCalls = appointments.filter((a) => a.kind === 'phone_call' && a.status === 'confirmed' && !a.outcome && new Date(a.starts_at) >= now);
+  // «Pendiente»: pidió una llamada y todavía no hay ninguna cita de llamada (reservada en Cal.com).
+  const callPending = callRequests.length > 0 && !appointments.some((a) => a.kind === 'phone_call' && a.status !== 'rescheduled');
   return {
     id: row.id,
     status: row.status,
@@ -247,6 +285,11 @@ export async function detail(pool, id, now) {
     qualifications,
     appointments,
     next_visit: live.length ? live[live.length - 1] : null,
+    next_call: liveCalls.length ? liveCalls[liveCalls.length - 1] : null,
+    call_requests: callRequests,
+    call_pending: callPending,
+    // Solo se puede invitar a la visita presencial tras una llamada realizada y si el inmueble la admite (ver `inviteToVisit`).
+    visit_requested: qualifications.length > 0,
     status_events: events,
     // Lo capturado automáticamente (nunca se modifica) y el origen EFECTIVO (el asignado a mano, si lo hay).
     attribution: {
@@ -384,8 +427,100 @@ export async function setOrigin(tx, actor, id, body = {}) {
   });
 }
 
+// ── Citas: resultado y nota de una llamada ───────────────────────────────────
+/**
+ * Apunta el RESULTADO de una llamada (realizada, no atendida, cancelada a mano o vuelta a «sin resultado») y/o la
+ * nota interna de una cita. Solo toca `appointments.outcome`, `outcome_at` e `internal_note`: nunca crea, mueve ni
+ * cancela una reserva de Cal.com (eso llega por webhook) ni cambia el estado comercial del interesado, que es
+ * independiente. Los resultados son solo de llamadas; «realizada» y «no atendida» solo cuando ya ha empezado.
+ * `updatedAt` opcional: si la cita cambió desde que se leyó (webhook u otra persona) → 409 sin pisar nada.
+ */
+export async function setAppointment(tx, actor, id, body = {}, now = new Date()) {
+  const notFoundAppt = () => new HttpError(404, 'appointment_not_found', 'Cita no encontrada');
+  if (!isUuid(id)) throw notFoundAppt();
+  const { outcome, note, updatedAt } = body;
+  if (outcome === undefined && note === undefined) bad('nothing_to_update', 'No hay nada que guardar');
+  if (outcome !== undefined && outcome !== null && !CALL_OUTCOMES.includes(outcome)) bad('outcome_invalid', 'Resultado no válido');
+  if (note !== undefined && note !== null && typeof note !== 'string') bad('note_invalid', 'Nota no válida');
+  if (typeof note === 'string' && note.length > NOTE_MAX * 2) bad('note_too_long', `La nota admite como máximo ${NOTE_MAX} caracteres`);
+  const cleaned = typeof note === 'string' ? cleanNote(note) : '';
+  if (cleaned.length > NOTE_MAX) bad('note_too_long', `La nota admite como máximo ${NOTE_MAX} caracteres`);
+  let expected = null;
+  if (updatedAt !== undefined && updatedAt !== null) {
+    expected = new Date(updatedAt);
+    if (typeof updatedAt !== 'string' || Number.isNaN(expected.getTime())) bad('version_invalid', 'Versión no válida');
+  }
+  return tx(async (db) => {
+    const before = (await db.query(
+      'SELECT id, inquiry_id, kind, status, starts_at, outcome, internal_note, updated_at FROM marketing.appointments WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!before) throw notFoundAppt();
+    if (expected && new Date(before.updated_at).getTime() !== expected.getTime()) {
+      throw new HttpError(409, 'stale', 'Esta cita ha cambiado mientras la editabas. Se ha recargado: revisa los datos y vuelve a guardar.');
+    }
+    if (outcome !== undefined && outcome !== null) {
+      if (before.kind !== 'phone_call') throw new HttpError(409, 'outcome_only_calls', 'El resultado solo se apunta en las llamadas');
+      if (before.status !== 'confirmed') throw new HttpError(409, 'appointment_not_confirmed', 'Solo se apunta el resultado de una llamada confirmada');
+      if ((outcome === 'done' || outcome === 'no_answer') && new Date(before.starts_at) > now) {
+        throw new HttpError(409, 'call_not_started', 'La llamada todavía no ha empezado');
+      }
+    }
+    const nextOutcome = outcome === undefined ? before.outcome : outcome;
+    const nextNote = note === undefined ? before.internal_note : (cleaned || null);
+    const outcomeChanged = nextOutcome !== before.outcome;
+    const noteChanged = nextNote !== before.internal_note;
+    if (!outcomeChanged && !noteChanged) return { id, outcome: before.outcome, internal_note: before.internal_note, updated_at: before.updated_at, changed: false };
+    const { rows: [row] } = await db.query(
+      `UPDATE marketing.appointments SET outcome = $2, outcome_at = CASE WHEN $2::text IS NULL THEN NULL WHEN $4::boolean THEN $5::timestamptz ELSE outcome_at END,
+              internal_note = $3, updated_at = now()
+        WHERE id = $1 RETURNING id, outcome, outcome_at, internal_note, updated_at`, [id, nextOutcome, nextNote, outcomeChanged, now]);
+    const target = { label: `Cita ${id}` };
+    if (outcomeChanged) {
+      await audit({ actor, action: 'Resultado de llamada modificado', target, detail: `${before.outcome || 'sin resultado'} → ${nextOutcome || 'sin resultado'}` }, db);
+    }
+    if (noteChanged) {
+      // Nunca el texto de la nota: solo qué se hizo y su tamaño.
+      const what = before.internal_note === null ? 'añadida' : nextNote === null ? 'eliminada' : 'actualizada';
+      await audit({ actor, action: 'Nota de cita modificada', target, detail: `Nota ${what}${nextNote ? ` (${nextNote.length} caracteres)` : ''}` }, db);
+    }
+    await db.query('UPDATE marketing.property_inquiries SET updated_at = now() WHERE id = $1', [before.inquiry_id]);
+    return { ...row, changed: true };
+  });
+}
+
+/** Una invitación a la visita por consulta y 24 h como mucho. */
+export const INVITATION_COOLDOWN_MS = 24 * 3600_000;
+
+/**
+ * «Continuar con la visita» tras una llamada: envía al interesado un correo con el enlace a la ficha para que
+ * concierte la visita presencial por el flujo normal (cuenta ya iniciada, código solo si hace falta, Cal.com).
+ * Exige una llamada con resultado «realizada», que el inmueble siga publicado y con la reserva de visitas activa
+ * (`bookingOn`, lo calcula el servicio con su entorno) y que no haya ya una visita confirmada. No crea ninguna reserva.
+ */
+export async function inviteToVisit(tx, actor, id, { now, bookingOn, enqueue }) {
+  if (!isUuid(id)) throw notFound();
+  return tx(async (db) => {
+    const inq = (await db.query(
+      `SELECT i.id, p.status AS property_status, p.slug, p.booking_url, p.booking_enabled FROM marketing.property_inquiries i JOIN marketing.properties p ON p.id = i.property_id
+        WHERE i.id = $1 FOR UPDATE OF i`, [id])).rows[0];
+    if (!inq) throw notFound();
+    const done = (await db.query(`SELECT 1 FROM marketing.appointments WHERE inquiry_id = $1 AND kind = 'phone_call' AND outcome = 'done' LIMIT 1`, [id])).rows.length > 0;
+    if (!done) throw new HttpError(409, 'call_not_done', 'Solo se puede invitar a la visita después de una llamada realizada');
+    if (inq.property_status !== 'published' || !bookingOn(inq)) throw new HttpError(409, 'booking_unavailable', 'Este inmueble no admite reservar visitas ahora mismo');
+    const visit = (await db.query(`SELECT 1 FROM marketing.appointments WHERE inquiry_id = $1 AND kind = 'property_viewing' AND status = 'confirmed' AND starts_at >= $2 LIMIT 1`, [id, now])).rows.length > 0;
+    if (visit) throw new HttpError(409, 'visit_already_booked', 'Este interesado ya tiene una visita confirmada');
+    const last = (await db.query(`SELECT created_at FROM marketing.inquiry_events WHERE inquiry_id = $1 AND kind = 'visit_invitation' ORDER BY created_at DESC LIMIT 1`, [id])).rows[0];
+    if (last && now.getTime() - new Date(last.created_at).getTime() < INVITATION_COOLDOWN_MS) {
+      throw new HttpError(429, 'invitation_recent', 'Ya se le envió la invitación hace menos de 24 horas');
+    }
+    await recordEvent(db, { inquiryId: id, kind: 'visit_invitation', source: 'admin', actor });
+    await enqueue(db, { key: `visit_invitation:${id}:${now.getTime()}`, type: 'visit_invitation', payload: { inquiry_id: id } });
+    await audit({ actor, action: 'Invitación a la visita enviada', target: { label: `Consulta ${id}` }, detail: `Tras una llamada realizada · ${inq.slug}` }, db);
+    return { invited: true, at: now.toISOString() };
+  });
+}
+
 // ── Agenda de visitas ─────────────────────────────────────────────────────────
-export const RANGES = ['hoy', 'manana', 'semana', 'proximas', 'todas'];
+export const RANGES = ['hoy', 'manana', 'semana', 'proximas', 'todas', 'sin_resultado'];
 // Fragmentos fijos (jamás construidos con datos del cliente) sobre `x.d` = día de Madrid de la cita.
 const RANGE_SQL = {
   hoy: 'x.d = r.today',
@@ -394,49 +529,66 @@ const RANGE_SQL = {
   proximas: 'x.d > r.week_end',
   todas: 'x.d >= r.today',
 };
+// Llamadas confirmadas ya pasadas (últimos 30 días) a las que nadie ha apuntado todavía el resultado.
+const TO_LOG = `(a.kind = 'phone_call' AND a.status = 'confirmed' AND a.outcome IS NULL AND a.ends_at < $1::timestamptz AND a.ends_at >= $1::timestamptz - interval '30 days')`;
+const LIVE = `(a.status IN ('confirmed', 'conflict') AND x.d >= r.today)`;
 const DAYS = `
   WITH r AS (
     SELECT t.today, t.today + (7 - extract(isodow FROM t.today)::int) AS week_end
       FROM (SELECT ($1::timestamptz AT TIME ZONE '${TZ}')::date AS today) t)`;
 
 /**
- * Citas vigentes (confirmadas o en conflicto) reflejadas desde Cal.com, por día de Madrid. No
- * ofrece huecos ni reserva nada: el motor de reservas es Cal.com.
+ * Citas vigentes (confirmadas o en conflicto) reflejadas desde Cal.com, por día de Madrid: visitas presenciales y
+ * llamadas, con filtro por tipo e inmueble. Además las llamadas pasadas sin resultado apuntado («sin_resultado»). No
+ * ofrece huecos ni reserva nada: el motor de reservas, la disponibilidad y los conflictos horarios son de Cal.com.
  */
 export async function visits(pool, query, now) {
   const rango = query.rango === undefined || query.rango === '' ? 'semana' : query.rango;
   if (!RANGES.includes(rango)) bad('range_invalid', 'Rango no válido');
   const inmueble = text(query, 'inmueble', 80);
   if (inmueble !== null && !SLUG.test(inmueble)) bad('filter_invalid', 'Filtro no válido: inmueble');
+  const tipo = choice(query, 'tipo', APPOINTMENT_TYPES);
   const params = [now];
   const prop = inmueble ? `AND p.slug = $${params.push(inmueble)}` : '';
-  const base = `
+  const kindFilter = tipo ? `AND a.kind = $${params.push(KIND_OF[tipo])}` : '';
+  const from = `
     FROM marketing.appointments a
     JOIN marketing.properties p ON p.id = a.property_id
     JOIN marketing.contacts c ON c.id = a.contact_id
     JOIN marketing.property_inquiries i ON i.id = a.inquiry_id
     CROSS JOIN r
-    CROSS JOIN LATERAL (SELECT (a.starts_at AT TIME ZONE '${TZ}')::date AS d) x
-    WHERE a.status IN ('confirmed', 'conflict') AND x.d >= r.today ${prop}`;
+    CROSS JOIN LATERAL (SELECT (a.starts_at AT TIME ZONE '${TZ}')::date AS d) x`;
+  const base = `${from}
+    WHERE (${LIVE} OR ${TO_LOG}) ${prop} ${kindFilter}`;
+  const rangeSql = rango === 'sin_resultado' ? TO_LOG : `${LIVE} AND ${RANGE_SQL[rango]}`;
   const { rows } = await pool.query(
     `${DAYS}
-     SELECT a.id, a.inquiry_id, a.status, a.starts_at, a.ends_at, to_char(x.d, 'YYYY-MM-DD') AS day,
-            p.slug, p.title AS property_title, c.full_name, c.phone, i.status AS inquiry_status,
+     SELECT a.id, a.inquiry_id, a.kind, a.status, a.starts_at, a.ends_at, a.updated_at, a.outcome, a.internal_note,
+            CASE WHEN a.kind = 'phone_call' THEN ${CALL_STATE('a')} END AS call_state,
+            to_char(x.d, 'YYYY-MM-DD') AS day,
+            p.slug, p.title AS property_title, c.full_name, c.phone, c.language, i.status AS inquiry_status,
             (SELECT buyer_type FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS buyer_type,
             (SELECT agency_name FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS agency_name,
-            (SELECT purchase_mode FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS purchase_mode
-       ${base} AND ${RANGE_SQL[rango]}
+            (SELECT purchase_mode FROM marketing.buyer_qualifications WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS purchase_mode,
+            (SELECT reason FROM marketing.call_requests WHERE inquiry_id = a.inquiry_id ORDER BY created_at DESC, id DESC LIMIT 1) AS call_reason
+       ${base} AND (${rangeSql})
       ORDER BY a.starts_at, a.id LIMIT 500`, params);
   const counts = (await pool.query(
     `${DAYS}
-     SELECT count(*) FILTER (WHERE x.d = r.today)::int AS hoy,
-            count(*) FILTER (WHERE x.d = r.today + 1)::int AS manana,
-            count(*) FILTER (WHERE x.d BETWEEN r.today AND r.week_end)::int AS semana,
-            count(*) FILTER (WHERE x.d > r.week_end)::int AS proximas,
-            count(*)::int AS todas
+     SELECT count(*) FILTER (WHERE ${LIVE} AND x.d = r.today)::int AS hoy,
+            count(*) FILTER (WHERE ${LIVE} AND x.d = r.today + 1)::int AS manana,
+            count(*) FILTER (WHERE ${LIVE} AND x.d BETWEEN r.today AND r.week_end)::int AS semana,
+            count(*) FILTER (WHERE ${LIVE} AND x.d > r.week_end)::int AS proximas,
+            count(*) FILTER (WHERE ${LIVE})::int AS todas,
+            count(*) FILTER (WHERE ${TO_LOG})::int AS sin_resultado
        ${base}`, params)).rows[0];
+  // Cuántas hay de cada tipo en el rango y con el inmueble elegidos (sin aplicar el filtro de tipo): para los botones del filtro.
+  const byType = (await pool.query(
+    `${DAYS}
+     SELECT count(*) FILTER (WHERE a.kind = 'property_viewing')::int AS visita, count(*) FILTER (WHERE a.kind = 'phone_call')::int AS llamada
+       ${from} WHERE (${LIVE} OR ${TO_LOG}) ${prop} AND (${rangeSql})`, params.slice(0, inmueble ? 2 : 1))).rows[0];
   const today = (await pool.query(`SELECT to_char(($1::timestamptz AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS today`, [now])).rows[0].today;
-  return { rango, hoy: today, citas: rows, contadores: counts };
+  return { rango, tipo, hoy: today, citas: rows, contadores: counts, por_tipo: byType };
 }
 
 // ── Estadísticas de captación ─────────────────────────────────────────────────
@@ -456,9 +608,13 @@ export async function stats(pool, query, now) {
     SELECT i.id, i.contact_id, ${SOURCE} AS source, ${effKindSql('i')} AS kind,
            COALESCE(NULLIF(lower(${effSql('i', 'medium')}), ''), '—') AS medium, COALESCE(NULLIF(lower(${effSql('i', 'campaign')}), ''), '—') AS campaign,
            q.buyer_type, q.purchase_mode, q.purchase_timeframe,
-           EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.status = 'confirmed') AS has_visit
+           EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.status = 'confirmed' AND a.kind = 'property_viewing') AS has_visit,
+           (SELECT count(*)::int FROM marketing.call_requests cr WHERE cr.inquiry_id = i.id) AS call_requests,
+           EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.kind = 'phone_call' AND a.status = 'confirmed' AND a.outcome IS DISTINCT FROM 'cancelled') AS call_confirmed,
+           EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.kind = 'phone_call' AND a.outcome = 'done') AS call_done,
+           EXISTS (SELECT 1 FROM marketing.appointments a WHERE a.inquiry_id = i.id AND a.kind = 'phone_call' AND a.outcome = 'no_answer') AS call_no_answer
       ${FROM} ${whereSql})`;
-  const [totals, bySource, types, modes, timeframes, consents, byKind, byCampaign] = (await Promise.all([
+  const [totals, bySource, types, modes, timeframes, consents, byKind, byCampaign, callTotals, callBySource] = (await Promise.all([
     pool.query(`${cte} SELECT count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries FROM s`, params),
     pool.query(`${cte} SELECT source, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries,
                        count(*) FILTER (WHERE has_visit)::int AS confirmed_visits
@@ -473,6 +629,16 @@ export async function stats(pool, query, now) {
     pool.query(`${cte} SELECT kind, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries FROM s GROUP BY kind`, params),
     pool.query(`${cte} SELECT source, medium, campaign, count(DISTINCT contact_id)::int AS contacts, count(*)::int AS inquiries
                   FROM s WHERE kind = 'campaign' GROUP BY source, medium, campaign ORDER BY count(*) DESC, source, medium, campaign LIMIT 50`, params),
+    // Llamadas: se cuentan INTERESADOS (una persona una vez), nunca mezcladas con las visitas. `with_request` ya pidió una llamada;
+    // `confirmed` tiene una llamada confirmada en Cal.com (sin cancelar a mano); `converted` además tiene una visita presencial confirmada.
+    pool.query(`${cte} SELECT count(*) FILTER (WHERE call_requests > 0)::int AS with_request, coalesce(sum(call_requests), 0)::int AS requests,
+                       count(*) FILTER (WHERE call_confirmed)::int AS confirmed, count(*) FILTER (WHERE call_done)::int AS done,
+                       count(*) FILTER (WHERE call_no_answer)::int AS no_answer, count(*) FILTER (WHERE has_visit)::int AS viewings_confirmed,
+                       count(*) FILTER (WHERE call_confirmed AND has_visit)::int AS converted
+                  FROM s`, params),
+    pool.query(`${cte} SELECT source, count(*) FILTER (WHERE call_requests > 0)::int AS with_request, count(*) FILTER (WHERE call_confirmed)::int AS confirmed,
+                       count(*) FILTER (WHERE call_done)::int AS done, count(*) FILTER (WHERE call_confirmed AND has_visit)::int AS converted
+                  FROM s GROUP BY source HAVING count(*) FILTER (WHERE call_requests > 0 OR call_confirmed) > 0 ORDER BY count(*) FILTER (WHERE call_requests > 0) DESC, source LIMIT 50`, params),
   ])).map((r) => r.rows);
   const { contacts, inquiries } = totals[0];
   const pct = (n) => (contacts ? Math.round((n / contacts) * 1000) / 10 : null);
@@ -490,5 +656,16 @@ export async function stats(pool, query, now) {
     purchase_modes: ZERO(PURCHASE_MODES, modes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     timeframes: ZERO(TIMEFRAMES, timeframes).map(({ valor, contactos, consultas }) => ({ value: valor, contacts: contactos, inquiries: consultas })),
     consents: Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, { granted: granted(p), pct: pct(granted(p)) }])),
+    // Embudo de llamadas (operativo, de la base de datos propia; no se envía a ninguna herramienta de analítica). La
+    // conversión llamada → visita es sobre los interesados con llamada confirmada, no sobre los visitantes de la página.
+    calls: {
+      requests: callTotals[0].requests, with_request: callTotals[0].with_request, confirmed: callTotals[0].confirmed,
+      done: callTotals[0].done, no_answer: callTotals[0].no_answer, viewings_confirmed: callTotals[0].viewings_confirmed,
+      call_to_visit: {
+        calls: callTotals[0].confirmed, converted: callTotals[0].converted,
+        pct: callTotals[0].confirmed ? Math.round((callTotals[0].converted / callTotals[0].confirmed) * 1000) / 10 : null,
+      },
+      by_source: callBySource.map((r) => ({ ...r, pct: r.confirmed ? Math.round((r.converted / r.confirmed) * 1000) / 10 : null })),
+    },
   };
 }

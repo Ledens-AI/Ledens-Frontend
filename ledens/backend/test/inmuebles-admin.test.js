@@ -90,7 +90,7 @@ before(async () => {
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '066_marketing_atribucion.sql', '067_marketing_tipo_interesado.sql']) {
+  for (const f of ['060_marketing_inmuebles.sql', '061_marketing_panel_interesados.sql', '062_marketing_verificacion_email.sql', '063_marketing_cuenta_comprador.sql', '064_marketing_gestion_inmuebles.sql', '065_marketing_ficha_contenido.sql', '066_marketing_atribucion.sql', '067_marketing_tipo_interesado.sql', '068_marketing_llamadas_telefonicas.sql',]) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
   }
   await q(`INSERT INTO marketing.properties (slug, title, locality, price_eur, status) VALUES ($1, 'Otro inmueble de prueba', 'Fuengirola', 250000, 'published')`, [OTHER]);
@@ -179,8 +179,9 @@ test('list: only what the table needs — no tokens, notes, booking links or fre
   assert.equal(total, 8);
   const maria = consultas.find((c) => c.id === ids.maria);
   assert.deepEqual(Object.keys(maria).sort(), [
-    'agency_name', 'buyer_type', 'campaign', 'captured_at', 'email', 'full_name', 'has_note', 'id', 'language', 'medium', 'mortgage_status', 'next_visit_at', 'next_visit_ends_at',
-    'origin_kind', 'origin_manual', 'phone', 'property_title', 'purchase_mode', 'purchase_timeframe', 'savings_range', 'slug', 'source', 'status', 'updated_at',
+    'agency_name', 'buyer_type', 'call_requested', 'call_state', 'campaign', 'captured_at', 'email', 'full_name', 'has_note', 'id', 'language', 'medium', 'mortgage_status',
+    'next_call_at', 'next_call_ends_at', 'next_visit_at', 'next_visit_ends_at', 'origin_kind', 'origin_manual', 'phone', 'property_title', 'purchase_mode', 'purchase_timeframe',
+    'savings_range', 'slug', 'source', 'status', 'updated_at', 'visit_requested',
   ]);
   // Calificación = la ÚLTIMA (la anterior, «valorando», es historia); próxima visita = la siguiente confirmada.
   assert.equal(maria.purchase_mode, 'hipoteca');
@@ -403,7 +404,7 @@ test('visits: grouped by Madrid day; today / tomorrow / this week / next weeks; 
   assert.deepEqual(semana.citas.map((c) => c.day), ['2026-12-18', '2026-12-19', '2026-12-19', '2026-12-20']);
   const prox = await v('?rango=proximas');
   assert.deepEqual(prox.citas.map((c) => [c.full_name, c.day]), [['María García López', '2026-12-21'], ['Marta Ruiz Vega', '2026-12-23']]);
-  assert.deepEqual(semana.contadores, { hoy: 1, manana: 2, semana: 4, proximas: 2, todas: 6 });
+  assert.deepEqual(semana.contadores, { hoy: 1, manana: 2, semana: 4, proximas: 2, todas: 6, sin_resultado: 0 });
   const todas = await v('?rango=todas');
   assert.equal(todas.citas.length, 6);
   assert.ok(todas.citas.every((c) => c.phone && c.property_title && c.inquiry_id && c.inquiry_status));
@@ -643,7 +644,7 @@ test('form submissions (after verifying the email) and Cal.com sync write the st
   const correlation = new URL(out.booking.url).searchParams.get('metadata[ledens_inquiry]');
   const [row] = await q(`SELECT i.id FROM marketing.property_inquiries i JOIN marketing.contacts c ON c.id = i.contact_id WHERE c.email = 'historial@example.com'`);
   const raw = JSON.stringify({ triggerEvent: 'BOOKING_CREATED', createdAt: '2026-12-18T09:30:00Z',
-    payload: { uid: 'bk-hist', startTime: '2026-12-29T17:00:00Z', endTime: '2026-12-29T17:30:00Z', metadata: { ledens_inquiry: correlation }, attendees: [{ email: 'historial@example.com' }] } });
+    payload: { uid: 'bk-hist', type: 'visita', startTime: '2026-12-29T17:00:00Z', endTime: '2026-12-29T17:30:00Z', metadata: { ledens_inquiry: correlation }, attendees: [{ email: 'historial@example.com' }] } });
   const hook = await fetch(`${base}/api/inmuebles/webhooks/cal`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-cal-signature-256': crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, body: raw });
   assert.equal((await hook.json()).outcome, 'applied');
   const ficha = await getJson(`/admin/consultas/${row.id}`);

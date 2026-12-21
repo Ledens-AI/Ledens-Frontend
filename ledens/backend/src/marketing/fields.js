@@ -118,6 +118,11 @@ export const FIELDS = [
   ['bookingEnabled', 'booking_enabled', bool({ req: true })],
   ['bookingMode', 'booking_mode', { ...en(['embed', 'link']), req: true }],
   ['visitDurationMinutes', 'visit_duration_minutes', int(5, 480)],
+  // Llamadas telefónicas con el propietario (evento de Cal.com aparte del de las visitas)
+  ['callEnabled', 'call_enabled', bool({ req: true })],
+  ['callBookingUrl', 'call_booking_url', { t: 'url', max: 300 }],
+  ['callEventId', 'call_event_id', { t: 'digits', max: 18 }],
+  ['callDurationMinutes', 'call_duration_minutes', int(5, 120)],
   ['visitScheduleEs', 'visit_schedule_es', text(500)],
   ['visitScheduleEn', 'visit_schedule_en', text(500)],
   ['visitInstructionsEs', 'visit_instructions_es', multi(1000)],
@@ -203,6 +208,11 @@ export function normalizeField(key, raw) {
       if (!isValidSlug(raw)) bad(field, 'slug_invalid', 'Usa solo minúsculas, números y guiones (máx. 80)');
       if (RESERVED_SLUGS.includes(raw)) bad(field, 'slug_reserved', 'Ese identificador está reservado');
       return raw;
+    }
+    case 'digits': {
+      const v = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
+      if (!new RegExp(`^[0-9]{1,${f.spec.max}}$`).test(v)) bad(field, 'digits_invalid', 'Solo cifras (el identificador numérico del evento en Cal.com)');
+      return v;
     }
     case 'country': {
       if (typeof raw !== 'string' || !/^[A-Za-z]{2}$/.test(raw.trim())) bad(field, 'country_invalid', 'Código de país de dos letras (ES)');
