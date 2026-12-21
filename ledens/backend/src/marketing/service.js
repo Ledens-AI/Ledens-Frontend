@@ -727,6 +727,8 @@ export class InmueblesService {
       else return fail(given ? 'property_mismatch' : 'event_unknown');
     }
     if (oldKind && oldKind !== kind) return fail('property_mismatch');
+    // Una visita solo se admite de quien la pidió (tiene precualificación): quien solo pidió una llamada no reserva visita por esta vía.
+    if (kind === 'property_viewing' && !(await db.query('SELECT 1 FROM marketing.buyer_qualifications WHERE inquiry_id = $1 LIMIT 1', [row.id])).rows.length) return fail('visit_not_requested');
     const emails = Array.isArray(payload.attendees) ? payload.attendees.map((x) => (typeof x?.email === 'string' ? x.email.trim().toLowerCase() : '')) : [];
     if (!emails.includes(String(row.contact_email).toLowerCase())) return fail('attendee_mismatch');
     return { row: { ...row, kind }, reason: null, tokenGiven };

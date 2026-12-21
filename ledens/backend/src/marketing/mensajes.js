@@ -31,6 +31,7 @@ const REVIEW_REASONS = {
   not_verified: 'la consulta asociada no tiene el correo verificado',
   property_mismatch: 'el tipo de evento no corresponde al inmueble de la consulta',
   attendee_mismatch: 'el correo del asistente no coincide con el del contacto verificado',
+  visit_not_requested: 'el interesado solo había pedido una llamada y no había pedido la visita en Ledens',
   event_unknown: 'la reserva no indica a qué evento (visita o llamada) corresponde',
 };
 

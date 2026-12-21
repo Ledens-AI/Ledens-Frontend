@@ -305,11 +305,11 @@ export async function detail(pool, id, now) {
 
 // ── Cambios ───────────────────────────────────────────────────────────────────
 /** Añade una línea al histórico del estado comercial. `db` es la transacción del cambio. */
-export async function recordEvent(db, { inquiryId, kind = 'status', from = null, to = null, source, actor = null }) {
+export async function recordEvent(db, { inquiryId, kind = 'status', from = null, to = null, source, actor = null, at = null }) {
   await db.query(
-    `INSERT INTO marketing.inquiry_events (inquiry_id, kind, from_status, to_status, source, actor_label)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [inquiryId, kind, from, to, source, actor ? String(actor.label || actor.name || '').slice(0, 200) || null : null]);
+    `INSERT INTO marketing.inquiry_events (inquiry_id, kind, from_status, to_status, source, actor_label, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))`,
+    [inquiryId, kind, from, to, source, actor ? String(actor.label || actor.name || '').slice(0, 200) || null : null, at]);
 }
 
 /**
@@ -512,7 +512,7 @@ export async function inviteToVisit(tx, actor, id, { now, bookingOn, enqueue }) 
     if (last && now.getTime() - new Date(last.created_at).getTime() < INVITATION_COOLDOWN_MS) {
       throw new HttpError(429, 'invitation_recent', 'Ya se le envió la invitación hace menos de 24 horas');
     }
-    await recordEvent(db, { inquiryId: id, kind: 'visit_invitation', source: 'admin', actor });
+    await recordEvent(db, { inquiryId: id, kind: 'visit_invitation', source: 'admin', actor, at: now });
     await enqueue(db, { key: `visit_invitation:${id}:${now.getTime()}`, type: 'visit_invitation', payload: { inquiry_id: id } });
     await audit({ actor, action: 'Invitación a la visita enviada', target: { label: `Consulta ${id}` }, detail: `Tras una llamada realizada · ${inq.slug}` }, db);
     return { invited: true, at: now.toISOString() };
