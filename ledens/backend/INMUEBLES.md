@@ -10,7 +10,7 @@ Captación de compradores para inmuebles en venta, con precualificación ligera,
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Visitas) | `frontend/src/components/plataforma/inmuebles/`, estilos `frontend/src/styles/inmuebles-admin.css`; solo rol `admin` |
 | SEO dinámico (título, descripción, canonical, Open Graph, JSON-LD) | `backend/src/marketing/seo.js`, `GET /api/inmuebles/seo[/:slug]` (shell del SPA con la `<head>` ya resuelta). Textos propios o generados por defecto con los datos guardados |
 | Atribución (UTM, URL de entrada, referrer) | `frontend/src/lib/attribution.js` — **solo en memoria**, sin cookies ni storage del navegador; lo que debe sobrevivir a Google/Microsoft, al registro o a una recarga se guarda 2 h en el servidor con un identificador opaco (ver «Atribución») · `backend/src/marketing/atribucion.js` |
-| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha) `066_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual) y `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) |
+| Esquema `marketing` | migraciones `060_marketing_inmuebles.sql`, `061_marketing_panel_interesados.sql`, `062_marketing_verificacion_email.sql` (verificación del correo), `063_marketing_cuenta_comprador.sql` (cuenta del comprador), `064_marketing_gestion_inmuebles.sql` (gestión de fichas) `065_marketing_ficha_contenido.sql` (contenido editorial de la ficha), `067_marketing_tipo_interesado.sql` (particular o inmobiliaria) y `068_marketing_atribucion.sql` (atribución temporal, `utm_term` y origen manual), `069_marketing_llamadas_telefonicas.sql` (llamadas telefónicas: configuración por inmueble, tipo de cita, resultado y solicitudes) |
 | Lógica | `backend/src/marketing/` (gestión: `properties`, `fields`, `readiness`, `publicView`, `files`, `images`, `assets`, `storage`, `seo`, `labels`, `common`; consultas: `validation`, `service`, `verificacion`, `cal`, `schedule`, `mensajes`, `admin`) |
 | API | `backend/src/routes/inmuebles.js` (público + consultas + webhook + panel comercial) y `backend/src/routes/inmueblesAdmin.js` (gestión de fichas) |
 | Panel de administración «Inmuebles» (Gestión de inmuebles, Interesados, Agenda de visitas, Captación) | `frontend/src/components/plataforma/inmuebles/` (gestión: `Lista`, `Editor`, `apiPropiedades.js`, estilos `inmuebles-admin.css`; comercial: `Interesados`, `Agenda`, `Captacion`, `api.js`, estilos `inmueblesAdmin.css`); solo rol `admin` |
@@ -224,7 +224,7 @@ Objetivo: que el origen con el que llegó el comprador (p. ej. `utm_source=fotoc
 - Los nombres de campo del payload de Cal.com usados para endurecer la asociación (`type`/`eventType.slug`, `rescheduleUid`, `metadata`, `attendees[].email`) siguen basados en la documentación y **no se han probado contra el servicio real**; si Cal.com no devolviera `metadata`, las reservas irán a revisión manual en lugar de asociarse mal.
 - La migración 062 anula los tokens de acceso de las consultas anteriores (no estaban verificados): enlaces de estado antiguos dejan de funcionar; quien vuelva a verificar su correo recupera el acceso.
 - La reserva directa en la URL pública de Cal.com no pasa por nuestro formulario y no lleva atribución (queda en `manual_review`/`unmatched`).
-- Las consultas anteriores a la migración 066 no tienen `utm_term` ni origen manual; las que no capturaron nada se muestran como «Desconocido», no «Directo».
+- Las consultas anteriores a la migración 068 no tienen `utm_term` ni origen manual; las que no capturaron nada se muestran como «Desconocido», no «Directo».
 - Meta Pixel (ya existente, solo tras aceptar cookies de marketing) carga en toda la web; el formulario no envía eventos ni datos personales.
 
 ## Panel de gestión comercial (`/plataforma` → Inmuebles, solo administradores)
@@ -264,7 +264,7 @@ El formulario de la visita pregunta primero **quién consulta**: un particular (
 - El aviso interno a Ledens dice que es una inmobiliaria y su nombre; el mensaje libre solo está en el panel.
 
 
-## Llamadas telefónicas (migración 068)
+## Llamadas telefónicas (migración 069)
 
 Segunda acción de la ficha, **independiente** de la visita: una llamada gratuita de 15 minutos, sin compromiso, con la persona propietaria. Se reserva en su propio evento de Cal.com (tipo «llamada telefónica», confirmación automática, **disponibilidad independiente de las visitas**). Cal.com es la fuente de verdad de los horarios: Ledens no tiene horarios fijos ni calcula huecos o conflictos.
 
@@ -315,7 +315,7 @@ Cola `ledens.transaction_alerts`; sin proveedor nuevo y **sin duplicar los corre
 2. Webhook de Cal.com con los eventos `BOOKING_CREATED`, `BOOKING_RESCHEDULED`, `BOOKING_CANCELLED` del evento de llamada (el mismo endpoint y secreto que el de visitas).
 3. `CAL_WEBHOOK_SECRET` (Key Vault, ya requerido), `INMUEBLES_OTP_SECRET` (o `JWT_SECRET`) y `PUBLIC_APP_URL` si el host no es el de SWA. **Sin `CAL_WEBHOOK_SECRET` no se ofrece la llamada.**
 4. Cola de notificaciones y Logic App activas (`NOTIFICATIONS.md`). No activar los workflows de recordatorio de Cal.com.
-5. Aplicar la migración `068_marketing_llamadas_telefonicas.sql` (se aplica sola al arrancar el backend).
+5. Aplicar la migración `069_marketing_llamadas_telefonicas.sql` (se aplica sola al arrancar el backend).
 6. Prueba real con una reserva: fila `kind = 'phone_call'` en `marketing.appointments`, «Llamada confirmada» en la página, aviso al equipo y recordatorio. Como con las visitas, los campos del payload (`eventTypeId`, `uid`, `rescheduleUid`, `metadata`) siguen **sin probarse contra el servicio real**.
 
 ### Pruebas

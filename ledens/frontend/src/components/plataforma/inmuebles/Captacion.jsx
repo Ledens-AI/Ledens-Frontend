@@ -38,12 +38,12 @@ export default function Captacion() {
   const sc = data?.scope;
   const sources = (data?.by_source || []).map((s) => ({ label: sourceLabel(s.source), n: s.contacts, extra: s.inquiries !== s.contacts ? `${num(s.inquiries)} consultas` : '' }));
   const visits = (data?.by_source || []).filter((s) => s.confirmed_visits > 0).map((s) => ({ label: sourceLabel(s.source), n: s.confirmed_visits }));
-  const types = (data?.buyer_types || []).map((m) => ({ label: BUYER_TYPE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const kinds = (data?.by_kind || []).map((k) => ({ label: originKindInfo(k.kind).label, n: k.contacts, extra: k.inquiries !== k.contacts ? `${num(k.inquiries)} consultas` : '' }));
   const campaigns = (data?.by_campaign || []).map((c) => ({
     label: [sourceLabel(c.source), c.medium !== '—' ? c.medium : null, c.campaign !== '—' ? c.campaign : null].filter(Boolean).join(' · '),
     n: c.contacts, extra: c.inquiries !== c.contacts ? `${num(c.inquiries)} consultas` : '',
   }));
+  const types = (data?.buyer_types || []).map((m) => ({ label: BUYER_TYPE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const modes = (data?.purchase_modes || []).map((m) => ({ label: MODE[m.value]?.label || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const times = (data?.timeframes || []).map((m) => ({ label: TIMEFRAME[m.value]?.[1] || m.value, n: m.contacts, extra: m.inquiries !== m.contacts ? `${num(m.inquiries)} consultas` : '' }));
   const hasAny = !!sc && sc.inquiries > 0;

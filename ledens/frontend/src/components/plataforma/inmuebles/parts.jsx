@@ -13,11 +13,6 @@ export function ModeBadge({ id }) {
   return <Badge bg={m.bg} fg={m.fg} icon={m.icon}>{m.label}</Badge>;
 }
 
-/** Una inmobiliaria se marca como tal; un particular, por su modalidad de compra. */
-export function BuyerBadge({ r }) {
-  if (isAgency(r)) { const b = buyerTypeInfo('inmobiliaria'); return <Badge bg={b.bg} fg={b.fg} icon={b.icon}>{b.label}</Badge>; }
-  return <ModeBadge id={r?.purchase_mode} />;
-}
 export function OriginBadge({ kind }) {
   const k = originKindInfo(kind);
   return <Badge bg={k.bg} fg={k.fg} icon={k.icon}>{k.label}</Badge>;
@@ -31,6 +26,12 @@ export function OriginCell({ r }) {
       {detail ? <span className="imb-sub">{detail}</span> : null}
     </>
   );
+}
+
+/** Una inmobiliaria se marca como tal; un particular, por su modalidad de compra. */
+export function BuyerBadge({ r }) {
+  if (isAgency(r)) { const b = buyerTypeInfo('inmobiliaria'); return <Badge bg={b.bg} fg={b.fg} icon={b.icon}>{b.label}</Badge>; }
+  return <ModeBadge id={r?.purchase_mode} />;
 }
 
 const stop = (e) => e.stopPropagation();
