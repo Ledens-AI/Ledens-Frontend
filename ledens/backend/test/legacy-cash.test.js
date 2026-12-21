@@ -49,7 +49,7 @@ test('029 adopts imported FactMovimientosEfectivo rows: they enter Pendiente de 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ledens-cash-compat-'));
  try{
   await db.exec(await fs.readFile(new URL('./finance-fixture.sql',import.meta.url),'utf8'));
-  for(const name of ['004_invoice_ingestion.sql','005_bank_bridge.sql','006_project_finance.sql','010_finanzas_imputacion.sql','013_pago_trabajadores.sql','026_materiales_provisionales.sql'])await db.exec(await fs.readFile(new URL('../src/db/migrations/'+name,import.meta.url),'utf8'));
+  for(const name of ['004_invoice_ingestion.sql','005_bank_bridge.sql','006_project_finance.sql','010_finanzas_imputacion.sql','013_pago_trabajadores.sql','026_materiales_provisionales.sql','066_pago_servicios.sql'])await db.exec(await fs.readFile(new URL('../src/db/migrations/'+name,import.meta.url),'utf8'));
   await db.exec('ALTER TABLE ledens.projects ADD COLUMN customer_name_source text');
   const obra=(await db.query("INSERT INTO ledens.projects(name,project_id) VALUES('Casa Sol','OBRA-77') RETURNING id")).rows[0].id;
   const obraCliente=(await db.query("INSERT INTO ledens.projects(name,project_id,customer_name_source) VALUES('Ático Mar','OBRA-88','Cliente Ático') RETURNING id")).rows[0].id;

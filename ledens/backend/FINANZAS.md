@@ -32,6 +32,17 @@ Ninguno se puede **asignar ni distribuir a una obra** hasta que esté segregado:
 
 Las compras de Obramat con anticipo nativo (`purchase_documents` `advance`) no tienen registros propios —su coste entra con la factura de entrega— y por eso no aparecen en esta ventana.
 
+## Pago de servicios (migración 066)
+
+Cuarta clase de un **pago** en «Concepto de movimientos» (junto a Pago de materiales, Pago a trabajadores y Cobro de clientes) y pestaña **Servicios** de Gestión financiera (admins): los servicios que paga la empresa (subcontratas, alquileres, gestorías, transportes…) con su proveedor, factura y obra.
+
+- **Sin tabla ni columna nuevas en `financial_records`** (el modelo contable es canónico): clase `servicios` ⇔ `financial_records.category = 'subcontract'`. Las pestañas Materiales y Pagos a trabajadores excluyen `subcontract` (`TYPE_FILTER` en `src/finanzas/service.js`); `TYPE_FILTER.servicio` lo lista (`GET /api/finanzas/registros?tipo=servicio`, también en el Asistente IA como `servicio`).
+- **Pago sin registros todavía**: se registra como pago provisional (`material_expenses` + `ledens.provisional_material_payments`, como los materiales) y se recategoriza a `subcontract` (`markService`). `066_pago_servicios.sql` añade `provisional_material_payments.category` (`materials` | `subcontract`) y rehace `replace_provisional_materials()`: cuando el Bridge concilia la factura, sus conceptos heredan la clase y la obra del provisional y no se cuenta dos veces.
+- **Efectivo**: se guarda con `cash_movements.assigned_to = 'materiales'` + `material_id` (las constraints solo admiten trabajadores/materiales/clientes); lo que lo hace servicio es la categoría `subcontract`.
+- **Con registros** (factura conciliada): se reclasifican enteros a `subcontract` como al pasar a materiales. Cambiar entre materiales ⇄ servicios mantiene el provisional (`syncProvisionalClass`); servicios → trabajadores deshace el provisional como materiales → trabajadores.
+- **No se segrega**: un servicio no está «pendiente de segregar» (`segregar` NULL, `pendingSegregation` false) y se asigna a una obra de inmediato. Solo pagos (nunca cobros), nunca movimientos de Obramat (siempre materiales); solo admins. «Devolver a pendiente de clasificación» también vale para servicios.
+- Rentabilidad y Gastos operacionales ya los cuentan como «otros costes». `GET /api/finanzas/resumen` añade `servicios` y `porTipo.servicio`. Tests: `test/pago-servicios.test.js`.
+
 ## Cobrado de un proyecto
 
 `GET /api/finanzas/proyectos/:id/cobros` (`FinanzasService.projectCollections`; admin, o jefe con `finance_project_permissions` del proyecto) da lo que el proyecto **ha cobrado de verdad**, sobre los mismos registros que Rentabilidad por proyecto (asignados, válidos, no excluidos; validados o no):
