@@ -403,3 +403,16 @@ test('call booking link: carries the same correlation code, the call event and n
   assert.equal(buildCallBookingUrl({ ...p, call_enabled: false }, {}, ENV), null);
   assert.equal(buildCallBookingUrl({ ...p, call_booking_url: 'http://insecure.example/x' }, {}, ENV), null);
 });
+
+test('property form: call settings are validated field by field (https URL, numeric event id, 5–120 minutes)', async () => {
+  const { normalizeField } = await import('../src/marketing/fields.js');
+  assert.equal(normalizeField('callEnabled', true), true);
+  assert.equal(normalizeField('callEventId', 8373568), '8373568');
+  assert.equal(normalizeField('callEventId', ' 12 '.trim()), '12');
+  assert.throws(() => normalizeField('callEventId', 'abc'), { code: 'digits_invalid' });
+  assert.equal(normalizeField('callDurationMinutes', 15), 15);
+  assert.throws(() => normalizeField('callDurationMinutes', 3));
+  assert.equal(normalizeField('callBookingUrl', 'https://cal.com/a/llamada'), 'https://cal.com/a/llamada');
+  assert.throws(() => normalizeField('callBookingUrl', 'http://cal.com/a/llamada'));
+  assert.equal(normalizeField('callBookingUrl', ''), null);
+});
