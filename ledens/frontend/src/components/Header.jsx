@@ -15,7 +15,6 @@ const TXT = {
     tag: 'Reformas inteligentes',
     services: 'SERVICIOS', servicesAria: 'Servicios',
     projects: 'PROYECTOS', how: 'CÓMO FUNCIONA',
-    cases: 'CASOS DE ÉXITO',
     faq: 'PREGUNTAS', properties: 'INMUEBLES',
     myArea: 'MI ÁREA', logout: 'CERRAR SESIÓN', logoutAria: 'Cerrar sesión', login: 'INICIA SESIÓN', loginShort: 'ENTRAR', register: 'REGÍSTRATE',
     serviceList: [
@@ -31,7 +30,6 @@ const TXT = {
     tag: 'Smart renovations',
     services: 'SERVICES', servicesAria: 'Services',
     projects: 'PROJECTS', how: 'HOW IT WORKS',
-    cases: 'SUCCESS STORIES',
     faq: 'FAQ', properties: 'PROPERTIES',
     myArea: 'MY AREA', logout: 'LOG OUT', logoutAria: 'Log out', login: 'LOG IN', loginShort: 'LOG IN', register: 'SIGN UP',
     serviceList: [
@@ -80,7 +78,6 @@ export default function Header() {
 
           <Link to="/#galeria">{t.projects}</Link>
           <Link to="/#proceso">{t.how}</Link>
-          <Link to="/#testimonios">{t.cases}</Link>
           <Link to="/#faq">{t.faq}</Link>
           <Link to="/inmuebles">{t.properties}</Link>
         </nav>

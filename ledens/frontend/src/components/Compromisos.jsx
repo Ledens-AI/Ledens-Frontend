@@ -9,23 +9,23 @@ const PILARES = [
 
 const TXT = {
   es: {
-    eyebrow: 'NUESTROS COMPROMISOS',
-    title: <>Tres promesas que <em>firmamos contigo</em><br />antes de tocar una sola pared.</>,
-    sub: 'Sin letra pequeña, sin "esto no estaba incluido". Si lo firmamos, lo cumplimos — o corre de nuestra cuenta.',
+    eyebrow: 'CÓMO NOS COMPROMETEMOS',
+    title: <>Reformas de pisos, chalets y casas<br />con todo <em>por escrito.</em></>,
+    sub: 'Precio, plazos y cambios quedan documentados, para que sepas qué has contratado.',
     items: [
-      ['Presupuesto cerrado en 24h', 'El precio que acordamos es el que pagas. Lo cerramos en menos de 24 horas desde tu primera llamada y lo firmamos antes de empezar.', 'Por contrato'],
-      ['Alguien trabajando en 48h', 'En cuanto firmas, nuestro equipo empieza. Sin semanas de espera, sin "la próxima". 48 horas desde la firma hasta la primera herramienta.', 'Inicio garantizado'],
-      ['Control en tiempo real', 'Fotos semanales de la obra, estado del proyecto y presupuesto actualizado. Sabes qué pasa en tu casa sin tener que llamar a nadie.', 'App Ledens'],
+      ['Presupuesto detallado y cerrado', 'Recibes el presupuesto por escrito antes de empezar. Solo cambia si pides modificaciones o por causas técnicas justificadas que no pudieran detectarse en la visita.', 'Por escrito'],
+      ['Plazos en el contrato', 'El calendario de la obra se acuerda antes de empezar y el plazo final queda recogido en el contrato.', 'Por contrato'],
+      ['Seguimiento de la obra', 'Un jefe de obra asignado y un área de cliente donde consultar el presupuesto, el avance y las fotos.', 'Área de cliente'],
     ],
   },
   en: {
-    eyebrow: 'OUR COMMITMENTS',
-    title: <>Three promises we <em>sign with you</em><br />before touching a single wall.</>,
-    sub: 'No small print, no "that wasn’t included". If we sign it, we deliver it — or it’s on us.',
+    eyebrow: 'OUR COMMITMENT',
+    title: <>Apartment, villa and house renovations<br />with everything <em>in writing.</em></>,
+    sub: 'Price, schedule and changes are documented, so you know what you have hired.',
     items: [
-      ['Fixed-price quote in 24h', 'The price we agree is the price you pay. We fix it within 24 hours of your first call and sign it before we start.', 'By contract'],
-      ['Someone working in 48h', 'As soon as you sign, our team starts. No weeks of waiting, no "next week". 48 hours from signature to the first tool.', 'Guaranteed start'],
-      ['Real-time control', 'Weekly photos of the works, project status and an up-to-date budget. You know what’s happening at home without calling anyone.', 'Ledens app'],
+      ['Itemised, fixed-price quote', 'You get the quote in writing before work starts. It only changes if you ask for changes, or for justified technical reasons that could not be detected on the visit.', 'In writing'],
+      ['Deadlines in the contract', 'The schedule is agreed before work starts and the final deadline is written into the contract.', 'By contract'],
+      ['Follow-up on your works', 'An assigned site manager and a client area where you can check the budget, progress and photos.', 'Client area'],
     ],
   },
 };

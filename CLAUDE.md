@@ -140,8 +140,11 @@ All `/api/auth/*` routes return `503` if `DATABASE_URL` isn't set (production, u
 
 ### Contact endpoint payload
 ```json
-{ "name": "string (required)", "phone": "string (required)", "email": "string (optional)", "message": "string (optional, max 2000)" }
+{ "name": "string (required)", "phone": "string (required)", "email": "string (optional)", "message": "string (optional, max 2000)",
+  "propertyType": "piso|chalet|unifamiliar|otro", "municipality": "string (max 80)", "area": "m², 1-10000",
+  "budget": "menos_10k|10k_20k|20k_35k|35k_50k|mas_50k|no_se", "startDate": "YYYY-MM-DD" }
 ```
+The project fields are optional in the API (the form requires all but the date). Each lead is stored with an internal `qualification` from its budget band (`en_rango` = 20,000–50,000 €, the commercial target; never returned to the visitor nor announced on the site). Tests: `test/contact.test.js`.
 
 ### Environment variables (production)
 | Variable | Value | Source |
@@ -320,6 +323,10 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
 | `/terminos` | `TerminosPage` | Terms of service |
 | `/cookies` | `CookiesPage` | Cookie policy |
 | `*` | `LandingPage` | Fallback |
+
+### Positioning and claims
+- Landing: full home renovations (flats, villas, family houses) in Málaga province and Marbella, ES/EN; construction is a complementary service (FAQ and footer only).
+- Do not publish: 24 h quote / 48 h start promises, the late-delivery penalty, a usual price range, or testimonials, guarantees and commitments nobody has verified. `index.html`'s title and description must match `PAGES['/']` in `lib/pageSeo.js` (test).
 
 ### SEO (technical)
 - Canonical domain: `https://ledens.es`. `index.html` sends `www.ledens.es` there in the browser, keeping path, query and fragment — **provisional**: Azure's default-domain 301 would also redirect the `azurestaticapps.net` host that the Logic Apps and the deploy health check call, so those must be migrated first.

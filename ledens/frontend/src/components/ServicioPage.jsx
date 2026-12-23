@@ -43,42 +43,42 @@ const TXT = {
   es: {
     notFound: 'Servicio no encontrado', backHome: '← Volver al inicio',
     home: 'Inicio', services: 'Servicios',
-    quote: 'Pide tu presupuesto', seeCases: 'Ver casos reales',
+    quote: 'Solicitar valoración de mi proyecto', seeCases: 'Ver trabajos',
     whatEyebrow: (n) => `QUÉ HACEMOS EN ${n.toUpperCase()}`,
     whatTitle: (n) => <>Todo lo que necesitas en <em>{n.toLowerCase()}</em>,<br />con un solo equipo.</>,
-    whatSub: 'Nuestro equipo propio cubre desde la pequeña reparación hasta la reforma integral. Misma persona de inicio a fin, mismo presupuesto.',
+    whatSub: 'Desde una intervención concreta hasta la reforma integral, con un presupuesto detallado por escrito.',
     casesEyebrow: 'CASOS REALES · MÁLAGA',
     casesTitle: (n) => <>Trabajos de {n.toLowerCase()} <em>recientes.</em></>,
-    casesSub: 'Selección de proyectos de los últimos meses. Todos entregados en plazo y en presupuesto cerrado.',
+    casesSub: 'Ejemplos de trabajos en la provincia de Málaga.',
     howEyebrow: 'CÓMO TRABAJAMOS',
-    howTitle: <>De tu llamada al técnico en casa, <em>en 48 horas.</em></>,
+    howTitle: <>De tu primera consulta a la obra, <em>paso a paso.</em></>,
     steps: [
-      ['Cuéntanos qué necesitas', 'Por WhatsApp, teléfono o email. Te respondemos en menos de 1 hora en horario laboral.'],
-      ['Visita técnica gratis', 'Vamos a verlo, medimos y te explicamos opciones. Sin compromiso ni presión de venta.'],
-      ['Presupuesto cerrado en 24h', 'Te lo enviamos firmado por escrito. Lo que firmas es lo que pagas, sin extras escondidos.'],
-      ['Equipo trabajando en 48h', 'En cuanto firmas, técnico en tu casa con uniforme Ledens y materiales en mano.'],
+      ['Cuéntanos qué necesitas', 'Por WhatsApp, teléfono, email o desde el formulario.'],
+      ['Visita técnica sin compromiso', 'Vamos a verlo, medimos y te explicamos opciones.'],
+      ['Presupuesto por escrito', 'Detallado y antes de empezar.'],
+      ['Contrato y obra', 'Acordamos calendario y forma de pago y empezamos los trabajos.'],
     ],
-    note: 'Respuesta en menos de 1h · Visita gratis · Trabajamos en toda Málaga',
+    note: 'Valoración sin compromiso · Provincia de Málaga',
   },
   en: {
     notFound: 'Service not found', backHome: '← Back to home',
     home: 'Home', services: 'Services',
-    quote: 'Get your quote', seeCases: 'See real projects',
+    quote: 'Request an assessment of my project', seeCases: 'See our work',
     whatEyebrow: (n) => `WHAT WE DO IN ${n.toUpperCase()}`,
     whatTitle: (n) => <>Everything you need in <em>{n.toLowerCase()}</em>,<br />with a single team.</>,
-    whatSub: 'Our own team covers everything from small repairs to full renovations. The same person from start to finish, the same quote.',
+    whatSub: 'From a single job to a full renovation, with an itemised written quote.',
     casesEyebrow: 'REAL PROJECTS · MÁLAGA',
     casesTitle: (n) => <>Recent {n.toLowerCase()} <em>projects.</em></>,
-    casesSub: 'A selection of projects from recent months. All delivered on time and on a fixed-price quote.',
+    casesSub: 'Examples of work in Málaga province.',
     howEyebrow: 'HOW WE WORK',
-    howTitle: <>From your call to a technician at your home, <em>in 48 hours.</em></>,
+    howTitle: <>From your first enquiry to the works, <em>step by step.</em></>,
     steps: [
-      ['Tell us what you need', 'By WhatsApp, phone or email. We reply in under 1 hour during working hours.'],
-      ['Free technical visit', 'We come to see it, take measurements and explain the options. No commitment, no sales pressure.'],
-      ['Fixed-price quote in 24h', 'We send it to you signed, in writing. What you sign is what you pay, with no hidden extras.'],
-      ['Team working in 48h', 'As soon as you sign, a technician in Ledens uniform is at your home with the materials.'],
+      ['Tell us what you need', 'By WhatsApp, phone, email or through the form.'],
+      ['No-obligation technical visit', 'We come to see it, take measurements and explain the options.'],
+      ['Written quote', 'Itemised, before work starts.'],
+      ['Contract and works', 'We agree the schedule and payment terms and start the works.'],
     ],
-    note: 'Reply in under 1h · Free visit · We work all over Málaga',
+    note: 'No-commitment assessment · Málaga province',
   },
 };
 
@@ -148,7 +148,7 @@ export default function ServicioPage({ onOpenLead }) {
 
           <div className="svc-hero-ctas">
             <button className="btn btn-lg btn-pink" onClick={onOpenLead}>
-              <i className="ri-whatsapp-fill"></i> {t.quote}
+              <i className="ri-calendar-check-line"></i> {t.quote}
             </button>
             <a className="btn btn-lg btn-outline-light" href="#casos">
               {t.seeCases}
@@ -222,7 +222,7 @@ export default function ServicioPage({ onOpenLead }) {
           <p>{cta.subtitle}</p>
           <div className="cta-row">
             <button className="btn btn-lg btn-pink" onClick={onOpenLead}>
-              <i className="ri-whatsapp-fill"></i> {t.quote}
+              <i className="ri-calendar-check-line"></i> {t.quote}
             </button>
             <a className="btn btn-lg btn-outline-light" href="tel:+34655638219">
               <i className="ri-phone-line"></i> 655 638 219

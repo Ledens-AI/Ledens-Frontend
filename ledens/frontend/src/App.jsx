@@ -7,7 +7,6 @@ import PromiseStrip from './components/PromiseStrip.jsx';
 import Compromisos from './components/Compromisos.jsx';
 import Proceso from './components/Proceso.jsx';
 import Galeria from './components/Galeria.jsx';
-import Testimonios from './components/Testimonios.jsx';
 import Faq from './components/Faq.jsx';
 import Cta from './components/Cta.jsx';
 import Footer from './components/Footer.jsx';
@@ -55,7 +54,6 @@ function LandingPage({ onOpenLead }) {
       <Compromisos />
       <Proceso />
       <Galeria />
-      <Testimonios />
       <Faq />
       <Cta onOpenLead={onOpenLead} />
       <Footer />

@@ -133,7 +133,7 @@ export default function TerminosEn() {
             <p>After signing you will receive an email confirmation with:</p>
             <ul>
               <li>A copy of the signed quote and of these Terms.</li>
-              <li>The expected start date (as a general rule, ≤ 48 h from signature).</li>
+              <li>The expected start date.</li>
               <li>The estimated works schedule and payment method.</li>
               <li>Information about the right of withdrawal (see section 7).</li>
             </ul>
