@@ -253,7 +253,7 @@ export class PartidaAgenteService {
   }
 
   // Starts the research in the background and answers at once with the draft's id.
-  async start({ texto, unidad } = {}) {
+  async start({ texto, unidad, comprobada } = {}) {
     this.admin();
     if (!this.anthropic) fail(503, 'El agente de partidas no está configurado todavía');
     const request = clip(texto, MAX_TEXT);
@@ -263,7 +263,8 @@ export class PartidaAgenteService {
     if (busy >= 3) fail(429, 'Ya tienes varios borradores en marcha. Espera a que terminen.');
     const model = partidaAgenteModel();
     const row = (await this.pool.query('INSERT INTO partida_agente_borradores (user_id, request, unit_hint, model) VALUES ($1,$2,$3,$4) RETURNING *', [this.user.id, request, hint, model])).rows[0];
-    this.pending = this.run(row.id, { texto: request, unidad: hint });
+    // `comprobada`: the visit draft already showed the similar ones and the admin wants a new one.
+    this.pending = this.run(row.id, { texto: request, unidad: hint, omitirComprobacion: comprobada === true });
     return this.out(row);
   }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import express from 'express';
 import { agenteDraft } from '../src/presupuestos/agente.js';
+import { startAgenteTrabajo, getAgenteTrabajo } from '../src/presupuestos/agenteTrabajos.js';
 import { createPresupuestosRouter } from '../src/routes/presupuestos.js';
 import { PresupuestosService } from '../src/presupuestos/service.js';
 // A draft generated from the loose documentation of a client visit (notes,
@@ -17,7 +18,10 @@ const BASE = [
 ].map(([code, cat, catName, name, def, unit, price, activa, sub, kw]) => ({ code, cat, catName, name, def, unit, price, activa, sub, kw }));
 
 function fakeAnthropic(input) {
-  return { messages: { create: async (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return { content: [{ type: 'tool_use', name: 'registrar_borrador', input }] }; } } };
+  return answering({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'registrar_borrador', input }] });
+}
+function answering(message) {
+  return { messages: { stream: (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return { finalMessage: async () => message }; } } };
 }
 // Same rounding agente.js applies when it takes the price straight from the base.
 const net = (priceIncl) => String(Math.round((priceIncl / 1.21) * 1e6) / 1e6);
@@ -34,7 +38,7 @@ before(async () => {
     CREATE TABLE ledens.work_items(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_id text, raw_id uuid, id_partida text, category_id uuid REFERENCES ledens.work_categories(id), categoria text, name text,
       definicion_partida text, unit_source text, sale_price_including_vat numeric, sale_price_excluding_vat numeric, incluye_materiales text, activa text, subcategoria text, palabrasclave text,
       observacionesagente text, rendimientovalidado text, observacionesplanificacion text, unit_id uuid);`);
-  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql']) await db.exec(await fs.readFile(new URL('../src/db/migrations/' + m, import.meta.url), 'utf8'));
+  for (const m of ['020_presupuestos_cliente.sql', '021_presupuestos_precision.sql', '057_presupuesto_elecciones.sql', '023_invitaciones_cliente.sql', '025_presupuestos_dimpartida.sql', '033_presupuestos_proyecto.sql', '048_partidas_eliminadas.sql', '053_presupuestos_descuento.sql', '069_presupuesto_agente_trabajos.sql']) await db.exec(await fs.readFile(new URL('../src/db/migrations/' + m, import.meta.url), 'utf8'));
   for (const [code, name] of [...new Map(BASE.map((b) => [b.cat, b.catName]))]) await db.query('INSERT INTO ledens.work_categories(id_categoria,name) VALUES ($1,$2)', [code, name]);
   for (const b of BASE) {
     await db.query(`INSERT INTO ledens.work_items(id_partida,category_id,categoria,name,definicion_partida,unit_source,sale_price_including_vat,sale_price_excluding_vat,activa,subcategoria,palabrasclave)
@@ -136,8 +140,57 @@ test('through the API: a jefe generates a draft from the agent, a client cannot'
     assert.equal((await post(cliente, { notes: 'x' })).status, 403);
     const r = await post(jefe, { notes: 'visita al cliente de prueba' });
     assert.equal(r.status, 200);
-    const d = await r.json();
+    const job = await r.json();
+    assert.equal(job.estado, 'trabajando');
+    const read = (who) => fetch(`${base}/agente/${job.id}`, { headers: { 'x-test-user': who.id } });
+    assert.equal((await read(admin)).status, 404, 'only the person who started it');
+    let done = job;
+    for (let i = 0; i < 100 && done.estado === 'trabajando'; i++) { await new Promise((x) => setTimeout(x, 20)); done = await (await read(jefe)).json(); }
+    assert.equal(done.estado, 'lista');
+    const d = done.borrador;
     assert.equal(d.chapters[0].items[0].baseCode, 'PA-026');
     assert.equal((await post(jefe, {})).status, 400, 'nothing to read');
   } finally { s.close(); }
+});
+
+test('in the background: a failure of the model is told to the person, and a dead run does not spin forever', async () => {
+  const anthropic = { messages: { stream: () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); } } };
+  const { job, pending } = await startAgenteTrabajo(jefe, { notes: 'x' }, { db: pool, anthropic });
+  await pending;
+  const r = await getAgenteTrabajo(jefe, job.id, { db: pool });
+  assert.equal(r.estado, 'error');
+  assert.match(r.error, /clave de Anthropic/);
+
+  await db.query("UPDATE presupuesto_agente_trabajos SET status='trabajando', updated_at=now() - interval '5 minutes' WHERE id=$1", [job.id]);
+  assert.match((await getAgenteTrabajo(jefe, job.id, { db: pool })).error, /interrumpido/);
+});
+
+test('an answer cut at the token limit is never taken as a draft', async () => {
+  const cut = answering({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', name: 'registrar_borrador', input: { resumen: 'x', capitulos: [] } }] });
+  await assert.rejects(agenteDraft(jefe, { notes: 'x' }, { db: pool, anthropic: cut }), { status: 502, message: /demasiado extensa/ });
+});
+
+// A model that answers by tool: the draft, then the comparison with the base.
+const byTool = (answers) => ({ messages: { stream: (body) => ({ finalMessage: async () => {
+  const name = body.tools[0].name;
+  return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name, input: answers[name] }] };
+} }) } });
+
+test('the AI compares each line with the base: an equal one is used, a similar one is offered, none is left to create', async () => {
+  const line = (nombre, unidad) => ({ nombre, descripcion: 'x', unidad, cantidad: 2, estado: 'confirmada' });
+  const anthropic = byTool({
+    registrar_borrador: { resumen: 'r', capitulos: [{ nombre: 'Varios', partidas: [line('Pintar paredes', 'm²'), line('Tubería de agua', 'ml'), line('Gárgola de cobre', 'ud'), line('Sin juzgar', 'ud')] }] },
+    informar_lineas: { lineas: [
+      { linea: 1, similares: [{ codigo: 'PA-200', parecido: 'igual', motivo: 'Mismo trabajo' }] },
+      { linea: 2, similares: [{ codigo: 'PA-026', parecido: 'muy_parecida', motivo: 'Falta el diámetro' }, { codigo: 'PA-999', parecido: 'igual', motivo: 'inventada' }] },
+      { linea: 3, similares: [] },
+    ] },
+  });
+  const d = await agenteDraft(jefe, { notes: 'visita' }, { db: pool, anthropic });
+  const [pintar, agua, gargola, sin] = d.chapters[0].items;
+  assert.deepEqual([pintar.baseCode, pintar.unitPrice, pintar.pendingChoice], ['PA-200', net(8), undefined]);
+  assert.deepEqual([agua.baseCode, agua.pendingChoice, agua.compared, agua.candidates.map((c) => [c.code, c.parecido])], [null, true, true, [['PA-026', 'muy_parecida']]]);
+  assert.deepEqual([gargola.pendingChoice, gargola.compared, gargola.candidates], [true, true, []]);
+  assert.deepEqual([sin.pendingChoice, sin.compared], [true, undefined], 'judged only by text');
+  assert.match(d.warnings[0], /^1 líneas no se han podido comparar/);
 });

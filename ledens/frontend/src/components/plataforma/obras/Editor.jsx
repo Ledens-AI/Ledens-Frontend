@@ -20,7 +20,7 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
     // Model chosen for the generic materials of the partida (made from «Materiales y herramientas necesarios»), kept through edits.
     materialChoices: i.materialChoices || {},
     // A line the agent could not match for sure: waiting for the person's choice.
-    pendingChoice: !!i.pendingChoice, candidates: i.candidates || [] })),
+    pendingChoice: !!i.pendingChoice, candidates: i.candidates || [], compared: !!i.compared })),
 }));
 
 // What a handler of `onSaved` adds to its message when «Guardar y descargar PDF» could not make the PDF
@@ -101,7 +101,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   // A partida picked from the base fills the line with the base's values and links it (base_code).
   // Typing a different name afterwards cuts that link: the line is no longer that partida.
   const pickPartida = (ci, ii, p) => setItem(ci, ii, (it) => ({
-    code: p.code, name: p.name, unit: p.unit || it.unit,
+    // A line numbered by the architect's document keeps its number.
+    code: /^\d+(\.\d+)+$/.test(it.code) ? it.code : p.code, name: p.name, unit: p.unit || it.unit,
     unitPrice: p.priceExcl == null ? it.unitPrice : String(Math.round(p.priceExcl * 1e6) / 1e6).replace('.', ','),
     description: it.description.trim() ? it.description : (p.definition || '').slice(0, 4000),
     baseCode: p.code, baseName: p.name, pickedName: p.name, annotations: [], proposal: null, translation: null, check: false, pendingChoice: false, candidates: [],
@@ -113,7 +114,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   // as «Crear con el agente» in Partidas. The line then takes the partida it ends with.
   const isAdmin = useAuth().user?.role === 'admin';
   const [creatingFor, setCreatingFor] = useState(null); // { ci, ii, texto, unidad }
-  const openCreate = (ci, ii, it) => setCreatingFor({ ci, ii, texto: [it.name, it.description].filter((x) => x.trim()).join('. ').slice(0, 4000), unidad: it.unit });
+  const openCreate = (ci, ii, it) => setCreatingFor({ ci, ii, texto: [it.name, it.description].filter((x) => x.trim()).join('. ').slice(0, 4000), unidad: it.unit, comprobada: !!it.compared });
   const useCreated = (code, d) => {
     const { ci, ii } = creatingFor;
     setCreatingFor(null);
@@ -147,7 +148,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
         if (it.pendingChoice) return setError(`Elige la partida de la ${where}: una de la base o crea una nueva`);
         if (!quantity || Number(quantity) === 0) return setError(`Cantidad no válida en la ${where}`);
         if (unitPrice === null) return setError(`Precio no válido en la ${where}`);
-        const { check, pickedName, pendingChoice, candidates, ...line } = it;
+        const { check, pickedName, pendingChoice, candidates, compared, ...line } = it;
         items.push({ ...line, quantity, unitPrice });
       }
       body.chapters.push({ name: c.name, items });
@@ -283,7 +284,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
           <button type="button" className="fin-btn is-small obr-mt" onClick={() => setChapter(ci, { items: [...c.items, blankItem()] })}><i className="ri-add-line"></i>Añadir partida</button>
         </div>
       ))}
-      {creatingFor ? <AgentePartida categories={categories} units={['ud', 'm²', 'ml', 'm³', 'kg', 'h', 'día']} initialTexto={creatingFor.texto} initialUnidad={creatingFor.unidad}
+      {creatingFor ? <AgentePartida categories={categories} units={['ud', 'm²', 'ml', 'm³', 'kg', 'h', 'día']} initialTexto={creatingFor.texto} initialUnidad={creatingFor.unidad} comprobada={creatingFor.comprobada}
         onClose={() => setCreatingFor(null)} onCreated={(r, d) => useCreated(r.code, { ...d, active: r.active })} onUseExisting={useCreated} /> : null}
       <div><button type="button" className="fin-btn" onClick={() => setChapters((cs) => [...cs, { name: '', items: [blankItem()] }])}><i className="ri-add-line"></i>Añadir capítulo</button></div>
 

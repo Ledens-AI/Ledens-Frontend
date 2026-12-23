@@ -6,6 +6,7 @@
 //   ANTHROPIC_API_KEY=... npm run probar-modelo
 import { agenteFromEnv, SYSTEM, DRAFT_TOOL } from '../presupuestos/agente.js';
 import { SYSTEM as GANTT_SYSTEM, DEP_TOOL } from '../presupuestos/ganttAgente.js';
+import { judgeLines } from '../presupuestos/agenteSimilares.js';
 import { PartidaAgenteService } from '../presupuestos/partidaAgente.js';
 import { AsistenteService } from '../asistente/agente.js';
 import { presupuestosModel, ganttModel } from '../ai/models.js';
@@ -16,6 +17,19 @@ const user = { id: 'prueba', role: 'admin', name: 'Prueba' };
 const ask = (text) => [{ role: 'user', content: [{ type: 'text', text }] }];
 const simple = (model, system, tool, text) => anthropic.messages.create({ model, max_tokens: 8000, system, tools: [tool], tool_choice: { type: 'auto' }, messages: ask(text) });
 const partidas = new PartidaAgenteService({}, user, { anthropic });
+
+// Same shape as agenteDraft(): a long answer only goes through as a stream.
+const visita = (text) => anthropic.messages.stream({ model: presupuestosModel(), max_tokens: 64000, system: SYSTEM, tools: [DRAFT_TOOL], tool_choice: { type: 'auto' }, messages: ask(text) }).finalMessage();
+
+// judgeLines() swallows API errors, so the answer is kept on the way through.
+async function comparar() {
+  let r;
+  const espia = { messages: { stream: (body) => { const s = anthropic.messages.stream(body); return { finalMessage: async () => (r = await s.finalMessage()) }; } } };
+  const partida = { code: 'PA-001', name: 'Alicatado de paredes', unit: 'm2', unitKey: 'm2', active: true, categoryName: 'Revestimientos', definition: '', priceExcl: 30, priceIncl: 36.3 };
+  await judgeLines(espia, presupuestosModel(), [{ name: 'Alicatado de baño', description: 'Paredes del baño', unit: 'm2' }], { items: [partida], byCode: new Map([[partida.code, partida]]) });
+  if (!r) throw new Error('la llamada ha fallado (el error está en la línea anterior)');
+  return r;
+}
 
 // The web search can pause a long turn: resume it as the agent does.
 async function investigar() {
@@ -34,7 +48,8 @@ async function investigar() {
 
 const PRUEBAS = [
   ['Asistente (consulta con herramientas)', 'buscar_proyectos', () => new AsistenteService({}, user, { anthropic }).call(ask('¿Cuánto llevamos gastado en el proyecto de prueba?'))],
-  ['Presupuesto desde una visita', 'registrar_borrador', () => simple(presupuestosModel(), SYSTEM, DRAFT_TOOL, 'Notas de la visita: alicatar las paredes del baño, 18 m² medidos de pared a pared, obra reformada.')],
+  ['Presupuesto desde una visita', 'registrar_borrador', () => visita('Notas de la visita: alicatar las paredes del baño, 18 m² medidos de pared a pared, obra reformada.')],
+  ['Presupuesto: comparar líneas con la base', 'informar_lineas', comparar],
   ['Planificación (Gantt)', 'proponer_dependencias', () => simple(ganttModel(), GANTT_SYSTEM, DEP_TOOL, 'Tareas: 1. Demolición de alicatado — 2 días. 2. Alicatado nuevo — 3 días. La obra: 1 cuadrilla. Propón predecesoras para 1 y 2.')],
   ['Partidas: comprobar duplicados', 'informar_similares', () => partidas.call(ask('Trabajo: alicatado de baño. No hay partidas cercanas. No busques: llama a informar_similares con la lista vacía.'), null, true)],
   ['Partidas: investigar precio en internet', 'proponer_partida', investigar],
