@@ -4,6 +4,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SITE_URL, buildListingSeo, renderPageHtml } from './src/lib/seoMeta.js';
 import { buildSitemap } from './src/lib/pageSeo.js';
+import { scriptPrecarga } from './src/lib/precarga.js';
+import { SERVICIOS } from './src/data/servicios.js';
+
+// La foto principal de la portada y de cada servicio se pide desde el HTML, sin esperar al JavaScript.
+function precargaFotoPrincipal() {
+  const paginas = {
+    '/': { clave: 'tilos19', uso: 'portada' }, // la primera del carrusel (Carousel.jsx)
+    ...Object.fromEntries(SERVICIOS.map((s) => [`/servicios/${s.slug}`, { clave: s.hero.imgKey, uso: 'servicio' }])),
+  };
+  return {
+    name: 'ledens-precarga-foto',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle }) {
+        const publicados = Object.values(bundle).filter((f) => f.type === 'asset');
+        const fichero = (nombre) => {
+          const [base, ext] = nombre.split('.');
+          const re = new RegExp(`^assets/${base}-[\\w-]{8}\\.${ext}$`);
+          const f = publicados.find((x) => re.test(x.fileName));
+          if (!f) throw new Error(`Falta la foto ${nombre} en el build`);
+          return `/${f.fileName}`;
+        };
+        return [{ tag: 'script', children: scriptPrecarga(paginas, fichero), injectTo: 'head' }];
+      },
+    },
+  };
+}
 
 // Inmuebles. Las fichas de cada inmueble YA NO se pre-generan en el build: se administran
 // desde el panel y cambian sin desplegar, así que su título, Open Graph y datos
@@ -46,7 +74,7 @@ function inmueblesSeo() {
 }
 
 export default defineConfig({
-  plugins: [react(), inmueblesSeo()],
+  plugins: [react(), precargaFotoPrincipal(), inmueblesSeo()],
   server: {
     host: '0.0.0.0',
     port: 5173,

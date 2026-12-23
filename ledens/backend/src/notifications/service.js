@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {invitationMessage} from '../invitaciones/service.js';
+import {leadMessage} from '../contact/leads.js';
 import {passwordLinkMessage} from '../auth/passwordLinks.js';
 import {visitReminderMessage,staffMessage,emailVerificationMessage} from '../marketing/mensajes.js';
 import {reformLeadMessage} from '../marketing/reformas/mensajes.js';
@@ -27,8 +28,9 @@ export class AlertService{
   for(const a of rows){
    // Client invitations, password links, visit reminders and email verification codes go to the person, not to the fixed recipients (the Logic App sends to `to` when present);
    // property_inquiry (marketing/mensajes.js) has no `to`, so it goes to the fixed recipients, built from the database at claim time (reform_lead too).
+   // contact_lead: alerts queued by the form before reform_lead existed, built from leads.jsonl.
    // One no longer open (accepted, revoked, used, expired or replaced since) is closed without sending.
-   const personal={invitation:invitationMessage,password_link:passwordLinkMessage,visit_reminder:visitReminderMessage,property_inquiry:staffMessage,email_verification:emailVerificationMessage,reform_lead:reformLeadMessage}[a.event_type];
+   const personal={invitation:invitationMessage,password_link:passwordLinkMessage,visit_reminder:visitReminderMessage,property_inquiry:staffMessage,email_verification:emailVerificationMessage,reform_lead:reformLeadMessage,contact_lead:leadMessage}[a.event_type];
    if(personal){
     const mail=await personal(this.pool,a,{now:this.now});
     if(mail)messages.push({id:a.id,lease_token:token,...mail});

@@ -931,9 +931,9 @@ test('notifications: 24 h reminder to the buyer only while the visit stands; sta
   // Reserva vigente nueva para probar el recordatorio.
   const fresh = await flowOk({ email: 'recordar@example.com', fullName: 'Ana Belén Ortega', lang: 'en' });
   await db.query(`UPDATE ledens.transaction_alerts SET delivered_at = now() WHERE delivered_at IS NULL AND event_type = 'email_verification'`);
-  await webhook(calEvent('BOOKING_CREATED', { uid: 'bk-rem', token: corrOf(fresh), email: 'recordar@example.com', start: '2026-12-24T17:00:00Z', end: '2026-12-24T17:30:00Z', createdAt: '2026-12-18T14:00:00Z' }));
-  const reminder = (await q(`SELECT next_attempt_at, event_key FROM ledens.transaction_alerts WHERE event_type = 'visit_reminder' AND payload->>'starts_at' = '2026-12-24T17:00:00.000Z'`))[0];
-  assert.equal(new Date(reminder.next_attempt_at).toISOString(), '2026-12-23T17:00:00.000Z'); // 24 h antes
+  await webhook(calEvent('BOOKING_CREATED', { uid: 'bk-rem', token: corrOf(fresh), email: 'recordar@example.com', start: '2030-12-24T17:00:00Z', end: '2030-12-24T17:30:00Z', createdAt: '2026-12-18T14:00:00Z' }));
+  const reminder = (await q(`SELECT next_attempt_at, event_key FROM ledens.transaction_alerts WHERE event_type = 'visit_reminder' AND payload->>'starts_at' = '2030-12-24T17:00:00.000Z'`))[0];
+  assert.equal(new Date(reminder.next_attempt_at).toISOString(), '2030-12-23T17:00:00.000Z'); // 24 h antes
   // Aún no es hora: la cola no lo entrega. Se adelanta para comprobar el mensaje.
   await db.query(`UPDATE ledens.transaction_alerts SET delivered_at = now() WHERE delivered_at IS NULL AND event_key <> $1`, [reminder.event_key]);
   assert.equal((await new AlertService(pool).claim()).messages.length, 0);
@@ -947,7 +947,7 @@ test('notifications: 24 h reminder to the buyer only while the visit stands; sta
   // Si la visita se cancela, el recordatorio pendiente se cierra sin enviarse.
   await db.query(`UPDATE ledens.transaction_alerts SET delivered_at = now() WHERE event_key = $1`, [reminder.event_key]);
   await webhook(calEvent('BOOKING_CANCELLED', { uid: 'bk-rem', createdAt: '2026-12-18T15:00:00Z' }));
-  await db.query(`INSERT INTO ledens.transaction_alerts (event_key, event_type, status, payload) VALUES ('r2','visit_reminder','visit_reminder', (SELECT jsonb_build_object('appointment_id', id, 'starts_at', '2026-12-24T17:00:00.000Z') FROM marketing.appointments WHERE provider_booking_uid = 'bk-rem'))`);
+  await db.query(`INSERT INTO ledens.transaction_alerts (event_key, event_type, status, payload) VALUES ('r2','visit_reminder','visit_reminder', (SELECT jsonb_build_object('appointment_id', id, 'starts_at', '2030-12-24T17:00:00.000Z') FROM marketing.appointments WHERE provider_booking_uid = 'bk-rem'))`);
   const claimed = (await new AlertService(pool).claim()).messages;
   assert.equal(claimed.filter((m) => m.to === 'recordar@example.com').length, 0); // el recordatorio ya no se envía
   assert.equal(claimed.length, 1); // solo queda el aviso interno de la cancelación

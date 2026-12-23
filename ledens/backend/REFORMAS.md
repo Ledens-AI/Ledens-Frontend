@@ -12,7 +12,7 @@ Cliente objetivo: reformas integrales en la provincia de Málaga de 20.000 a 50.
 | Alta, deduplicación y aviso en cola | `src/marketing/reformas/store.js` |
 | Importación de `leads.jsonl` | `src/marketing/reformas/importar.js`, CLI `src/scripts/reformas.js` |
 | Panel: listado, ficha, indicadores | `src/marketing/reformas/admin.js`, `src/routes/reformas.js` |
-| Correo interno | `src/marketing/reformas/mensajes.js` (cola de `NOTIFICATIONS.md`) |
+| Correo interno (con los datos de la solicitud y enlace a la ficha) | `src/marketing/reformas/mensajes.js` (cola de `NOTIFICATIONS.md`) |
 | Interfaz «Captación de reformas» | `frontend/src/components/plataforma/reformas/` |
 
 Las solicitudes van en su propia tabla y **no** en `marketing.contacts`: el formulario no verifica nada,
@@ -35,7 +35,7 @@ quedan sin uso, pero las solicitudes recibidas entretanto solo están en ellas (
 
 Mismo contrato que antes (`name` y `phone` obligatorios; el teléfono necesita al menos 6 cifras) más
 `lang`, `submissionId` (UUID del envío), `attribution` y `website` (campo trampa). Responde `{ ok: true }`,
-nunca la cualificación. Límite: 10 envíos / 15 min por IP. No exige `Origin`, para no perder solicitudes
+nunca la cualificación. Límite: 5 solicitudes guardadas / 15 min por IP (las rechazadas no cuentan). No exige `Origin`, para no perder solicitudes
 hechas desde otro nombre del sitio.
 
 - **Reintentos:** mismo `submissionId`, o los mismos datos en 10 minutos, no crean otro lead.

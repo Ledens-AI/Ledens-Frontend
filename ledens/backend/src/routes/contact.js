@@ -12,8 +12,9 @@ import { LeadError, parseAttribution, parseLead } from '../marketing/reformas/le
 import { insertLead, withTransaction } from '../marketing/reformas/store.js';
 import { leadsFile } from '../marketing/reformas/importar.js';
 
+// Cada solicitud guardada envía un correo al equipo: 5 cada 15 min por IP (las rechazadas no cuentan).
 const defaultLimiter = () => rateLimit({
-  windowMs: 15 * 60_000, max: 10, standardHeaders: true, legacyHeaders: false,
+  windowMs: 15 * 60_000, max: 5, skipFailedRequests: true, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.' },
 });
 

@@ -110,7 +110,7 @@ test('a valid request is stored in PostgreSQL with qualification, sanitised attr
   assert.deepEqual([alert.event_type, alert.payload], ['reform_lead', { lead_id: l.id }]);
 });
 
-test('the alert email carries the qualification and the link, and no personal data', async () => {
+test('the alert email carries the request, its qualification and the link to the lead', async () => {
   const lead = await leadBy('Carla Campaña');
   const service = new AlertService({ query: (sql, p) => db.query(sql.replace(/FOR UPDATE SKIP LOCKED/, ''), p) });
   process.env.PUBLIC_APP_URL = ORIGIN;
@@ -119,9 +119,9 @@ test('the alert email carries the qualification and the link, and no personal da
   const mail = messages.find((m) => m.html.includes(lead.id));
   assert.ok(mail);
   assert.equal(mail.to, undefined); // destinatarios fijos de la Logic App
-  assert.match(mail.subject, /PRIORITARIO.*En rango objetivo/);
+  assert.match(mail.subject, /PRIORITARIO · Nueva solicitud · Carla/);
   assert.match(mail.html, new RegExp(`${ORIGIN}/plataforma\\?lead=${lead.id}`));
-  for (const secret of ['Carla', '600 111 222', 'ana@example.com', 'Cocina', 'Málaga']) assert.ok(!mail.html.includes(secret), secret);
+  for (const value of ['Carla', '600 111 222', 'ana@example.com', 'Cocina', 'Málaga', 'En rango objetivo']) assert.ok(mail.html.includes(value), value);
 });
 
 test('retries and double submits do not duplicate; an edited resend is a new request', async () => {

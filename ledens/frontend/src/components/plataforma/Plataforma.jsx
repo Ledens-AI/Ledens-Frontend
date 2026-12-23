@@ -101,7 +101,7 @@ class PlataformaView extends React.Component {
       :[mk('Panel','ri-dashboard-3-line','a_home'),mk('Asistente IA','ri-sparkling-2-line','a_asistente'),mk('Usuarios','ri-group-line','a_users',rowsAll.filter(u=>u.issues.length).length,['a_users','a_user']),mk('Auditoría','ri-history-line','a_audit'),
         {header:'Operaciones'},mk('Presupuestos y obras','ri-file-list-3-line','a_presu',pc.cambios||0),mk('Actualizar avance','ri-bar-chart-horizontal-line','a_avance'),mk('Partidas propuestas','ri-add-box-line','a_propuestas',s.propuestas||0),mk('Partidas','ri-stack-line','a_partidas'),mk('Materiales','ri-shopping-basket-2-line','a_materiales'),mk('Recursos','ri-team-line','a_recursos'),
         {header:'Herramientas'},mk('Panel de herramientas','ri-hammer-line','a_tools'),mk('Inventario','ri-archive-stack-line','a_tools_inv'),mk('Solicitudes','ri-inbox-archive-line','a_tool_req',ta('aprobar')),mk('Operaciones','ri-truck-line','a_tools_ops',ta('recepcion')),
-        {header:'Comercial'},mk('Captación de reformas','ri-funnel-line','a_reformas'),
+        {header:'Comercial'},mk('Captación de reformas','ri-filter-3-line','a_reformas'),
         {header:'Inmuebles'},mk('Gestión de inmuebles','ri-home-4-line','a_inm'),mk('Interesados','ri-user-search-line','a_inm_interesados'),mk('Agenda de visitas','ri-calendar-event-line','a_inm_agenda'),mk('Captación','ri-bar-chart-2-line','a_inm_captacion')];
     const finScreen=PREFIX[role]+'fin',isFin=s.screen===finScreen;
     // Admin-only finance tabs follow the panel on screen: an admin in the jefe

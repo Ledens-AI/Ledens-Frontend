@@ -197,20 +197,3 @@ export const SERVICIOS = [
 export const SERVICIOS_BY_SLUG = Object.fromEntries(
   SERVICIOS.map(s => [s.slug, s])
 );
-
-/** Maps imgKey strings to dynamic import functions for Vite. */
-export const SERVICE_IMAGES = {
-  tilos19: () => import('../images/Tilos 57-19.webp'),
-  tilos04: () => import('../images/Tilos 57-04.webp'),
-  tilos05: () => import('../images/Tilos 57-05.webp'),
-  tilos02: () => import('../images/Tilos 57-02.webp'),
-  tilos17: () => import('../images/Tilos 57-17.webp'),
-  tilos23: () => import('../images/Tilos 57-23.webp'),
-  tilos24: () => import('../images/Tilos 57-24.webp'),
-  tilos03: () => import('../images/Tilos 57-03.webp'),
-  img1478: () => import('../images/IMG_1478.webp'),
-  img1492: () => import('../images/IMG_1492.webp'),
-  img1641: () => import('../images/IMG_1641.webp'),
-  img1640: () => import('../images/IMG_1640.webp'),
-  img1470: () => import('../images/IMG_1470.webp'),
-};

@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { SERVICIOS_BY_SLUG, SERVICE_IMAGES } from '../data/servicios.js';
+import { SERVICIOS_BY_SLUG } from '../data/servicios.js';
 import { SERVICIOS_EN } from '../data/servicios.en.js';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import Footer from './Footer.jsx';
+import Foto from './Foto.jsx';
+import { PRINCIPALES } from '../lib/fotos.js';
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
 
@@ -12,17 +14,6 @@ function renderTitle(parts) {
   return parts.map((part, i) =>
     typeof part === 'string' ? part : <em key={i}>{part.em}</em>
   );
-}
-
-/** Lazy-load a service image from SERVICE_IMAGES and return the resolved URL */
-function useServiceImage(key) {
-  const [src, setSrc] = useState('');
-  useEffect(() => {
-    if (!key) return;
-    const loader = SERVICE_IMAGES[key];
-    if (loader) loader().then(m => setSrc(m.default)).catch(() => {});
-  }, [key]);
-  return src;
 }
 
 /** The Spanish service with its texts swapped for the English ones. */
@@ -85,13 +76,11 @@ const TXT = {
 /* ── Sub-components ───────────────────────────────────────────────────────── */
 
 function CaseCard({ caso }) {
-  const imgSrc = useServiceImage(caso.imgKey);
   return (
     <article className="case">
-      <div
-        className="case-img"
-        style={imgSrc ? { backgroundImage: `url(${imgSrc})` } : {}}
-      />
+      <div className="case-img">
+        <Foto clave={caso.imgKey} sizes="(max-width: 1000px) calc(100vw - 48px), 33vw" />
+      </div>
       <div className="case-body">
         <div className="case-tag">{caso.tag}</div>
         <h3>{caso.title}</h3>
@@ -109,8 +98,6 @@ export default function ServicioPage({ onOpenLead }) {
   const t = TXT[lang];
   const svc = localized(SERVICIOS_BY_SLUG[slug], lang);
 
-  const heroImg  = useServiceImage(svc?.hero?.imgKey);
-
   if (!svc) {
     return (
       <div style={{ padding: '120px 40px', textAlign: 'center' }}>
@@ -125,10 +112,10 @@ export default function ServicioPage({ onOpenLead }) {
   return (
     <>
       {/* ── 01 · Hero ─────────────────────────────────────────────────────── */}
-      <section
-        className="svc-hero"
-        style={heroImg ? { '--bg-img': `url(${heroImg})` } : {}}
-      >
+      <section className="svc-hero">
+        <div className="svc-hero-foto">
+          <Foto key={hero.imgKey} clave={hero.imgKey} uso={PRINCIPALES.servicio} prioridad="alta" />
+        </div>
         <div className="svc-hero-inner">
           <div className="svc-crumbs">
             <Link to="/">{t.home}</Link>
@@ -178,10 +165,9 @@ export default function ServicioPage({ onOpenLead }) {
               </div>
             </div>
 
-            <div
-              className="split-img"
-              style={heroImg ? { backgroundImage: `url(${heroImg})` } : {}}
-            />
+            <div className="split-img">
+              <Foto clave={hero.imgKey} sizes="(max-width: 1000px) calc(100vw - 48px), 50vw" />
+            </div>
           </div>
         </div>
       </section>

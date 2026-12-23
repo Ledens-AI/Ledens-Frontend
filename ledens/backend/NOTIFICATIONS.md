@@ -29,6 +29,10 @@ Los **enlaces para crear o restablecer la contraseña** (migración 025, `src/au
 
 `PUBLIC_APP_URL` es la base del enlace (en producción `https://ledens.es`, fijada por `deploy-backend.yml`); sin ella se usa `CORS_ORIGIN`.
 
+## Solicitudes del formulario de contacto
+
+`POST /api/contact` guarda la solicitud en PostgreSQL y encola `event_type = 'reform_lead'` (migración 070, `src/marketing/reformas/mensajes.js`) con `payload = { lead_id }`, sin datos personales. El correo (datos de la solicitud, cualificación, origen y enlace a la ficha) se compone al reclamarlo y va a los destinatarios fijos. Si la cola falla, la solicitud se guarda igual y ese aviso se pierde; si falla la base, va a `leads.jsonl` y avisa al importarse. Los avisos `contact_lead` encolados antes (`src/contact/leads.js`) se siguen enviando. Límite: 5 solicitudes guardadas cada 15 min por IP. Ver `REFORMAS.md`.
+
 ## Despliegue
 
 1. Fusionar y desplegar backend; el mecanismo habitual aplica migración 011. CI ejecuta integración PostgreSQL 16.
@@ -45,7 +49,3 @@ Para las alertas no hay nuevas variables de entorno de backend (las invitaciones
 Activo y verificado (4 Nov 2026): la conexión Outlook `office365-ledens-alerts` está `Connected`, la Logic App `ledens-transaction-alerts` está `Enabled` y corría cada 5 minutos (ahora cada minuto, ver arriba); una entrega real de `password_link` se comprobó de extremo a extremo (`Claim_messages` → `Send_email` → `Mark_delivered`, los tres `Succeeded`). Las invitaciones de cliente usan la misma cola y Logic App, así que también deberían entregarse — si una parece no haber llegado, reenviarla cuenta como una entrega nueva, no hace falta reactivar nada.
 
 Los **inmuebles en venta** (migración 060, `src/marketing/mensajes.js`) usan la misma cola: `event_type = 'property_inquiry'` (aviso interno de nueva consulta o cambio de visita; solo ids en `payload`, sin ahorros ni hipoteca) y `event_type = 'visit_reminder'` (recordatorio al comprador 24 h antes, `next_attempt_at = inicio - 24 h`; se cierra sin enviar si la cita ya no está confirmada, cambió o pasó). El contenido se construye al reclamar. Ver `INMUEBLES.md`. `event_type = 'email_verification'` (migración 061) lleva el código de 6 cifras de la verificación del correo del comprador: `payload` solo `{ verification_id, sent_count }`; el código se genera al reclamar (nunca está en claro en la cola ni en la base) y el mensaje se cierra sin enviar (`last_error = 'email_verification_not_pending'`) si ya fue sustituido, verificado, invalidado o caducó. `AlertService` acepta `{ now }` para fijar el reloj en pruebas.
-
-## Reformas
-
-Las **solicitudes de reforma** (migración 070, `src/marketing/reformas/mensajes.js`) usan la misma cola y los destinatarios fijos: `event_type = 'reform_lead'`, `payload = { lead_id }`. El correo lleva cualificación, tramo de presupuesto, tipo de inmueble, origen y el enlace a la ficha; nunca datos de contacto. Ver `REFORMAS.md`.
