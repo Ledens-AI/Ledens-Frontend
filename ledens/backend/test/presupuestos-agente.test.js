@@ -85,9 +85,24 @@ test('nothing in the base covers a line: a proposal, never a guessed price', asy
   const d = await agenteDraft({ role: 'jefe' }, { notes: 'x' }, { db: pool, anthropic: fakeAnthropic(draft) });
   const [item] = d.chapters[0].items;
   assert.equal(item.baseCode, null);
-  assert.ok(item.proposal, 'queued for an admin to approve, like the PDF-import flow');
-  assert.equal(item.proposal.priceInclVat, null, 'never a guessed price');
-  assert.equal(item.unitPrice, '0');
+  assert.equal(item.proposal, null, 'saving never creates the partida: the partida agent does, once an admin confirms');
+  assert.ok(!item.annotations.some((a) => a.type === 'nueva'));
+  assert.equal(item.unitPrice, '0', 'never a guessed price');
+  assert.equal(item.pendingChoice, true);
+});
+
+test('when in doubt the person chooses: the close partidas are offered and the line cannot be saved until then', async () => {
+  const draft = { resumen: 'x', titulo: 'Con dudas', capitulos: [{ nombre: 'Pintura', partidas: [{ nombre: 'Pintura decorativa de techo con estuco', descripcion: 'x', unidad: 'm²', cantidad: 10, estado: 'confirmada' }] }] };
+  const d = await agenteDraft({ role: 'jefe' }, { notes: 'x' }, { db: pool, anthropic: fakeAnthropic(draft) });
+  const [item] = d.chapters[0].items;
+  assert.equal(item.baseCode, null);
+  assert.equal(item.pendingChoice, true);
+  assert.equal(item.candidates[0].code, 'PA-200');
+  const svc = new PresupuestosService(pool, jefe);
+  await assert.rejects(svc.create({ ...d, clientId: cliente.id }), { status: 400, message: /Elige la partida/ });
+  const chosen = { ...item, pendingChoice: false, baseCode: 'PA-200' };
+  const saved = await svc.create({ ...d, clientId: cliente.id, chapters: [{ name: 'Pintura', items: [chosen] }] });
+  assert.equal(saved.version.chapters[0].items[0].baseCode, 'PA-200');
 });
 
 test('the draft actually saves: presupuesto_partidas never accepts quantity 0, so a pending line must never reach it', async () => {
