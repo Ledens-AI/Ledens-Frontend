@@ -18,7 +18,8 @@ import { GanttService } from '../presupuestos/gantt.js';
 import { FestivosService } from '../presupuestos/festivos.js';
 import { RecursosService } from '../presupuestos/recursos.js';
 import { ganttAgenteDraft } from '../presupuestos/ganttAgente.js';
-import { agenteDraft, agenteFromEnv } from '../presupuestos/agente.js';
+import { agenteFromEnv } from '../presupuestos/agente.js';
+import { startAgenteTrabajo, getAgenteTrabajo } from '../presupuestos/agenteTrabajos.js';
 import { agenteChat } from '../presupuestos/agenteChat.js';
 import { getStorage } from '../obras/storage.js';
 import { FacturasService, attachment } from '../facturas/service.js';
@@ -60,15 +61,19 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
     express.raw({ type: () => true, limit: 20 * 1024 * 1024 }), handle((req) => pdfDraft(req.user, req.body, { ocr: layout, db: pool || getPool(), translator: translate })));
   // A draft generated from the notes/photos/plans of a client visit, matched
   // against the base de partidas the same way a PDF import is. Saves nothing.
+  // It works in the background (presupuestos/agenteTrabajos.js): this answers
+  // at once with { id, estado } and GET /agente/:tid gives the draft.
   // Body is read raw (any content-type) and parsed here, same trick as /pdf,
   // so the much larger size limit does not go through the app's 64kb JSON cap.
   const agent = anthropic !== undefined ? anthropic : agenteFromEnv();
   router.post('/agente', rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }),
-    express.raw({ type: () => true, limit: 20 * 1024 * 1024 }), handle((req) => {
+    // Base64 of 20 MB of files is about 27 MB of body.
+    express.raw({ type: () => true, limit: 30 * 1024 * 1024 }), handle(async (req) => {
       let body;
       try { body = JSON.parse(req.body.toString('utf8')); } catch { throw new PresupuestoError(400, 'Cuerpo no válido'); }
-      return agenteDraft(req.user, body, { db: pool || getPool(), translator: translate, anthropic: agent });
+      return (await startAgenteTrabajo(req.user, body, { db: pool || getPool(), translator: translate, anthropic: agent })).job;
     }));
+  router.get('/agente/:tid', handle((req) => getAgenteTrabajo(req.user, req.params.tid, { db: pool || getPool() })));
   // Admin-only chat: finds the right project, reads its already-uploaded
   // visita files itself (buscar_proyectos/listar_archivos_obra/leer_archivo_obra,
   // over the same obra archivos Blob storage as /api/obras), and only then

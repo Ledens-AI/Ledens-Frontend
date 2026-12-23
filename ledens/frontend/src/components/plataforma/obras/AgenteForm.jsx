@@ -36,7 +36,7 @@ export default function AgenteForm({ onDraft, onCancel, submitLabel = 'Generar b
           onChange={(e) => { setPicked([...e.target.files]); setError(''); }} />
       </label>
       {picked.length ? <p className="fin-muted">{picked.length} archivo(s) seleccionado(s).</p> : null}
-      {busy ? <p className="fin-muted">Leyendo la documentación de la visita… puede tardar un momento.</p> : null}
+      {busy ? <p className="fin-muted">Leyendo la documentación de la visita… puede tardar unos minutos. No cierres esta pantalla.</p> : null}
       <div className="obr-actions obr-start">
         {onCancel ? <button type="button" className="fin-btn" onClick={onCancel} disabled={busy}>Cancelar</button> : null}
         <button type="button" className="fin-btn is-primary" onClick={generate} disabled={busy || (!notes.trim() && !picked.length)}><i className="ri-magic-line"></i>{busy ? 'Generando…' : submitLabel}</button>
