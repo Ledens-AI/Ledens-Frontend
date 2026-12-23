@@ -1,6 +1,7 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PresupuestoError } from './service.js';
 import { loadCatalog, matchLines } from './catalog.js';
+import { readMediciones } from './pdfMediciones.js';
 
 // Reads a budget PDF (the one presented to the client) into chapters and
 // lines: code, name, description, unit, quantity, unit price and total.
@@ -40,6 +41,7 @@ export function parseNumber(s) {
 }
 // «con IVA» / «incl. VAT» in the price headers.
 const VAT_INCLUDED = (t) => /con iva|iva incl|incl\.? ?vat|including vat|vat incl/.test(t) && !/sin iva|excl\.? ?vat|excluding vat/.test(t);
+const eur = (v) => (v == null ? '—' : `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`);
 const matches = (q, p, total) => Math.abs(q * p - total) <= Math.max(0.02, Math.abs(total) * 0.005);
 
 const KIND = (chapter) => { const t = norm(chapter); return /condicionad|conditional/.test(t) ? 'condicionada' : /opcion|option/.test(t) ? 'opcion' : /decision/.test(t) ? 'decision' : 'confirmada'; };
@@ -421,6 +423,26 @@ export function fromLayout(result) {
   return buildBudget(records, { includesVat: VAT_INCLUDED(priceText), ...docFacts(result.content), source: 'ocr' });
 }
 
+// ---- Presupuesto y mediciones (pdfMediciones.js) ---------------------------
+
+// The architect's document: its chapters, codes, units and quantities are the
+// budget's, its prices are not Ledens's (`referencePrices`, see pdfDraft).
+function fromMediciones(pages, fullText) {
+  const m = readMediciones(pages);
+  if (!m) return null;
+  const b = buildBudget(m.records, { includesVat: false, ...docFacts(fullText), source: 'texto' });
+  // The description is long and the title is the name: nothing to take from each other.
+  const sum = (items) => Math.round(items.reduce((a, i) => a + (i.total || 0), 0) * 100) / 100;
+  const chapters = m.records.filter((r) => r.chapterHeader);
+  for (const t of m.chapterTotals) {
+    const items = b.chapters.find((c) => c.name === chapterName(chapters[t.index]?.chapterHeader))?.items || [];
+    if (t.amount != null && Math.abs(sum(items) - t.amount) > 0.02) b.warnings.push(`El capítulo «${chapterName(chapters[t.index]?.chapterHeader)}» suma ${sum(items)} y el PDF dice ${t.amount}: revisa que no falte ninguna partida.`);
+  }
+  if (m.total != null && Math.abs(b.totalDocument - m.total) > 0.02) b.warnings.push(`Las partidas leídas suman ${b.totalDocument} y el total del PDF es ${m.total}: revisa que no falte ninguna.`);
+  b.referencePrices = true;
+  return b;
+}
+
 // ---- Entry point -------------------------------------------------------------
 
 const good = (b) => b && b.chapters.length && b.chapters.flatMap((c) => c.items).filter((i) => !i.check).length / b.chapters.flatMap((c) => c.items).length >= 0.8;
@@ -429,6 +451,8 @@ export async function readBudgetPdf(content, { ocr, legacy } = {}) {
   if (!Buffer.isBuffer(content) || content.subarray(0, 5).toString('latin1') !== '%PDF-') fail(400, 'Sube el presupuesto en PDF');
   const pages = await textLines(content);
   const fullText = pages.map((lines) => lines.map((l) => l.cells.map((c) => c.str).join('   ')).join('\n')).join('\n');
+  const mediciones = legacy ? null : fromMediciones(pages, fullText);
+  if (mediciones) return mediciones;
   const fromLayer = fromText(pages, fullText, { legacy });
   if (good(fromLayer)) return fromLayer;
   if (ocr) {
@@ -452,7 +476,11 @@ export async function pdfDraft(user, content, { ocr, db, translator } = {}) {
   const warnings = [...b.warnings];
   if (db) {
     try {
-      matches = await matchLines(lines, await loadCatalog(db), { translator, pricesIncludeVat: b.pricesIncludeVat, vatRate: vat });
+      const catalog = await loadCatalog(db);
+      // With reference prices the PDF's one is not the line's: matched without it.
+      matches = await matchLines(b.referencePrices ? lines.map((l) => ({ ...l, unitPrice: null })) : lines, catalog,
+        { translator, pricesIncludeVat: b.pricesIncludeVat, vatRate: vat });
+      if (b.referencePrices) matches.forEach((m) => { if (m.baseCode) m.item = catalog.byCode.get(m.baseCode.toUpperCase()); });
     } catch (e) {
       console.error('[presupuestos] base de partidas no disponible', e.message);
       warnings.push('No se ha podido consultar la base de partidas: las líneas no se han casado con ella.');
@@ -460,14 +488,29 @@ export async function pdfDraft(user, content, { ocr, db, translator } = {}) {
   }
   let n = 0;
   const net = (p) => (p == null ? null : b.pricesIncludeVat ? (p / (1 + vat / 100)).toFixed(6) : String(Math.round(p * 1e6) / 1e6));
+  // Ledens's price of a line read with reference prices: the base's partida,
+  // else 0 for the team to set. The architect's figure stays as a team note.
+  let unpriced = 0;
+  const priced = (i, m) => {
+    if (!b.referencePrices) return { unitPrice: net(i.unitPrice) ?? '0', check: !!i.check, ...matchFields(m) };
+    const base = m?.item ? m.item.priceExcl ?? (m.item.priceIncl == null ? null : m.item.priceIncl / (1 + vat / 100)) : null;
+    if (base == null) unpriced++;
+    const reference = { type: 'precio', text: `Referencia del arquitecto: ${eur(i.unitPrice)} por ${i.unit}, ${eur(i.total)} en total, sin IVA.${base == null ? ' Falta nuestro precio.' : ` Nuestro precio es el de la partida ${m.baseCode} de la base.`}` };
+    return { unitPrice: base == null ? '0' : String(Math.round(base * 1e6) / 1e6), check: !!i.check || base == null,
+      ...matchFields(m), annotations: [reference, ...(m?.annotations || [])] };
+  };
+  const chapters = b.chapters.map((c) => ({ name: c.name.slice(0, 200), items: c.items.map((i) => ({
+    code: i.code ? i.code.slice(0, 40) : '', name: i.name.slice(0, 300), description: (i.description || '').slice(0, 4000), unit: i.unit,
+    quantity: String(Math.round(i.quantity * 1000) / 1000), kind: i.kind,
+    ...priced(i, matches[n++]),
+  })) }));
+  if (b.referencePrices) {
+    warnings.unshift(`Los precios son los de nuestra base de partidas; los del documento quedan como referencia en cada línea.${unpriced ? ` ${unpriced} partidas no tienen precio nuestro y están a 0: ponlo antes de enviar.` : ''}`);
+  }
   return {
     source: b.source, title: b.title, address: b.address, vatRate: String(vat), pricesIncludeVat: b.pricesIncludeVat, notes: b.notes,
     totalDocument: b.totalDocument.toFixed(2), warnings,
-    chapters: b.chapters.map((c) => ({ name: c.name.slice(0, 200), items: c.items.map((i) => ({
-      code: i.code ? i.code.slice(0, 40) : '', name: i.name.slice(0, 300), description: (i.description || '').slice(0, 4000), unit: i.unit,
-      quantity: String(Math.round(i.quantity * 1000) / 1000), unitPrice: net(i.unitPrice) ?? '0', kind: i.kind, check: !!i.check,
-      ...matchFields(matches[n++]),
-    })) })),
+    chapters,
   };
 }
 
