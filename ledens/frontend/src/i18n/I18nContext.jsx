@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { PAGES } from '../lib/pageSeo.js';
 
 // Client-facing language (ES / EN). No library: each component keeps its own
 // `{ es: {...}, en: {...} }` dictionary next to its JSX and reads it with
@@ -7,11 +8,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 export const LANGS = ['es', 'en'];
 const STORAGE_KEY = 'ledens.lang.v1';
 const LOCALES = { es: 'es-ES', en: 'en-GB' };
-// The Spanish one is the same as index.html's <title>.
-const TITLES = {
-  es: 'Ledens · Reformas inteligentes en Málaga — Presupuesto en 24h, obra en 48h',
-  en: 'Ledens · Smart renovations in Málaga — Quote in 24h, works in 48h',
-};
+// The landing page's, from the same source as its metadata (and index.html's <title>).
+const TITLES = { es: PAGES['/'].es[0], en: PAGES['/'].en[0] };
 
 // A page with its own <title> (e.g. /inmuebles/<slug>) registers it here so a language
 // change does not put the landing page's title back. null = the default title.

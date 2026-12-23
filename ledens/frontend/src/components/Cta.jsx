@@ -3,16 +3,16 @@ import { useT } from '../i18n/I18nContext.jsx';
 
 const TXT = {
   es: {
-    title: <>¿Empezamos tu reforma <em>esta semana?</em></>,
-    body: 'Cuéntanos tu proyecto en 2 minutos. Mañana tienes presupuesto cerrado y pasado tenemos equipo en tu casa. Sin compromiso, sin sorpresas.',
-    wa: 'Escríbenos por WhatsApp', call: 'Llámanos', callTail: ' al 655 638 219',
-    note: 'Respuesta en menos de 1h · Visita y presupuesto gratis · Trabajamos en toda Málaga',
+    title: <>¿Planeas una <em>reforma integral?</em></>,
+    body: 'Cuéntanos cómo es tu vivienda y qué quieres cambiar. Valoramos tu proyecto sin compromiso.',
+    wa: 'Solicitar valoración de mi proyecto', call: 'Llámanos', callTail: ' al 655 638 219',
+    note: 'Valoración sin compromiso · Provincia de Málaga',
   },
   en: {
-    title: <>Shall we start your renovation <em>this week?</em></>,
-    body: 'Tell us about your project in 2 minutes. Tomorrow you’ll have a fixed-price quote and the day after, a team at your home. No commitment, no surprises.',
-    wa: 'Message us on WhatsApp', call: 'Call us', callTail: ' on +34 655 638 219',
-    note: 'Reply in under 1h · Free visit and quote · We work all over Málaga',
+    title: <>Planning a <em>full renovation?</em></>,
+    body: 'Tell us about your home and what you would like to change. We assess your project with no commitment.',
+    wa: 'Request an assessment of my project', call: 'Call us', callTail: ' on +34 655 638 219',
+    note: 'No-commitment assessment · Málaga province',
   },
 };
 
@@ -25,7 +25,7 @@ export default function Cta({ onOpenLead }) {
         <p>{t.body}</p>
         <div className="cta-row">
           <button className="btn btn-lg btn-pink" onClick={onOpenLead}>
-            <i className="ri-whatsapp-fill"></i> {t.wa}
+            <i className="ri-calendar-check-line"></i> {t.wa}
           </button>
           <a href="tel:+34655638219" className="btn btn-lg btn-outline-light">
             <i className="ri-phone-line"></i> {t.call}<span className="long-label">{t.callTail}</span>

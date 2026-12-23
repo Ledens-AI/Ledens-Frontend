@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { DEFAULT_SITE_URL, buildListingSeo, renderHeadTags } from '../src/lib/seoMeta.js';
 import { PAGES, PRIVATE_PATHS, SERVICE_SLUGS, SITEMAP_PATHS, buildPageSeo, buildSitemap, isPrivatePath, routeKind } from '../src/lib/pageSeo.js';
 import { SERVICIOS } from '../src/data/servicios.js';
@@ -45,4 +46,15 @@ test('the sitemap lists public pages only', () => {
   const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
   assert.deepEqual(locs, SITEMAP_PATHS.map((p) => `https://ledens.es${p}`));
   assert.ok(SITEMAP_PATHS.every((p) => !isPrivatePath(p)));
+});
+
+test('index.html carries the landing page metadata (what is read without JavaScript)', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const [title, description] = PAGES['/'].es;
+  assert.ok(html.includes(`<title>${title}</title>`));
+  assert.ok(html.includes(`<meta name="description" content="${description}" />`));
+});
+
+test('no page metadata promises a quote or a start within hours', () => {
+  assert.doesNotMatch(JSON.stringify(PAGES), /(24|48) ?h/);
 });

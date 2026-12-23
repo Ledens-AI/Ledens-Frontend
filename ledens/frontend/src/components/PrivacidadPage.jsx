@@ -121,7 +121,7 @@ function PrivacidadPageEs() {
 
             <h3>Datos de la solicitud o proyecto</h3>
             <ul>
-              <li>Tipo de reforma, estancias afectadas y características del inmueble.</li>
+              <li>Tipo de reforma, estancias afectadas y características del inmueble (tipo, municipio y superficie), presupuesto orientativo y fecha prevista de inicio.</li>
               <li>Fotografías y planos que nos envíes voluntariamente.</li>
               <li>Comunicaciones por email, WhatsApp, chat o teléfono.</li>
             </ul>

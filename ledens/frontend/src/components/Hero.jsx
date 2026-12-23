@@ -4,18 +4,18 @@ import { useT } from '../i18n/I18nContext.jsx';
 
 const TXT = {
   es: {
-    eyebrow: 'Reformas en Málaga · Presupuesto cerrado',
-    h1a: 'Tu última reforma fue ', h1b: 'un desastre.', h1c: 'La siguiente no tiene por qué serlo.',
-    sub: 'En Ledens reformamos con presupuesto cerrado, plazos firmados y un único interlocutor de principio a fin. Cuéntanos tu proyecto hoy y mañana tenemos equipo en tu casa.',
-    cta: 'Pide tu presupuesto', how: 'Cómo funciona',
-    trust: ['Presupuesto cerrado', 'Plazos por contrato', 'Un único interlocutor'],
+    eyebrow: 'Empresa de reformas · Provincia de Málaga',
+    h1a: 'Reformas integrales en ', h1b: 'Málaga y Marbella',
+    sub: 'Reformamos pisos, chalets y viviendas unifamiliares de principio a fin: un presupuesto detallado, un calendario por escrito y un jefe de obra responsable.',
+    cta: 'Solicitar valoración de mi proyecto', how: 'Ver reformas',
+    trust: ['Presupuesto por partidas', 'Plazos por contrato', 'Jefe de obra asignado'],
   },
   en: {
-    eyebrow: 'Renovations in Málaga · Fixed-price quote',
-    h1a: 'Your last renovation was ', h1b: 'a disaster.', h1c: 'The next one doesn’t have to be.',
-    sub: 'At Ledens we renovate with a fixed-price quote, deadlines in writing and a single point of contact from start to finish. Tell us about your project today and we’ll have a team at your home tomorrow.',
-    cta: 'Get your quote', how: 'How it works',
-    trust: ['Fixed-price quote', 'Deadlines by contract', 'A single point of contact'],
+    eyebrow: 'Renovation company · Málaga province',
+    h1a: 'Full home renovations in ', h1b: 'Málaga and Marbella',
+    sub: 'We renovate apartments, villas and family homes from start to finish: an itemised quote, a written schedule and a site manager in charge.',
+    cta: 'Request an assessment of my project', how: 'See projects',
+    trust: ['Itemised quote', 'Deadlines by contract', 'An assigned site manager'],
   },
 };
 
@@ -29,15 +29,14 @@ export default function Hero({ onOpenLead }) {
             <span className="dot"></span>{t.eyebrow}
           </span>
           <h1>
-            {t.h1a}<em className="hl-pink">{t.h1b}</em><br />
-            <span className="hl-teal">{t.h1c}</span>
+            {t.h1a}<em className="hl-pink">{t.h1b}</em>
           </h1>
           <p className="hero-sub">{t.sub}</p>
           <div className="hero-cta-row">
             <button className="btn btn-lg btn-pink" onClick={onOpenLead}>
-              <i className="ri-whatsapp-fill"></i> {t.cta}
+              <i className="ri-calendar-check-line"></i> {t.cta}
             </button>
-            <a href="#proceso" className="btn btn-lg btn-outline-light">
+            <a href="#galeria" className="btn btn-lg btn-outline-light">
               {t.how} <i className="ri-arrow-down-line"></i>
             </a>
           </div>

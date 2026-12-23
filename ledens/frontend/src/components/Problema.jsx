@@ -5,27 +5,27 @@ const EMOJIS = ['💸', '📅', '🤷', '⏳'];
 
 const TXT = {
   es: {
-    eyebrow: 'EL PROBLEMA',
-    title: <>Lo que todos hemos vivido<br />con las <em>reformas.</em></>,
-    sub: 'Estos son los 4 miedos que más escuchamos antes de contratar una reforma. Si te suenan, estás en el sitio correcto.',
-    closingA: 'Si esto te suena, ', closingB: 'Ledens existe exactamente para resolverlo.',
+    eyebrow: 'ANTES DE EMPEZAR',
+    title: <>Lo que preocupa antes de<br />una <em>reforma integral.</em></>,
+    sub: 'Cuatro dudas habituales antes de contratar una reforma. Conviene resolverlas por escrito antes de empezar.',
+    closingA: 'Si te preocupa algo de esto, ', closingB: 'hablémoslo antes de tocar una sola pared.',
     problems: [
-      ['Presupuestos que se disparan', '"Me dijeron 20.000€ y acabé pagando 35.000€. Cada semana había un extra que no estaba previsto."'],
-      ['Plazos que nadie cumple', '"Iban a ser 2 meses. Fueron 5. Estuve viviendo en casa de mis padres con mis hijos."'],
-      ['Nadie se responsabiliza', '"El fontanero culpaba al albañil, el albañil al electricista. Y yo en medio llamando a todos sin resultado."'],
-      ['Te dan largas para empezar', '"O te dicen que en 3 meses pueden hacerlo, o te mandan presupuesto y desaparecen. Imposible arrancar."'],
+      ['El precio final', '¿Y si la obra acaba costando mucho más de lo presupuestado?'],
+      ['Los plazos', '¿Y si la reforma se alarga y no puedo volver a casa?'],
+      ['La responsabilidad', '¿Quién responde si hay un problema entre distintos oficios?'],
+      ['El arranque', '¿Cuándo empieza realmente la obra y qué hace falta antes?'],
     ],
   },
   en: {
-    eyebrow: 'THE PROBLEM',
-    title: <>What we’ve all been through<br />with <em>renovations.</em></>,
-    sub: 'These are the 4 fears we hear most before someone hires a renovation. If they sound familiar, you’re in the right place.',
-    closingA: 'If this sounds familiar, ', closingB: 'Ledens exists precisely to fix it.',
+    eyebrow: 'BEFORE YOU START',
+    title: <>What worries people before<br />a <em>full renovation.</em></>,
+    sub: 'Four common questions before hiring a renovation. They are best settled in writing before work starts.',
+    closingA: 'If any of this worries you, ', closingB: 'let’s talk about it before touching a single wall.',
     problems: [
-      ['Quotes that skyrocket', '"They told me €20,000 and I ended up paying €35,000. Every week there was another extra nobody had planned for."'],
-      ['Deadlines nobody meets', '"It was going to be 2 months. It took 5. I was living at my parents’ with my kids."'],
-      ['Nobody takes responsibility', '"The plumber blamed the builder, the builder blamed the electrician. And I was stuck in the middle calling everyone, getting nowhere."'],
-      ['Endless delays to get started', '"Either they say they can do it in 3 months, or they send a quote and vanish. Impossible to get going."'],
+      ['The final price', 'What if the works end up costing far more than quoted?'],
+      ['Deadlines', 'What if the renovation drags on and I can’t move back in?'],
+      ['Responsibility', 'Who answers if there is a problem between different trades?'],
+      ['Getting started', 'When do the works really start, and what is needed first?'],
     ],
   },
 };

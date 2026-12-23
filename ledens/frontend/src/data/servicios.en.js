@@ -26,7 +26,7 @@ export const SERVICIOS_EN = {
     ],
     cta: {
       title: ['Need to knock down ', { em: 'a wall or retile?' }],
-      subtitle: 'We work with plastic sheeting, an industrial vacuum and a spotless handover. Fixed-price quote in 24 h.',
+      subtitle: 'We work with plastic sheeting, an industrial vacuum and a spotless handover. Itemised quote in writing.',
     },
   },
 
@@ -43,7 +43,7 @@ export const SERVICIOS_EN = {
       { t: 'Technical lighting', s: 'Recessed spotlights, LED strips and separate dimmable circuits.' },
       { t: 'EV charging points', s: 'Single-phase and three-phase wallboxes in a garage or parking space.' },
       { t: 'Home automation', s: 'Blinds, heating and security controlled from one app.' },
-      { t: 'Certificate and registration', s: 'We file the certificate with Endesa / the distributor and give you a copy within 24 h.' },
+      { t: 'Certificate and registration', s: 'We file the certificate with Endesa / the distributor and give you a copy.' },
     ],
     casos: [
       { tag: 'Flat · Teatinos', title: 'Complete rewiring', body: 'New fuse board, 34 light points and 12 sockets on separate circuits. 80 m².' },
@@ -52,7 +52,7 @@ export const SERVICIOS_EN = {
     ],
     cta: {
       title: ['Is your wiring ', { em: 'more than 20 years old?' }],
-      subtitle: 'We check it for free on the technical visit. Fixed-price quote in 24 h, works in 48 h.',
+      subtitle: 'We check it on the technical visit and prepare an itemised quote.',
     },
   },
 
@@ -69,7 +69,7 @@ export const SERVICIOS_EN = {
       { t: 'Complete bathrooms', s: 'Flush shower tray, screen, wall-hung toilet and made-to-measure vanity unit.' },
       { t: 'Heating installation', s: 'Condensing boiler, underfloor heating and low-consumption radiators.' },
       { t: 'Heat pumps and solar hot water', s: 'Heat pumps for domestic hot water and backup heating.' },
-      { t: 'Industrial unblocking', s: 'Hydro-jetting, inspection camera and downpipe checks within 24 h.' },
+      { t: 'Industrial unblocking', s: 'Hydro-jetting, inspection camera and downpipe checks.' },
     ],
     casos: [
       { tag: 'Bathroom · Tilos 57', title: 'Bathroom with walk-in shower', body: 'Full replacement of the installation. Walk-in shower with glass screen and microcement.' },
@@ -78,7 +78,7 @@ export const SERVICIOS_EN = {
     ],
     cta: {
       title: ['Got a leak or ', { em: 'want a new bathroom?' }],
-      subtitle: 'Free technical visit. Fixed-price quote in 24 h and a team working in 48 h.',
+      subtitle: 'No-obligation technical visit and an itemised written quote.',
     },
   },
 
@@ -103,7 +103,7 @@ export const SERVICIOS_EN = {
       { tag: 'Office · Teatinos', title: 'Ducted cassette', body: '5 zones of 40 m² controlled by KNX thermostats. Fitted in the existing false ceiling.' },
     ],
     cta: {
-      title: ['Heating & cooling quote, ', { em: 'fixed in 24 h.' }],
+      title: ['Heating & cooling quote, ', { em: 'in writing.' }],
       subtitle: 'Includes unit, installation and commissioning. No hidden refrigerant or connection costs.',
     },
   },
@@ -112,7 +112,7 @@ export const SERVICIOS_EN = {
     name: 'Drywall',
     hero: {
       eyebrow: 'Drywall · Málaga',
-      title: ['New walls ', { em: 'without messy\nbuilding work' }, ' and with a 2-year guarantee.'],
+      title: ['New walls ', { em: 'without messy\nbuilding work' }, '.'],
       lead: 'Partitions, wall linings, seamless ceilings and fitted wardrobes. Clean work, a fixed deadline and a price that doesn’t change.',
     },
     bullets: [
@@ -130,7 +130,7 @@ export const SERVICIOS_EN = {
     ],
     cta: {
       title: ['Want to ', { em: 'change the layout or improve insulation?' }],
-      subtitle: 'No-obligation technical visit. Fixed-price quote in 24 h. Works start in 48 h.',
+      subtitle: 'No-obligation technical visit and an itemised written quote.',
     },
   },
 
@@ -156,7 +156,7 @@ export const SERVICIOS_EN = {
     ],
     cta: {
       title: ['What piece of ', { em: 'woodwork do you need?' }],
-      subtitle: 'We send you a proposal with drawings in 24 h. Our own workshop, 2-year guarantee.',
+      subtitle: 'We prepare a made-to-measure proposal after seeing the space.',
     },
   },
 };

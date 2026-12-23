@@ -53,8 +53,7 @@ const TXT = {
     tryAgain: 'Inténtalo de nuevo.',
     netTitle: 'Error de conexión', netMsg: 'No se pudo contactar con el servidor. Inténtalo de nuevo.',
     artTitle: <>Tu reforma, <em>bajo control</em><br />desde tu móvil.</>,
-    artBody: 'Accede a tu panel de cliente para ver el estado de obra, fotos semanales, presupuesto actualizado y tu interlocutor único directo en chat.',
-    stats: ['presupuesto cerrado', 'obra empezada', 'extras'], zero: '0€',
+    artBody: 'Accede a tu área de cliente para consultar el presupuesto, el avance de tu obra y las fotos.',
     artFoot: '© 2026 Ledens · Reformas inteligentes · Málaga',
     back: 'Volver', tabLogin: 'Iniciar sesión', tabSignup: 'Crear cuenta',
     titleLogin: 'Bienvenido de vuelta', titleSignup: 'Crea tu cuenta Ledens',
@@ -84,8 +83,7 @@ const TXT = {
     tryAgain: 'Please try again.',
     netTitle: 'Connection error', netMsg: 'Could not reach the server. Please try again.',
     artTitle: <>Your renovation, <em>under control</em><br />from your phone.</>,
-    artBody: 'Open your client area to see the status of the works, weekly photos, the up-to-date budget and chat directly with your single point of contact.',
-    stats: ['fixed-price quote', 'works started', 'extras'], zero: '€0',
+    artBody: 'Open your client area to check the budget, the progress of your works and the photos.',
     artFoot: '© 2026 Ledens · Smart renovations · Málaga',
     back: 'Back', tabLogin: 'Log in', tabSignup: 'Create account',
     titleLogin: 'Welcome back', titleSignup: 'Create your Ledens account',
@@ -207,11 +205,6 @@ export default function AuthPage() {
         <div className="auth-art-body">
           <h2>{t.artTitle}</h2>
           <p>{t.artBody}</p>
-          <div className="auth-stats">
-            <div><div className="auth-stat-num">24h</div><div className="auth-stat-lab">{t.stats[0]}</div></div>
-            <div><div className="auth-stat-num">48h</div><div className="auth-stat-lab">{t.stats[1]}</div></div>
-            <div><div className="auth-stat-num">{t.zero}</div><div className="auth-stat-lab">{t.stats[2]}</div></div>
-          </div>
         </div>
         <div className="auth-art-foot">{t.artFoot}</div>
       </aside>

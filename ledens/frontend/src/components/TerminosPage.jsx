@@ -142,7 +142,7 @@ function TerminosPageEs() {
             <p>Tras la firma recibirás por email una confirmación con:</p>
             <ul>
               <li>Una copia del presupuesto firmado y de estos Términos.</li>
-              <li>Plazo previsto de inicio (en regla general, ≤ 48 h desde la firma).</li>
+              <li>Plazo previsto de inicio.</li>
               <li>Calendario estimado de obra y forma de pago.</li>
               <li>Información sobre el derecho de desistimiento (ver sección 7).</li>
             </ul>
