@@ -21,15 +21,15 @@ const TABS = ['todos', 'cocinas', 'banos', 'salones'];
 const TXT = {
   es: {
     eyebrow: 'PROYECTOS REALES · MÁLAGA',
-    title: <>Cocinas, baños y salones <em>hechos para vivirse.</em></>,
-    sub: 'Minimalistas, cálidos, mediterráneos. Reformas que duran y que respiran luz — todas entregadas en plazo y en presupuesto.',
+    title: <>Reformas de pisos y viviendas <em>en Málaga.</em></>,
+    sub: 'Cocinas, baños, salones y terrazas: espacios minimalistas, cálidos y mediterráneos.',
     tabs: { todos: 'Todos', cocinas: 'Cocinas', banos: 'Baños', salones: 'Salones' },
     rooms: { cocina: 'Cocina', bano: 'Baño', terraza: 'Terraza' },
   },
   en: {
     eyebrow: 'REAL PROJECTS · MÁLAGA',
-    title: <>Kitchens, bathrooms and living rooms <em>made to be lived in.</em></>,
-    sub: 'Minimalist, warm, Mediterranean. Renovations that last and are full of light — all delivered on time and on budget.',
+    title: <>Apartment and home renovations <em>in Málaga.</em></>,
+    sub: 'Kitchens, bathrooms, living rooms and terraces: minimalist, warm, Mediterranean spaces.',
     tabs: { todos: 'All', cocinas: 'Kitchens', banos: 'Bathrooms', salones: 'Living rooms' },
     rooms: { cocina: 'Kitchen', bano: 'Bathroom', terraza: 'Terrace' },
   },

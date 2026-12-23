@@ -13,32 +13,32 @@ export const SERVICE_SLUGS = ['albanileria', 'electricidad', 'fontaneria', 'clim
 /** ruta → idioma → [título, descripción] */
 export const PAGES = {
   '/': {
-    es: ['Ledens · Reformas inteligentes en Málaga — Presupuesto en 24h, obra en 48h', 'Ledens · Reformas inteligentes en Málaga. Presupuesto cerrado en 24h, equipo trabajando en 48h.'],
-    en: ['Ledens · Smart renovations in Málaga — Quote in 24h, works in 48h', 'Ledens · Smart renovations in Málaga. Fixed-price quote in 24h, our team working in 48h.'],
+    es: ['Empresa de reformas en Málaga · Reformas integrales | Ledens', 'Reformas integrales de pisos, chalets y casas en Málaga y Marbella. Presupuesto cerrado, plazos por contrato y un único jefe de obra.'],
+    en: ['Home Renovation Company in Málaga and Marbella | Ledens', 'Full renovations of apartments, villas and houses in Málaga and Marbella. Fixed price, deadlines in the contract and a single site manager.'],
   },
   '/servicios/albanileria': {
-    es: ['Albañilería en Málaga · Alicatado y solados | Ledens', 'Demolición controlada, alicatado, solados y reparación de fachadas en Málaga. Presupuesto cerrado en 24h.'],
-    en: ['Masonry and tiling in Málaga | Ledens', 'Controlled demolition, tiling, flooring and façade repairs in Málaga. Fixed-price quote in 24h.'],
+    es: ['Albañilería en Málaga · Alicatado y solados | Ledens', 'Demolición controlada, alicatado, solados y reparación de fachadas en Málaga. Presupuesto detallado por escrito.'],
+    en: ['Masonry and tiling in Málaga | Ledens', 'Controlled demolition, tiling, flooring and façade repairs in Málaga. Itemised written quote.'],
   },
   '/servicios/electricidad': {
-    es: ['Electricista en Málaga · Instalaciones eléctricas | Ledens', 'Del cuadro de distribución a la última toma: instalación eléctrica en Málaga con certificado incluido. Presupuesto cerrado en 24h.'],
-    en: ['Electrician in Málaga · Electrical installations | Ledens', 'From the fuse board to the last socket: electrical work in Málaga with certificate included. Fixed-price quote in 24h.'],
+    es: ['Electricista en Málaga · Instalaciones eléctricas | Ledens', 'Del cuadro de distribución a la última toma: instalación eléctrica en Málaga con certificado incluido. Presupuesto por escrito.'],
+    en: ['Electrician in Málaga · Electrical installations | Ledens', 'From the fuse board to the last socket: electrical work in Málaga with certificate included. Itemised written quote.'],
   },
   '/servicios/fontaneria': {
-    es: ['Fontanería en Málaga · Tuberías, sanitarios y fugas | Ledens', 'Fontanería en Málaga: tuberías, sanitarios y reparación de fugas, con equipo propio y presupuesto cerrado en 24h.'],
-    en: ['Plumbing in Málaga · Pipes, fittings and leaks | Ledens', 'Plumbing in Málaga: pipes, bathroom fittings and leak repairs, with our own team and a fixed-price quote in 24h.'],
+    es: ['Fontanería en Málaga · Tuberías, sanitarios y fugas | Ledens', 'Fontanería en Málaga: tuberías, sanitarios y reparación de fugas, con presupuesto detallado por escrito.'],
+    en: ['Plumbing in Málaga · Pipes, fittings and leaks | Ledens', 'Plumbing in Málaga: pipes, bathroom fittings and leak repairs, with an itemised written quote.'],
   },
   '/servicios/climatizacion': {
-    es: ['Climatización en Málaga · Aire y aerotermia | Ledens', 'Aire acondicionado y aerotermia en Málaga: suministro e instalación con equipo propio y presupuesto cerrado en 24h.'],
-    en: ['Air conditioning and heat pumps in Málaga | Ledens', 'Air conditioning and heat pumps in Málaga: supply and installation by our own team, with a fixed-price quote in 24h.'],
+    es: ['Climatización en Málaga · Aire y aerotermia | Ledens', 'Aire acondicionado y aerotermia en Málaga: suministro e instalación con presupuesto detallado por escrito.'],
+    en: ['Air conditioning and heat pumps in Málaga | Ledens', 'Air conditioning and heat pumps in Málaga: supply and installation, with an itemised written quote.'],
   },
   '/servicios/pladur': {
-    es: ['Pladur en Málaga · Tabiques, techos y armarios | Ledens', 'Tabiques, techos y armarios de pladur en Málaga, con equipo propio y presupuesto cerrado en 24h.'],
-    en: ['Drywall in Málaga · Partitions and ceilings | Ledens', 'Drywall partitions, ceilings and wardrobes in Málaga, by our own team with a fixed-price quote in 24h.'],
+    es: ['Pladur en Málaga · Tabiques, techos y armarios | Ledens', 'Tabiques, techos y armarios de pladur en Málaga, con presupuesto detallado por escrito.'],
+    en: ['Drywall in Málaga · Partitions and ceilings | Ledens', 'Drywall partitions, ceilings and wardrobes in Málaga, with an itemised written quote.'],
   },
   '/servicios/carpinteria': {
-    es: ['Carpintería en Málaga · Puertas y muebles a medida | Ledens', 'Carpintería en Málaga: madera, puertas y muebles a medida, con equipo propio y presupuesto cerrado en 24h.'],
-    en: ['Carpentry in Málaga · Doors and bespoke pieces | Ledens', 'Carpentry in Málaga: woodwork, doors and bespoke furniture, by our own team with a fixed-price quote in 24h.'],
+    es: ['Carpintería en Málaga · Puertas y muebles a medida | Ledens', 'Carpintería en Málaga: madera, puertas y muebles a medida, con presupuesto detallado por escrito.'],
+    en: ['Carpentry in Málaga · Doors and bespoke pieces | Ledens', 'Carpentry in Málaga: woodwork, doors and bespoke furniture, with an itemised written quote.'],
   },
   '/privacidad': {
     es: ['Política de privacidad | Ledens', 'Cómo trata Ledens tus datos personales: responsable, finalidades, plazos de conservación y tus derechos.'],

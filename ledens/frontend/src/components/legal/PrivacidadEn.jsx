@@ -112,7 +112,7 @@ export default function PrivacidadEn() {
 
             <h3>Request or project data</h3>
             <ul>
-              <li>Type of renovation, rooms involved and features of the property.</li>
+              <li>Type of renovation, rooms involved and features of the property (type, town and size), indicative budget and expected start date.</li>
               <li>Photos and plans you send us voluntarily.</li>
               <li>Communications by email, WhatsApp, chat or phone.</li>
             </ul>

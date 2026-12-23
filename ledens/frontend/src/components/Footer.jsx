@@ -5,25 +5,25 @@ import logo from '../assets/logo-ledens-isotype.png';
 
 const TXT = {
   es: {
-    about: 'Proptech malagueña que identifica buenas oportunidades de inversión inmobiliaria y ejecuta reformas con presupuesto cerrado y plazos por contrato.',
+    about: 'Empresa de reformas integrales en la provincia de Málaga. Como servicio complementario, también realizamos obras de construcción.',
     services: 'Servicios',
     serviceList: [
       ['albanileria', 'Albañilería'], ['electricidad', 'Electricidad'], ['fontaneria', 'Fontanería'],
       ['climatizacion', 'Climatización'], ['pladur', 'Pladur'], ['carpinteria', 'Carpintería'],
     ],
-    company: 'Empresa', cases: 'Casos de éxito', properties: 'Inmuebles en venta', contact: 'Contacto',
+    company: 'Empresa', cases: 'Proyectos', properties: 'Inmuebles en venta', contact: 'Contacto',
     legal: 'Legal', terms: 'Términos y condiciones', privacy: 'Política de privacidad',
     cookies: 'Política de cookies', notice: 'Aviso legal',
     bottom: 'Reformas inteligentes · Málaga, España',
   },
   en: {
-    about: 'Málaga-based proptech that spots good property investment opportunities and carries out renovations with fixed-price quotes and deadlines by contract.',
+    about: 'Full home renovation company in Málaga province. As a complementary service, we also carry out construction work.',
     services: 'Services',
     serviceList: [
       ['albanileria', 'Masonry'], ['electricidad', 'Electrical'], ['fontaneria', 'Plumbing'],
       ['climatizacion', 'Heating & cooling'], ['pladur', 'Drywall'], ['carpinteria', 'Carpentry'],
     ],
-    company: 'Company', cases: 'Success stories', properties: 'Properties for sale', contact: 'Contact',
+    company: 'Company', cases: 'Projects', properties: 'Properties for sale', contact: 'Contact',
     legal: 'Legal', terms: 'Terms and conditions', privacy: 'Privacy policy',
     cookies: 'Cookie policy', notice: 'Legal notice',
     bottom: 'Smart renovations · Málaga, Spain',
@@ -52,7 +52,7 @@ export default function Footer() {
         </div>
         <div className="foot-col">
           <h5>{t.company}</h5>
-          <Link to="/#testimonios">{t.cases}</Link>
+          <Link to="/#galeria">{t.cases}</Link>
           <Link to="/inmuebles">{t.properties}</Link>
           <Link to="/#contacto">{t.contact}</Link>
         </div>
