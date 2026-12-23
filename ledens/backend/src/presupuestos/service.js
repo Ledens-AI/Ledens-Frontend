@@ -101,6 +101,8 @@ export function parseContent(body) {
           quantity: decimal(i.quantity, `Cantidad de la ${where}`, 3),
           unitPrice: decimal(i.unitPrice, `Precio de la ${where}`, 6, { allowZero: true }),
           kind,
+          // A line of the agent still waiting for the person to choose its partida is never saved.
+          ...(i.pendingChoice ? fail(400, `Elige la partida de la ${where}: una de la base o crea una nueva`) : {}),
           baseCode: text(i.baseCode, `Partida de la base de la ${where}`, { max: 40 }),
           materialChoices: parseChoices(i.materialChoices),
           annotations: parseAnnotations(i.annotations, where),
