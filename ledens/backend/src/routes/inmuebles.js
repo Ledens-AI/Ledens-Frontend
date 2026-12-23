@@ -19,6 +19,7 @@ import { createInmueblesAdminRouter } from './inmueblesAdmin.js';
 //     GET  /catalogo/:slug         ficha pública (un slug anterior devuelve { redirectTo })
 //     GET  /media/:id/:variant     fotografía (full | thumb) de un inmueble publicado
 //     GET  /documentos/:id         documento público de un inmueble publicado
+//     GET  /sitemap.xml            fichas publicadas, para buscadores
 //     GET  /seo/:slug              HTML con título, Open Graph y JSON-LD al día (ver SEO dinámico)
 //     GET  /:slug/estado           ¿admite consultas? ¿hay agenda de visitas?
 //     POST /:slug/atribucion       { attribution } → { token } atribución temporal (2 h) de quien va a registrarse o iniciar sesión
@@ -139,6 +140,15 @@ export function createInmueblesRouter({
   }));
   router.get('/documentos/:id', files, wrap(async (req, res) => {
     sendFile(res, await getAssets().openDocument(req.params.id, { publicOnly: true }), { cache: 'public, max-age=3600', attachment: true });
+  }));
+
+  // Sitemap de las fichas publicadas (robots.txt de la web apunta aquí): al publicar o
+  // retirar un inmueble cambia solo, sin desplegar.
+  router.get('/sitemap.xml', read, wrap(async (_req, res) => {
+    const base = siteUrlFrom(env);
+    const urls = (await getProps().publicList()).map((p) => `  <url><loc>${base}/inmuebles/${encodeURIComponent(p.slug)}</loc></url>`);
+    res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' })
+      .send(['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', ...urls, '</urlset>', ''].join('\n'));
   }));
 
   // SEO dinámico: el HTML de la web con el <head> de la ficha ya al día. Se usa de dos formas:

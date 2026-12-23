@@ -94,7 +94,7 @@ function TerminosPageEs() {
                 <tr><th>Datos registrales</th><td>S 8, H MA182799, I/A 1 (21.06.24)</td></tr>
                 <tr><th>Email</th><td><a href="mailto:alvaro.navarro@ledens.es">alvaro.navarro@ledens.es</a></td></tr>
                 <tr><th>Teléfono</th><td>655 638 219</td></tr>
-                <tr><th>Sitio web</th><td><a href="https://www.ledens.es" target="_blank" rel="noopener noreferrer">www.ledens.es</a></td></tr>
+                <tr><th>Sitio web</th><td><a href="https://ledens.es" target="_blank" rel="noopener noreferrer">ledens.es</a></td></tr>
               </tbody>
             </table>
           </section>
@@ -103,7 +103,7 @@ function TerminosPageEs() {
             <h2><span className="num">02</span>Objeto y aceptación</h2>
             <p>Los presentes <strong>Términos y Condiciones</strong> (en adelante, los "Términos") regulan:</p>
             <ol className="list">
-              <li>El acceso y uso de la web <a href="https://www.ledens.es">www.ledens.es</a> y de la aplicación de cliente de Ledens.</li>
+              <li>El acceso y uso de la web <a href="https://ledens.es">ledens.es</a> y de la aplicación de cliente de Ledens.</li>
               <li>La solicitud de presupuestos de reforma y la contratación de los servicios prestados por Ledens.</li>
               <li>Cualquier servicio digital complementario (panel de cliente, comunicación por chat, fotografías de seguimiento de obra).</li>
             </ol>

@@ -37,7 +37,7 @@ export default function CookiesEn() {
           <h1>Cookie Policy</h1>
           <p className="lead">
             Here we explain which cookies we use on{' '}
-            <a href="https://www.ledens.es">ledens.es</a>, what they are for, how long they last and how
+            <a href="https://ledens.es">ledens.es</a>, what they are for, how long they last and how
             you can accept, reject or configure them as you like at any time.
           </p>
           <div className="legal-meta">

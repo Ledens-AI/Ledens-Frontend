@@ -85,7 +85,7 @@ export default function TerminosEn() {
                 <tr><th>Registration details</th><td>S 8, H MA182799, I/A 1 (21.06.24)</td></tr>
                 <tr><th>Email</th><td><a href="mailto:alvaro.navarro@ledens.es">alvaro.navarro@ledens.es</a></td></tr>
                 <tr><th>Phone</th><td>+34 655 638 219</td></tr>
-                <tr><th>Website</th><td><a href="https://www.ledens.es" target="_blank" rel="noopener noreferrer">www.ledens.es</a></td></tr>
+                <tr><th>Website</th><td><a href="https://ledens.es" target="_blank" rel="noopener noreferrer">ledens.es</a></td></tr>
               </tbody>
             </table>
           </section>
@@ -94,7 +94,7 @@ export default function TerminosEn() {
             <h2><span className="num">02</span>Purpose and acceptance</h2>
             <p>These <strong>Terms and Conditions</strong> (the "Terms") govern:</p>
             <ol className="list">
-              <li>Access to and use of the website <a href="https://www.ledens.es">www.ledens.es</a> and the Ledens client app.</li>
+              <li>Access to and use of the website <a href="https://ledens.es">ledens.es</a> and the Ledens client app.</li>
               <li>Requesting renovation quotes and contracting the services provided by Ledens.</li>
               <li>Any complementary digital service (client area, chat, progress photos of the works).</li>
             </ol>

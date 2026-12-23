@@ -34,7 +34,7 @@ export const ADMIN_URLS = {
   doc: (id) => `/api/inmuebles/admin/documentos/${id}/archivo`,
 };
 
-export const DEFAULT_SITE_URL = 'https://ambitious-island-05d1d8a03.2.azurestaticapps.net';
+export const DEFAULT_SITE_URL = 'https://ledens.es';
 export const siteUrlFrom = (env = process.env) => (env.PUBLIC_APP_URL || DEFAULT_SITE_URL).replace(/\/+$/, '');
 /** Webs propias: un referrer de ellas es navegar por Ledens, no una procedencia del tráfico. */
 export function ownHostsFrom(env = process.env) {

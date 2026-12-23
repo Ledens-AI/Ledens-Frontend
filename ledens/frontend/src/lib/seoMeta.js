@@ -5,8 +5,8 @@
 // (`property.seo[lang]` en /api/inmuebles/catalogo/:slug) y cambian al guardar, sin
 // desplegar; aquí solo queda el listado, que es estático, y el renderizado de etiquetas.
 
-// Dominio público de la web. Con dominio propio: VITE_PUBLIC_SITE_URL en el build.
-export const DEFAULT_SITE_URL = 'https://ambitious-island-05d1d8a03.2.azurestaticapps.net';
+// Dominio canónico de la web (sin www). Para otro host: VITE_PUBLIC_SITE_URL en el build.
+export const DEFAULT_SITE_URL = 'https://ledens.es';
 const LOCALES = { es: 'es_ES', en: 'en_GB' };
 
 export const propertyPath = (slug) => `/inmuebles/${slug}`;

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SITE_URL, buildListingSeo, renderPageHtml } from './src/lib/seoMeta.js';
+import { buildSitemap } from './src/lib/pageSeo.js';
 
 // Inmuebles. Las fichas de cada inmueble YA NO se pre-generan en el build: se administran
 // desde el panel y cambian sin desplegar, así que su título, Open Graph y datos
@@ -24,6 +25,8 @@ function inmueblesSeo() {
       const siteUrl = (process.env.VITE_PUBLIC_SITE_URL || DEFAULT_SITE_URL).replace(/\/$/, '');
       const indexFile = path.join(outDir, 'index.html');
       if (!fs.existsSync(indexFile)) return;
+      // Páginas estáticas; robots.txt (public/) apunta también al de inmuebles, que sirve el backend.
+      fs.writeFileSync(path.join(outDir, 'sitemap.xml'), buildSitemap(siteUrl));
       const html = fs.readFileSync(indexFile, 'utf8');
       const dir = path.join(outDir, 'inmuebles');
       fs.mkdirSync(dir, { recursive: true });

@@ -24,6 +24,8 @@ import ContrasenaPage from './components/ContrasenaPage.jsx';
 import ObraCompartidaPage from './components/ObraCompartidaPage.jsx';
 import Plataforma from './components/plataforma/Plataforma.jsx';
 import RequireAuth from './components/RequireAuth.jsx';
+import RouteSeo from './components/RouteSeo.jsx';
+import ScrollToHash from './components/ScrollToHash.jsx';
 
 // Comercialización de inmuebles: se carga solo al entrar en /inmuebles (no pesa en la landing).
 const InmueblesPage = lazy(() => import('./components/inmuebles/InmueblesPage.jsx'));
@@ -82,6 +84,7 @@ export default function App() {
   // in, with no client-side callback step needed.
   return (
     <>
+      <RouteSeo />
       {!NO_HEADER.includes(pathname) && !pathname.startsWith('/h/') && !/^\/inmuebles\/[^/]+/.test(pathname) && <Header />}
       <Routes>
         <Route path="/" element={<LandingPage onOpenLead={openLead} />} />
@@ -116,6 +119,8 @@ export default function App() {
       {leadOpen && <LeadModal onClose={closeLead} />}
       {/* Cookie consent modal — rendered on every page */}
       <CookieConsent />
+      {/* After the routes, so the section it scrolls to is already on the page. */}
+      <ScrollToHash />
     </>
   );
 }

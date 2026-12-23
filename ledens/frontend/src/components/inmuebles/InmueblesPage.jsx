@@ -6,7 +6,7 @@ import { useCatalog } from '../../lib/inmueblesApi.js';
 import { DEFAULT_SITE_URL, buildListingSeo } from '../../lib/seoMeta.js';
 import Icon from './Icons.jsx';
 import { CONDITION, STATUS_BADGE, pick } from './labels.js';
-import useSeo from './useSeo.js';
+import useSeo from '../../lib/useSeo.js';
 import '../../styles/inmuebles.css';
 
 const SITE_URL = import.meta.env.VITE_PUBLIC_SITE_URL || DEFAULT_SITE_URL;

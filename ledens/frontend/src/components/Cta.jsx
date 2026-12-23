@@ -19,7 +19,7 @@ const TXT = {
 export default function Cta({ onOpenLead }) {
   const t = useT(TXT);
   return (
-    <section className="cta-band">
+    <section className="cta-band" id="contacto">
       <div className="cta-inner">
         <h2>{t.title}</h2>
         <p>{t.body}</p>

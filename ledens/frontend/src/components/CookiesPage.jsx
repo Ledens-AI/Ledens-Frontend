@@ -46,7 +46,7 @@ function CookiesPageEs() {
           <h1>Política de Cookies</h1>
           <p className="lead">
             Aquí te contamos qué cookies utilizamos en{' '}
-            <a href="https://www.ledens.es">ledens.es</a>, para qué sirven, cuánto duran y cómo
+            <a href="https://ledens.es">ledens.es</a>, para qué sirven, cuánto duran y cómo
             puedes activarlas, rechazarlas o configurarlas a tu gusto en cualquier momento.
           </p>
           <div className="legal-meta">

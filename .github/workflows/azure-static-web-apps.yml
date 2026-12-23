@@ -61,3 +61,5 @@ jobs:
           cache-dependency-path: ledens/frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      # Después del build: test/seo-dist.test.js revisa lo que hay en dist/.
+      - run: npm test

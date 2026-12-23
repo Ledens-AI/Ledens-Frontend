@@ -148,7 +148,7 @@ All `/api/auth/*` routes return `503` if `DATABASE_URL` isn't set (production, u
 |---|---|---|
 | `NODE_ENV` | `production` | Set in ACA |
 | `PORT` | `4000` | Set in ACA |
-| `CORS_ORIGIN` | `https://ambitious-island-05d1d8a03.2.azurestaticapps.net` | Set in ACA (SWA hostname) |
+| `CORS_ORIGIN` | `https://ledens.es` | Set in ACA. The only origin browser writes are accepted from (`requireSameOrigin`), so the site must be used on `ledens.es`, not `www`. |
 | `DATA_DIR` | `/data` | Set in ACA |
 | `DATABASE_URL` | PostgreSQL connection string, `sslmode=require` | `secretref:database-url` — Key Vault → ACA secret, provisioned by `infra/setup-database.sh`. Unset ⇒ database features are off and the API behaves as before (never blocks `/api/contact`). |
 | `DATABASE_SSL` | `true` | Set alongside `DATABASE_URL` in ACA. Belt-and-braces: the connection string's own `sslmode=require` likely already forces TLS, but this makes it explicit regardless of how the string was built. |
@@ -161,7 +161,7 @@ All `/api/auth/*` routes return `503` if `DATABASE_URL` isn't set (production, u
 | `OBRA_ARCHIVOS_BLOB_URL` | `https://stledensee069061.blob.core.windows.net` | Set in ACA. Enables Azure Blob for obra photos/documents (private container `OBRA_ARCHIVOS_CONTAINER`, default `obra-archivos`). **Unset in production ⇒ uploads answer 503** — never falls back to the 1 GB `/data` share. |
 | `AZURE_TRANSLATOR_KEY` / `AZURE_TRANSLATOR_REGION` | `secretref:translator-key` / `westeurope` | Set in ACA (27 Oct 2026). Key Vault secret `translator-key` (key of `tr-ledens-ee069061`) through `id-ledens-backend`. Unset ⇒ no translation: English lines of a budget PDF are matched by their PA-### code only, with an annotation. `AZURE_TRANSLATOR_ENDPOINT` optional (default `https://api.cognitive.microsofttranslator.com`). |
 | `AZURE_CLIENT_ID` | client id of `id-ledens-backend` | Set in ACA. The managed identity `DefaultAzureCredential` uses for Blob; needs «Storage Blob Data Contributor» on the container. |
-| `PUBLIC_APP_URL` | optional; default `https://ambitious-island-05d1d8a03.2.azurestaticapps.net` | Base of the link in invitation emails (`<PUBLIC_APP_URL>/invitacion#<token>`). Only needed for another host (local: `http://localhost:5173`). **Not set in ACA yet** — the default is the production SWA host. |
+| `PUBLIC_APP_URL` | `https://ledens.es` | Set by `deploy-backend.yml` on every backend deploy (change it there, not by hand). Base of invitation, password and shared-obra links, Ledens Tools QR labels and the property SEO (canonical, OG, sitemap, SEO shell). Does not affect OAuth redirect URIs. |
 | `ANTHROPIC_API_KEY` | `secretref:anthropic-api-key` | Provisioned 9 Nov 2026 — Key Vault secret `anthropic-api-key` is a `keyvaultref` to `claude-console-key` (a key from Ledens' own Anthropic Console account, billed there, not against any Claude Code session). Powers the Asistente IA's questions (`/api/asistente`; its MCP server `/api/mcp` calls no model and needs no key), `POST /api/presupuestos/agente`, `/agente/chat` and `/api/presupuestos/proyectos/:id/gantt/agente`; unset ⇒ those routes answer 503, everything else (including `/pdf`) is unaffected. Models: see «Claude models» below. |
 | `AGENTES_MODEL` | optional; default `claude-haiku-5-5` | **Claude models** — one place, `src/ai/models.js`: each agent takes its own variable (`ASISTENTE_MODEL`, `AGENTE_PRESUPUESTOS_MODEL` for the visit draft and its chat, `GANTT_AGENTE_MODEL`, `PARTIDAS_AGENTE_MODEL`), else `AGENTES_MODEL` (all of them), else `claude-haiku-5-5`. Any Anthropic model id works. Not set in ACA. Back to the models used before Haiku: `ASISTENTE_MODEL` and `PARTIDAS_AGENTE_MODEL` = `claude-opus-5-5`, `AGENTE_PRESUPUESTOS_MODEL` and `GANTT_AGENTE_MODEL` = `claude-sonnet-5-5`. Check a model against the real API: `ANTHROPIC_API_KEY=… npm run probar-modelo` (no database, a few cents). |
 | `ASISTENTE_MODEL` | optional | Model of the Asistente IA (`src/asistente/agente.js`). Effort `medium` and `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`) are sent only to models that take them. Not set in ACA. |
@@ -320,6 +320,12 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
 | `/terminos` | `TerminosPage` | Terms of service |
 | `/cookies` | `CookiesPage` | Cookie policy |
 | `*` | `LandingPage` | Fallback |
+
+### SEO (technical)
+- Canonical domain: `https://ledens.es`. `index.html` sends `www.ledens.es` there in the browser, keeping path, query and fragment — **provisional**: Azure's default-domain 301 would also redirect the `azurestaticapps.net` host that the Logic Apps and the deploy health check call, so those must be migrated first.
+- `src/lib/pageSeo.js` holds each public page's title and description (ES/EN), the private paths and the sitemap paths; `components/RouteSeo.jsx` applies them (`noindex` on private and unknown addresses). **A new route in `App.jsx` must be added there** (`test/swa-config.test.js` fails otherwise); a new private one also needs `/x*` and `/x/*` rules with `X-Robots-Tag: noindex` in `staticwebapp.config.json`. `noindex` never controls access.
+- `public/robots.txt` blocks nothing (private pages must be crawlable for their `noindex` to be seen); it names `/sitemap.xml` (written by the build) and `/api/inmuebles/sitemap.xml` (published properties, from the backend).
+- After a deploy: `node ledens/frontend/scripts/smoke-seo.mjs https://ledens.es`.
 
 ### Global components
 - `Header` — rendered on every route except `/registro`, `/plataforma`, `/invitacion`, `/contrasena` and `/obra-compartida`; shows login/register links or the logged-in user + logout, via `useAuth()`

@@ -6,7 +6,7 @@ import { useI18n, useT } from '../../i18n/I18nContext.jsx';
 import { useProperty } from '../../lib/inmueblesApi.js';
 import { captureForProperty } from '../../lib/attribution.js';
 import PropertyView from './PropertyView.jsx';
-import useSeo from './useSeo.js';
+import useSeo from '../../lib/useSeo.js';
 import '../../styles/inmuebles.css';
 
 const TXT = {

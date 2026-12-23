@@ -11,7 +11,7 @@ const TXT = {
       ['albanileria', 'Albañilería'], ['electricidad', 'Electricidad'], ['fontaneria', 'Fontanería'],
       ['climatizacion', 'Climatización'], ['pladur', 'Pladur'], ['carpinteria', 'Carpintería'],
     ],
-    company: 'Empresa', companyLinks: ['Quiénes somos', 'Casos de éxito', 'Inversión', 'Contacto'],
+    company: 'Empresa', cases: 'Casos de éxito', properties: 'Inmuebles en venta', contact: 'Contacto',
     legal: 'Legal', terms: 'Términos y condiciones', privacy: 'Política de privacidad',
     cookies: 'Política de cookies', notice: 'Aviso legal',
     bottom: 'Reformas inteligentes · Málaga, España',
@@ -23,7 +23,7 @@ const TXT = {
       ['albanileria', 'Masonry'], ['electricidad', 'Electrical'], ['fontaneria', 'Plumbing'],
       ['climatizacion', 'Heating & cooling'], ['pladur', 'Drywall'], ['carpinteria', 'Carpentry'],
     ],
-    company: 'Company', companyLinks: ['About us', 'Success stories', 'Investment', 'Contact'],
+    company: 'Company', cases: 'Success stories', properties: 'Properties for sale', contact: 'Contact',
     legal: 'Legal', terms: 'Terms and conditions', privacy: 'Privacy policy',
     cookies: 'Cookie policy', notice: 'Legal notice',
     bottom: 'Smart renovations · Málaga, Spain',
@@ -52,14 +52,16 @@ export default function Footer() {
         </div>
         <div className="foot-col">
           <h5>{t.company}</h5>
-          {t.companyLinks.map((label) => <a key={label} href="#">{label}</a>)}
+          <Link to="/#testimonios">{t.cases}</Link>
+          <Link to="/inmuebles">{t.properties}</Link>
+          <Link to="/#contacto">{t.contact}</Link>
         </div>
         <div className="foot-col">
           <h5>{t.legal}</h5>
           <Link to="/terminos">{t.terms}</Link>
           <Link to="/privacidad">{t.privacy}</Link>
           <Link to="/cookies">{t.cookies}</Link>
-          <a href="#">{t.notice}</a>
+          <Link to="/terminos#identificacion">{t.notice}</Link>
         </div>
       </div>
       <div className="foot-bottom">
