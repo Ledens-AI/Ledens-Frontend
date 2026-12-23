@@ -69,7 +69,7 @@ const TXT = {
     artTitle: <>Empieza tu reforma <em>con todo claro</em> desde el primer día.</>,
     artLead: 'Tu cuenta te da acceso al panel de cliente: presupuesto, calendario, fotos de obra y chat directo con tu jefe de obra.',
     benefits: [
-      ['Presupuesto cerrado en 24 h', 'Sin sorpresas: lo que firmas es lo que pagas.'],
+      ['Presupuesto detallado', 'Por escrito y antes de empezar la obra.'],
       ['Seguimiento semanal', 'Fotos y avance de obra en tu móvil.'],
       ['Un interlocutor único', 'Hablas siempre con la misma persona.'],
     ],
@@ -106,7 +106,7 @@ const TXT = {
     artTitle: <>Start your renovation <em>with everything clear</em> from day one.</>,
     artLead: 'Your account gives you access to the client area: quote, schedule, photos of the works and direct chat with your site manager.',
     benefits: [
-      ['Fixed-price quote in 24 h', 'No surprises: what you sign is what you pay.'],
+      ['Itemised quote', 'In writing, before work starts.'],
       ['Weekly updates', 'Photos and progress of the works on your phone.'],
       ['A single point of contact', 'You always talk to the same person.'],
     ],

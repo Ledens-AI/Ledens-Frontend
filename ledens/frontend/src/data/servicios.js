@@ -33,7 +33,7 @@ export const SERVICIOS = [
     ],
     cta: {
       title:    ['¿Necesitas tirar ', { em: 'una pared o alicatar?' }],
-      subtitle: 'Trabajamos con plásticos, aspirador industrial y entrega impecable. Presupuesto cerrado en 24 h.',
+      subtitle: 'Trabajamos con plásticos, aspirador industrial y entrega impecable. Presupuesto detallado por escrito.',
     },
   },
 
@@ -55,7 +55,7 @@ export const SERVICIOS = [
       { t: 'Iluminación técnica',      s: 'Focos empotrables, tiras LED y circuitos independientes regulables.' },
       { t: 'Puntos de recarga VE',     s: 'Wallbox monofásicos y trifásicos en garaje o plaza de parking.' },
       { t: 'Domótica y automatización',s: 'Control de persianas, calefacción y seguridad integrados en app.' },
-      { t: 'Certificado y legalización',s: 'Tramitamos el boletín ante Endesa/distribuidora y entregamos copia en 24 h.' },
+      { t: 'Certificado y legalización',s: 'Tramitamos el boletín ante Endesa/distribuidora y te entregamos copia.' },
     ],
     casos: [
       { tag: 'Piso · Teatinos',        title: 'Reforma eléctrica completa', body: 'Nuevo cuadro, 34 puntos de luz y 12 enchufes con circuitos independientes. 80 m².', imgKey: 'tilos23' },
@@ -64,7 +64,7 @@ export const SERVICIOS = [
     ],
     cta: {
       title:    ['¿Tu instalación tiene ', { em: 'más de 20 años?' }],
-      subtitle: 'La revisamos gratis en tu visita técnica. Presupuesto cerrado en 24 h, obra en 48 h.',
+      subtitle: 'La revisamos en tu visita técnica y te preparamos un presupuesto detallado.',
     },
   },
 
@@ -86,7 +86,7 @@ export const SERVICIOS = [
       { t: 'Baños completos',          s: 'Plato de ducha empotrado, mampara, inodoro suspendido y mueble a medida.' },
       { t: 'Instalación de calefacción',s: 'Caldera de condensación, suelo radiante y radiadores de bajo consumo.' },
       { t: 'Aerotermia y ACS solar',   s: 'Bombas de calor para agua caliente sanitaria y apoyo a calefacción.' },
-      { t: 'Desatascos industriales',  s: 'Hidro-jetting, cámara de inspección y repaso de bajantes en 24 h.' },
+      { t: 'Desatascos industriales',  s: 'Hidro-jetting, cámara de inspección y repaso de bajantes.' },
     ],
     casos: [
       { tag: 'Baño · Tilos 57',        title: 'Baño con ducha de obra',    body: 'Sustitución completa de instalación. Ducha de obra con mampara de cristal y microcemento.', imgKey: 'tilos05' },
@@ -95,7 +95,7 @@ export const SERVICIOS = [
     ],
     cta: {
       title:    ['¿Tienes una fuga o ', { em: 'quieres renovar el baño?' }],
-      subtitle: 'Visita técnica gratis. Presupuesto cerrado en 24 h y equipo trabajando en 48 h.',
+      subtitle: 'Visita técnica sin compromiso y presupuesto detallado por escrito.',
     },
   },
 
@@ -125,7 +125,7 @@ export const SERVICIOS = [
       { tag: 'Oficina · Teatinos',     title: 'Cassette de conductos',      body: '5 zonas de 40 m² controladas por termostatos KNX. Instalación en falso techo existente.', imgKey: 'tilos23' },
     ],
     cta: {
-      title:    ['Presupuesto de ', { em: 'climatización cerrado en 24 h.' }],
+      title:    ['Presupuesto de ', { em: 'climatización por escrito.' }],
       subtitle: 'Incluye equipo, instalación y puesta en marcha. Sin coste oculto de refrigerante ni conexionado.',
     },
   },
@@ -138,7 +138,7 @@ export const SERVICIOS = [
     menuDesc: 'Tabiques, techos y armarios',
     hero: {
       eyebrow: 'Pladur · Málaga',
-      title:   ['Paredes nuevas ', { em: 'sin obra\nsucia' }, ' y con garantía de 2 años.'],
+      title:   ['Paredes nuevas ', { em: 'sin obra\nsucia' }, '.'],
       lead:    'Tabiquería, trasdosados, techos continuos y armarios empotrados. Trabajo limpio, plazo fijo y precio que no varía.',
       imgKey:  'tilos03',
     },
@@ -157,7 +157,7 @@ export const SERVICIOS = [
     ],
     cta: {
       title:    ['¿Quieres ', { em: 'redistribuir o mejorar el aislamiento?' }],
-      subtitle: 'Visita técnica sin compromiso. Presupuesto cerrado en 24 h. Inicio de obra en 48 h.',
+      subtitle: 'Visita técnica sin compromiso y presupuesto detallado por escrito.',
     },
   },
 
@@ -170,7 +170,7 @@ export const SERVICIOS = [
     hero: {
       eyebrow: 'Carpintería · Málaga',
       title:   ['Puertas, armarios y ', { em: 'madera a medida' }, '\nque dura décadas.'],
-      lead:    'Fabricamos e instalamos carpintería de madera maciza, lacada y de melamina. Armarios empotrados, puertas de paso y tarimas de roble.',
+      lead:    'Instalamos carpintería de madera maciza, lacada y de melamina. Armarios empotrados, puertas de paso y tarimas de roble.',
       imgKey:  'img1641',
     },
     bullets: [
@@ -188,7 +188,7 @@ export const SERVICIOS = [
     ],
     cta: {
       title:    ['¿Qué pieza de ', { em: 'madera necesitas?' }],
-      subtitle: 'Te hacemos una propuesta con planos en 24 h. Fabricación propia, garantía de 2 años.',
+      subtitle: 'Te preparamos una propuesta a medida tras ver el espacio.',
     },
   },
 ];

@@ -28,12 +28,12 @@ captureLanding();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <I18nProvider>
-      <AuthProvider>
-        <BrowserRouter>
+    <BrowserRouter>
+      <I18nProvider>
+        <AuthProvider>
           <App />
-        </BrowserRouter>
-      </AuthProvider>
-    </I18nProvider>
+        </AuthProvider>
+      </I18nProvider>
+    </BrowserRouter>
   </React.StrictMode>
 );

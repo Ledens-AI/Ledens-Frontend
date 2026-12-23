@@ -140,8 +140,11 @@ All `/api/auth/*` routes return `503` if `DATABASE_URL` isn't set (production, u
 
 ### Contact endpoint payload
 ```json
-{ "name": "string (required)", "phone": "string (required)", "email": "string (optional)", "message": "string (optional, max 2000)" }
+{ "name": "string (required)", "phone": "string (required)", "email": "string (optional)", "message": "string (optional, max 2000)",
+  "propertyType": "piso|chalet|unifamiliar|otro", "municipality": "string (max 80)", "area": "m², 1-10000",
+  "budget": "menos_10k|10k_20k|20k_35k|35k_50k|mas_50k|no_se", "startDate": "YYYY-MM-DD" }
 ```
+The project fields are optional in the API (the form requires all but the date). Each lead is stored with an internal `qualification` from its budget band (`en_rango` = 20,000–50,000 €, the commercial target; never returned to the visitor nor announced on the site). Tests: `test/contact.test.js`.
 
 ### Environment variables (production)
 | Variable | Value | Source |
@@ -321,11 +324,15 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
 | `/cookies` | `CookiesPage` | Cookie policy |
 | `*` | `LandingPage` | Fallback |
 
+### Positioning and claims
+- Landing: full home renovations (flats, villas, family houses) in Málaga province and Marbella, ES/EN; construction is a complementary service (FAQ and footer only).
+- Do not publish: 24 h quote / 48 h start promises, the late-delivery penalty, a usual price range, or testimonials, guarantees and commitments nobody has verified. `index.html`'s title and description must match `PAGES['/']` in `lib/pageSeo.js` (test).
+
 ### SEO (technical)
 - Canonical domain: `https://ledens.es`. `index.html` sends `www.ledens.es` there in the browser, keeping path, query and fragment — **provisional**: Azure's default-domain 301 would also redirect the `azurestaticapps.net` host that the Logic Apps and the deploy health check call, so those must be migrated first.
 - `src/lib/pageSeo.js` holds each public page's title and description (ES/EN), the private paths and the sitemap paths; `components/RouteSeo.jsx` applies them (`noindex` on private and unknown addresses). **A new route in `App.jsx` must be added there** (`test/swa-config.test.js` fails otherwise); a new private one also needs a `/x*` rule with `X-Robots-Tag: noindex` in `staticwebapp.config.json` (never `/x/*` as well: Azure rejects the whole deploy because `/x*` already covers it; the local SWA emulator does not check this). `noindex` never controls access.
 - `public/robots.txt` blocks nothing (private pages must be crawlable for their `noindex` to be seen); it names `/sitemap.xml` (written by the build) and `/api/inmuebles/sitemap.xml` (published properties, from the backend).
-- After a deploy: `node ledens/frontend/scripts/smoke-seo.mjs https://ledens.es`.
+- After a deploy: `node ledens/frontend/scripts/smoke-seo.mjs https://ledens.es`. It also checks the `/assets` every public page asks for and renders them in Chromium (H1, content, canonical; needs Playwright, else `--sin-render`). The whole public content and canonical depend on that JavaScript: if a crawler cannot fetch it, it sees a blank page.
 
 ### Rendimiento de la web pública
 - **Fotos:** los originales están en `src/images`; la web usa las variantes AVIF/WebP de `src/images/opt` (640/960/1600 y recortes verticales para móvil), generadas con `scripts/optimizar-imagenes.mjs` (`npm i --no-save sharp`; versionadas). Se pintan con `<Foto>` (`components/Foto.jsx`): `prioridad="alta"` para la que puede ser el LCP (nunca en diferido); el resto no se pide hasta estar a 300 px de la pantalla. El carrusel solo descarga la primera al entrar.
@@ -339,7 +346,7 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
   - Public API: `window.LedensCookies = { open, close, get, reset }`
   - Saves preferences to `localStorage` key `ledens.cookieConsent.v1`
 - `LeadModal` — contact form, opens on CTA clicks, posts to `/api/contact`
-- **Language (ES / EN)** — `src/i18n/I18nContext.jsx` (`I18nProvider` in `main.jsx`, `useI18n()`, `useT(DICT)`), no library. Each component keeps its own `{ es, en }` dictionary next to its JSX; legal pages have their English text in `components/legal/*En.jsx`, services in `data/servicios.en.js`, the client area in `plataforma/i18n.js` and `plataforma/obras/i18n.js`. `LangSwitch` sits in `Header`, `/registro` and the `/plataforma` top bar — there only in the client panel (also «Ver panel» Cliente); the admin and jefe de obra panels render through `LangOverride lang="es"`, so they never mix in English. Choice saved in `localStorage` `ledens.lang.v1` (first visit: browser language, Spanish unless it is English); `<html lang>` and the title follow it. Backend errors are Spanish: `i18n/apiErrors.js` maps the client-visible ones. Admin panel, jefe de obra screens and Gestión financiera are Spanish-only.
+- **Language (ES / EN)** — `src/i18n/I18nContext.jsx` (`I18nProvider` in `main.jsx`, `useI18n()`, `useT(DICT)`), no library. Each component keeps its own `{ es, en }` dictionary next to its JSX; legal pages have their English text in `components/legal/*En.jsx`, services in `data/servicios.en.js`, the client area in `plataforma/i18n.js` and `plataforma/obras/i18n.js`. `LangSwitch` sits in `Header`, `/registro` and the `/plataforma` top bar — there only in the client panel (also «Ver panel» Cliente); the admin and jefe de obra panels render through `LangOverride lang="es"`, so they never mix in English. Choice saved in `localStorage` `ledens.lang.v1`. Without a saved choice (`lib/lang.js`): public pages are Spanish whatever the browser says (until each language has its own URLs), private ones (`PRIVATE_PATHS`) follow the browser (Spanish unless it is English); `<html lang>` and the title follow it. Backend errors are Spanish: `i18n/apiErrors.js` maps the client-visible ones. Admin panel, jefe de obra screens and Gestión financiera are Spanish-only.
 
 - **Phones (designed on an iPhone 15, 393×852)** — below 900px `/plataforma`'s sidebar is a drawer opened with ☰ from the top bar (`navOpen` in `Plataforma.jsx`; `.plat-aside` / `.plat-backdrop` / `.plat-menu-btn` in `plataforma.css`; any `go()` or Escape closes it), the top bar keeps only the current crumb and the notifications panel fits the screen; the design's inline two-column grids carry `.plat-cols` / `.plat-cols-4` to stack. Below 600px `finanzas.css` puts figures two by two, lets tables scroll sideways at their natural height (no inner vertical box) with a 640px floor, and fits dialogs/drawers to `100dvh`; the lines of a presupuesto and of an obra en curso (`.obr-linecards` in `Detalle.jsx`, labels from `data-label`) become one card per partida so «Actualizar avance» works with one thumb. Every text field is 16px on phones (`app.css`, `plataforma.css`): iOS zooms into smaller ones on focus. Check a change with Playwright's `devices['iPhone 15']`: `document.documentElement.scrollWidth` must stay 393.
 

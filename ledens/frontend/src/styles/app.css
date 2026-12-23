@@ -208,7 +208,7 @@
   color: rgba(255,255,255,0.88);
   max-width: 520px; margin: 0 0 30px;
 }
-.hero-cta-row { display: flex; gap: 12px; flex-wrap: nowrap; margin-bottom: 30px; }
+.hero-cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 30px; }
 .hero-trust {
   display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
   color: rgba(255,255,255,0.85); font-size: 13.5px;
@@ -405,18 +405,6 @@ section.band { padding: 110px clamp(24px, 4vw, 64px); }
 .cell-caption .r { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.85); font-weight: 700; }
 .cell-caption .l { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin-top: 2px; }
 
-/* Testimonios */
-.testis-band { background: #fff; }
-.testis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
-.testi { background: #FBFAF7; border: 1px solid rgba(12,6,43,0.06); border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
-.testi .stars { color: #F1A33D; font-size: 16px; letter-spacing: 2px; }
-.testi blockquote { font-size: 16px; line-height: 1.6; color: var(--ledens-navy); margin: 0; letter-spacing: -0.005em; }
-.testi-author { display: flex; align-items: center; gap: 12px; margin-top: auto; }
-.testi-av { width: 40px; height: 40px; border-radius: 50%; background: var(--ledens-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
-.testi-av.p { background: var(--ledens-pink); }
-.testi-av.t { background: var(--ledens-teal-600); }
-.testi-name { font-weight: 600; font-size: 14px; color: var(--ledens-navy); }
-.testi-meta { font-size: 12.5px; color: var(--fg3); margin-top: 2px; }
 
 /* FAQ */
 .faq-band { background: #FBFAF7; }
@@ -478,19 +466,23 @@ footer { background: var(--ledens-navy); color: rgba(255,255,255,0.8); padding: 
 .modal {
   background: #fff; border-radius: 18px; padding: 32px;
   width: 100%; max-width: 460px;
+  max-height: calc(100dvh - 48px); overflow-y: auto;
   box-shadow: 0 24px 60px rgba(12,6,43,0.4);
 }
 .modal h3 { color: var(--ledens-navy); margin: 0 0 8px; }
 .modal p { color: var(--fg2); margin: 0 0 18px; font-size: 14px; }
 .modal label { display: block; font-size: 13px; font-weight: 600; color: var(--ledens-navy); margin-bottom: 6px; }
-.modal input, .modal textarea {
+.modal input, .modal select, .modal textarea {
   width: 100%; font-family: inherit; font-size: 15px;
   padding: 10px 14px; border-radius: 10px;
   border: 1px solid rgba(12,6,43,0.15); margin-bottom: 14px;
   outline: none; transition: border-color 160ms var(--ease);
 }
-.modal input:focus, .modal textarea:focus { border-color: var(--ledens-blue); }
+.modal input:focus, .modal select:focus, .modal textarea:focus { border-color: var(--ledens-blue); }
+.modal select, .modal input[type="date"] { background: #fff; min-height: 42px; min-width: 0; }
 .modal textarea { resize: vertical; min-height: 80px; }
+/* iOS amplía la página al enfocar un campo de menos de 16px. */
+@media (max-width: 600px) { .modal input, .modal select, .modal textarea { font-size: 16px; } }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
 .modal-success { background: var(--ledens-teal-050); color: var(--ledens-teal-700); padding: 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
 .modal-error { background: #FBE5E5; color: #B83C3C; padding: 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
@@ -561,7 +553,7 @@ footer { background: var(--ledens-navy); color: rgba(255,255,255,0.8); padding: 
   }
   /* ---- end mobile hero ---- */
 
-  .pilares, .testis, .proc-grid, .faq-grid { grid-template-columns: 1fr; gap: 20px; }
+  .pilares, .proc-grid, .faq-grid { grid-template-columns: 1fr; gap: 20px; }
   .problema-grid { grid-template-columns: 1fr 1fr; }
   .promise-inner { grid-template-columns: repeat(2, 1fr); gap: 20px; }
   .promise-item + .promise-item::before { display: none; }
@@ -614,6 +606,11 @@ footer { background: var(--ledens-navy); color: rgba(255,255,255,0.8); padding: 
   .hdr-ctas .hdr-user .btn { width: auto; }
   .hdr-ctas .hdr-logout { width: 40px; flex: none; }
   .btn-lg { height: 50px; padding: 0 14px; font-size: 14px; }
+  /* La llamada principal es larga: en el hero va a lo ancho, con la secundaria debajo. */
+  .hero-cta-row { grid-template-columns: 1fr; }
+  .hero-cta-row .btn-lg, .cta-row .btn-lg, .svc-hero-ctas .btn-lg {
+    height: auto; min-height: 50px; padding-block: 8px; white-space: normal; text-align: center; line-height: 1.25;
+  }
   .btn-sm { padding: 0 10px; font-size: 11.5px; }
   /* Hide the "655 638 219" tail on mobile so the button label still fits two-up */
   .cta-row .btn .long-label { display: none; }
