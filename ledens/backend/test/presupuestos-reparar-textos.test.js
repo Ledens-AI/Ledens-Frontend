@@ -7,7 +7,7 @@ import { PresupuestosService } from '../src/presupuestos/service.js';
 import { folderStorage } from '../src/obras/storage.js';
 import { readBudgetPdf } from '../src/presupuestos/pdf.js';
 import { repararTextosDesdePdf, runRepararTextosOnce } from '../src/presupuestos/repararTextos.js';
-import { celdasArriba, PARTIDAS_CELDAS_ARRIBA } from './fixtures/pdf-celdas-arriba.js';
+import { celdasArriba, celdasCentradas, PARTIDAS_CELDAS_ARRIBA, PARTIDAS_CELDAS_CENTRADAS } from './fixtures/pdf-celdas-arriba.js';
 import { capituloEnDosLineas } from './fixtures/pdf-capitulo-en-dos-lineas.js';
 // A budget PDF whose cells are aligned to the top (Gracia, El Palo): read as
 // the PDF says, and the names and descriptions the old reader misplaced
@@ -41,7 +41,8 @@ before(async () => {
   obra = (await new PresupuestosService(pool, admin).create({ title: 'Reforma', vatRate: '21', clientId: cliente.id, jefeId: admin.id, chapters })).id;
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'reparar-textos-'));
   storage = folderStorage(dir);
-  const docs = [['00000000-0000-4000-8000-000000000001', pdf, 'Presupuesto.pdf'], ['00000000-0000-4000-8000-000000000002', await capituloEnDosLineas(), 'Otro.pdf']];
+  const docs = [['00000000-0000-4000-8000-000000000001', pdf, 'Presupuesto.pdf'], ['00000000-0000-4000-8000-000000000002', await capituloEnDosLineas(), 'Otro.pdf'],
+    ['00000000-0000-4000-8000-000000000003', await celdasCentradas(), 'Centrado.pdf']];
   for (const [id, bytes, name] of docs) {
     await storage.put(`${obra}/${id}`, bytes, 'application/pdf');
     await db.query(`INSERT INTO obra_archivos (id, presupuesto_id, kind, storage_key, mime, size_bytes, sha256, original_name, taken_on, uploaded_by)
@@ -63,10 +64,30 @@ test('top-aligned cells: every line of a cell belongs to the partida above, and 
   assert.equal((await readBudgetPdf(await capituloEnDosLineas())).topAligned, undefined);
 });
 
+test('cells centred on their figures are not taken for top-aligned when the first partida of each chapter fits on one line', async () => {
+  const centred = await celdasCentradas();
+  const now = await readBudgetPdf(centred);
+  assert.equal(now.topAligned, undefined, 'a three-line name has a line above its figures as far as the one below');
+  assert.deepEqual(flat(now), PARTIDAS_CELDAS_CENTRADAS);
+  assert.deepEqual(flat(await readBudgetPdf(centred, { legacy: true })), PARTIDAS_CELDAS_CENTRADAS, 'read exactly as before');
+});
+
+test('a PDF that cannot be downloaded leaves the repair for the next start; one that is gone is skipped', async () => {
+  const before = await stored();
+  const failing = (fail) => ({ ...storage, async get(key) { const e = fail(key); if (e) throw e; return storage.get(key); } });
+  const flaky = failing((key) => key.endsWith('1') && Object.assign(new Error('timeout'), { statusCode: 503 }));
+  await assert.rejects(runRepararTextosOnce(pool, { storage: flaky, log: () => {} }), /no se pudieron descargar 1 PDF de obra \(Presupuesto\.pdf\)/);
+  assert.equal((await db.query("SELECT count(*)::int n FROM mantenimientos WHERE name = 'textos-partida-pdf-2'")).rows[0].n, 0, 'not marked as done');
+  assert.deepEqual(await stored(), before);
+  const gone = failing((key) => key.endsWith('2') && Object.assign(new Error('no such file'), { code: 'ENOENT' }));
+  const sim = await repararTextosDesdePdf(pool, { storage: gone, simulate: true, log: () => {} });
+  assert.deepEqual([sim.leidos, sim.cambios.length, sim.fallidos], [1, 3, []]); // the team has not edited the third one yet
+});
+
 test('names and descriptions are restored from the obra PDF, once, audited, and what the team wrote stays', async () => {
   await db.query(`UPDATE presupuesto_partidas SET name = 'Instalación de enchufes de cocina' WHERE quantity = 6`); // written by the team
   const sim = await repararTextosDesdePdf(pool, { storage, simulate: true, log: () => {} });
-  assert.equal(sim.leidos, 1, 'the centred PDF is not re-read');
+  assert.equal(sim.leidos, 1, 'the centred PDFs are not re-read');
   assert.equal(sim.cambios.length, 2);
   assert.notDeepEqual(await stored(), PARTIDAS_CELDAS_ARRIBA, 'simulating changes nothing');
 

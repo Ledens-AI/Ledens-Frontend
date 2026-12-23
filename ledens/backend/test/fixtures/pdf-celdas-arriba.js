@@ -47,3 +47,44 @@ export const PARTIDAS_CELDAS_ARRIBA = [
   ['SIN PARTIDA', 'Instalación eléctrica en cocina (horno, vitrocerámica y campana)', 'Puntos de toma de corriente para los electrodomésticos, con cajas y cableado.'],
   ['PA-022', 'Montaje de puntos de luz', 'Montaje y conexionado de puntos de luz.'],
 ];
+
+// The same columns with every cell centred on its figures, where the first
+// partida of each chapter fits on one line: no text between a chapter row and
+// its first figures, as in a top-aligned table, but a three-line name has a
+// line above its figures as well as below. Read by proximity, as always.
+export async function celdasCentradas() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([842, 595]);
+  const size = 8, width = (s) => font.widthOfTextAtSize(s, size);
+  const t = (s, x, y) => page.drawText(s, { x, y, size, font });
+  const X = { chapter: 30, code: 95, name: 162, desc: 250, unit: 450, qty: 640, price: 690, total: 760, end: 830 };
+  const centred = (s, from, to, y) => t(s, (from + to) / 2 - width(s) / 2, y);
+  centred('Capítulo', X.chapter, X.code, 520); centred('Código', X.code, X.name, 520); centred('Partida', X.name, X.desc, 520);
+  centred('Descripción', X.desc, X.unit, 520); centred('Unidad', X.unit, X.qty, 520); centred('Cantidad', X.qty, X.price, 520);
+  centred('Precio unitario', X.price, X.total, 520); centred('Importe con IVA', X.total, X.end, 520);
+  const row = (y, { chapter, code, name, desc, unit, qty, price, total } = {}) => {
+    if (chapter) t(chapter, X.chapter + 2, y); if (code) centred(code, X.code, X.name, y);
+    if (name) t(name, X.name + 2, y); if (desc) t(desc, X.desc + 2, y); if (unit) centred(unit, X.unit, X.qty, y);
+    if (qty) centred(qty, X.qty, X.price, y); if (price) t(price, X.total - 4 - width(price), y); if (total) t(total, X.end - 4 - width(total), y);
+  };
+  const figures = (qty, price, total) => ({ unit: 'ud', qty, price, total });
+  row(500, { chapter: '1. Albañilería', desc: 'Subtotal de partidas CONFIRMADAS', total: '300,00 €' });
+  row(485, { chapter: '1. Albañilería', code: 'PA-001', name: 'Partida A', desc: 'Descripción de la partida A.', ...figures('1', '100,00 €', '100,00 €') });
+  row(468, { name: 'Primera línea B' });
+  row(458, { chapter: '1. Albañilería', code: 'PA-002', name: 'Centro B', desc: 'Descripción de la partida B.', ...figures('2', '100,00 €', '200,00 €') });
+  row(448, { name: 'Última línea B' });
+  row(425, { chapter: '2. Pintura', desc: 'Subtotal de partidas CONFIRMADAS', total: '150,00 €' });
+  row(410, { chapter: '2. Pintura', code: 'PA-003', name: 'Partida C', desc: 'Descripción de la partida C.', ...figures('1', '50,00 €', '50,00 €') });
+  row(393, { name: 'Primera línea D' });
+  row(383, { chapter: '2. Pintura', code: 'PA-004', name: 'Centro D', desc: 'Descripción de la partida D.', ...figures('1', '100,00 €', '100,00 €') });
+  row(373, { name: 'Última línea D' });
+  t('Página 1 de 1', 400, 40);
+  return Buffer.from(await doc.save());
+}
+export const PARTIDAS_CELDAS_CENTRADAS = [
+  ['PA-001', 'Partida A', 'Descripción de la partida A.'],
+  ['PA-002', 'Primera línea B Centro B Última línea B', 'Descripción de la partida B.'],
+  ['PA-003', 'Partida C', 'Descripción de la partida C.'],
+  ['PA-004', 'Primera línea D Centro D Última línea D', 'Descripción de la partida D.'],
+];

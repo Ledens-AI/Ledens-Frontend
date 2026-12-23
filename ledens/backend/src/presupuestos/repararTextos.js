@@ -36,17 +36,24 @@ async function readings(buffer) {
 // As the editor saved them (pdfDraft): name ≤ 300, description ≤ 4000.
 const texts = (i) => ({ name: i.name.slice(0, 300), description: (i.description || '').slice(0, 4000) });
 const same = (x, y) => norm(x) === norm(y);
+// A document whose file is gone stays gone: it is skipped. Any other storage
+// error (a timeout, a permission) is retried at the next start.
+const missing = (e) => e?.code === 'ENOENT' || e?.statusCode === 404 || e?.code === 'BlobNotFound';
 const changed = (p) => !same(p.old.name, p.now.name) || !same(p.old.description, p.now.description);
 
 export async function repararTextosDesdePdf(pool, { storage = getStorage(), simulate = false, log = console.log } = {}) {
-  const out = { pdfs: 0, leidos: 0, cambios: [] };
+  const out = { pdfs: 0, leidos: 0, cambios: [], fallidos: [] };
   if (!storage) { log('[reparar-textos] sin almacenamiento de archivos de obra: nada que releer'); return out; }
   const files = (await pool.query(`SELECT a.id, a.presupuesto_id obra_id, a.storage_key, a.original_name FROM obra_archivos a
                                    WHERE a.kind = 'documento' AND a.deleted_at IS NULL ORDER BY a.uploaded_at`)).rows;
   for (const f of files) {
     out.pdfs++;
-    let pairs;
-    try { pairs = await readings(await bytes(storage, f.storage_key)); } catch { pairs = null; }
+    let buffer;
+    try { buffer = await bytes(storage, f.storage_key); } catch (e) {
+      if (missing(e)) { log(`[reparar-textos] «${f.original_name}» ya no está en el almacenamiento: se omite`); continue; }
+      out.fallidos.push(f.original_name); log(`[reparar-textos] no se pudo descargar «${f.original_name}»: ${e.message}`); continue;
+    }
+    const pairs = await readings(buffer); // null: not a budget, not top-aligned or unreadable
     if (!pairs) continue;
     out.leidos++;
     if (!pairs.some(changed)) continue; // read the same both ways: nothing was misplaced
@@ -74,6 +81,10 @@ export async function repararTextosDesdePdf(pool, { storage = getStorage(), simu
   }
   log(`[reparar-textos] ${out.pdfs} PDF, ${out.leidos} presupuestos leídos, ${out.cambios.length} partidas ${simulate ? 'por corregir' : 'corregidas'}`);
   for (const c of out.cambios) log(`  ${c.ref}: «${c.from}» → «${c.to}»${c.description ? ' (+ descripción)' : ''}`);
+  // Not done while a PDF could not be read from storage: the next start tries
+  // again (what was corrected no longer matches the old reading, so nothing is
+  // corrected or audited twice).
+  if (out.fallidos.length) throw new Error(`no se pudieron descargar ${out.fallidos.length} PDF de obra (${out.fallidos.join(', ')})`);
   return out;
 }
 

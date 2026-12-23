@@ -171,6 +171,26 @@ function topAligned(parsed) {
       openings++;
       if (rows.some((r) => loose(r) && r.y < s && r.y > next.y)) return false;
     }
+    // A cell centred on its figures puts its lines symmetrically around them:
+    // the nearest line above a line item is as far as the nearest below
+    // (one leading). Top-aligned, the line above is the end of the item
+    // before, wherever its row ends. Checked for every item after the first of
+    // its chapter, so a centred table is not taken for a top-aligned one when
+    // the first item of every chapter fits on one line. Lines between two
+    // items also run on from the upper one without a break.
+    const lowest = (r) => r.chapterHeader || r.anchor;
+    for (let i = 1; i < anchors.length; i++) {
+      const a = anchors[i - 1], b = anchors[i];
+      const between = rows.filter((r) => r.y < a.y && r.y > b.y);
+      if (between.some((r) => r.chapterHeader)) continue;
+      const ys = [a.y, ...between.filter(loose).map((r) => r.y).sort((x, y) => y - x)];
+      if (ys.length < 2) continue;
+      const gaps = ys.slice(1).map((y, k) => ys[k] - y);
+      if (gaps.slice(1).some((g) => g > gaps[0] + Math.max(1, gaps[0] * 0.15))) return false;
+      const stop = rows.find((r) => r.y < b.y && lowest(r));
+      const below = rows.filter((r) => loose(r) && r.y < b.y && (!stop || r.y > stop.y)).sort((x, y) => y.y - x.y)[0];
+      if (below && Math.abs((ys[ys.length - 1] - b.y) - (b.y - below.y)) <= 0.3) return false;
+    }
     wraps += rows.filter((r) => loose(r) && r.y > anchors[anchors.length - 1].y).length;
   }
   return openings >= 2 && wraps > 0;
@@ -242,8 +262,9 @@ function columnFor(cols, c, starts) {
 }
 
 // `legacy`: read as before 21 Dec 2026 — every column by its header's centre
-// and every text line by proximity. Only repararTextos.js uses it, to
-// recognise what that reading saved.
+// and every text line by proximity: how every table that is not top-aligned
+// is still read, and what repararTextos.js compares with to recognise what
+// that reading saved.
 function fromText(pages, fullText, { legacy = false } = {}) {
   let header = null;
   const records = [];
@@ -284,6 +305,10 @@ function fromText(pages, fullText, { legacy = false } = {}) {
     parsed.push({ rows, anchors, own });
   }
   const top = !legacy && topAligned(parsed);
+  // Text placed by where its column starts is for top-aligned tables only:
+  // any other table is read exactly as before (text centred across its
+  // column, for one, starts anywhere).
+  if (!legacy && !top) return fromText(pages, fullText, { legacy: true });
   for (const { rows, anchors } of parsed) {
     // Text lines: a name or description belongs to the line item whose figures
     // are nearest, however long it is (cells are centred on their figures) —
