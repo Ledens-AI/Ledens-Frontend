@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { HERRAMIENTAS, anthropicTools, runTool } from './herramientas.js';
 import { isUuid } from '../presupuestos/service.js';
+import { asistenteModel } from '../ai/models.js';
 
 // Asistente IA de Ledens: a chat (admins and jefes de obra) that answers
 // questions from the application's data — «¿Hemos comprado el aire
@@ -22,7 +23,6 @@ export class AsistenteError extends Error {
 }
 const fail = (status, message) => { throw new AsistenteError(status, message); };
 
-export const asistenteModel = () => process.env.ASISTENTE_MODEL || 'claude-opus-5-5';
 // Models that take output_config.effort, and those with server-side refusal
 // fallbacks (beta: on a policy decline the API re-runs the request on a fallback
 // model chosen by the refusal's category). Anything else is called plainly.

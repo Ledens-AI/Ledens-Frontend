@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { PartidaAgenteService, partidaAgenteModel } from '../src/presupuestos/partidaAgente.js';
+import { PartidaAgenteService } from '../src/presupuestos/partidaAgente.js';
+import { partidaAgenteModel } from '../src/ai/models.js';
 import { resetSyncCache } from '../src/presupuestos/materiales.js';
 
 // Agente que crea partidas (src/presupuestos/partidaAgente.js, migration 055). The model is a
@@ -95,7 +96,7 @@ test('only an admin, with a configured client, can start it; the text is checked
   await assert.rejects(svc(admin, ok).start({ texto: '  ' }), { status: 400 });
   await assert.rejects(svc(admin, ok).start({ texto: 'Alicatado', unidad: 'x'.repeat(30) }), { status: 400 });
   assert.equal(ok.calls.length, 0);
-  assert.equal(partidaAgenteModel(), 'claude-opus-5-5');
+  assert.equal(partidaAgenteModel(), 'claude-haiku-5-5');
 });
 
 let draftId;
@@ -129,9 +130,9 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
 
   // What was sent: the model, the web search localised in Málaga, effort and fallbacks, our tools.
   const first = client.calls[1];
-  assert.equal(first.model, 'claude-opus-5-5');
+  assert.equal(first.model, 'claude-haiku-5-5');
   assert.deepEqual(first.output_config, { effort: 'high' });
-  assert.equal(first.fallbacks, 'default');
+  assert.equal(first.fallbacks, undefined);
   const web = first.tools.find((t) => t.name === 'web_search');
   assert.equal(web.type, 'web_search_20260318');
   assert.equal(web.user_location.city, 'Málaga');

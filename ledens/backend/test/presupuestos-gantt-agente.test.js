@@ -118,7 +118,7 @@ test('with one cuadrilla, tasks the model left in parallel are chained so the pl
   await P(jefe).schedule(d.id, { startDate: '2026-11-09' });
   // The model only links pintura after tabique; demolición and tabique would still start together.
   let prompt = '';
-  const anthropic = { messages: { create: async (req) => { prompt = req.messages[0].content[0].text; return { content: [{ type: 'tool_use', name: 'proponer_dependencias', input: { dependencias: [{ tarea: 3, predecesora: 2, tipo: 'FS', motivo: 'Se pinta tras el tabique' }] } }] }; } } };
+  const anthropic = { messages: { create: async (req) => { assert.equal(req.model, 'claude-haiku-5-5'); prompt = req.messages[0].content[0].text; return { content: [{ type: 'tool_use', name: 'proponer_dependencias', input: { dependencias: [{ tarea: 3, predecesora: 2, tipo: 'FS', motivo: 'Se pinta tras el tabique' }] } }] }; } } };
   const proposal = await ganttAgenteDraft(jefe, p2, { db: pool, anthropic });
   assert.match(prompt, /1 cuadrilla/, 'the model is told the cuadrillas');
   assert.ok(proposal.nivelacion >= 1);

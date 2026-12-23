@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { PresupuestoError } from './service.js';
 import { loadCatalog, matchLines, unitLabel } from './catalog.js';
+import { presupuestosModel } from '../ai/models.js';
 
 // Turns the loose documentation of a client visit (notes typed by the jefe,
 // transcribed voice notes, photos, plans, provider quotes...) into a budget
@@ -21,7 +22,6 @@ export function agenteFromEnv() {
   return key ? new Anthropic({ apiKey: key }) : null;
 }
 
-export const MODEL = process.env.AGENTE_PRESUPUESTOS_MODEL || 'claude-sonnet-5-5';
 const MAX_FILES = 40;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -125,7 +125,7 @@ async function askAgent(anthropic, input) {
   // prompt's explicit instruction to always call it is what actually works
   // across models, at the cost of needing the fallback below.
   const r = await anthropic.messages.create({
-    model: MODEL, max_tokens: 8000, system: SYSTEM,
+    model: presupuestosModel(), max_tokens: 8000, system: SYSTEM,
     tools: [DRAFT_TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: contentBlocks(input) }],
   });

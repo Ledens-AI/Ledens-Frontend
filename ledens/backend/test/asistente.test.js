@@ -233,10 +233,11 @@ test('agente: busca el proyecto, consulta los costes y responde; guarda la conve
   assert.deepEqual(c.mensajes[1].pasos.map((p) => p.herramienta), ['buscar_proyectos', 'costes_proyecto']);
 
   const first = claude.calls[0];
-  assert.equal(first.model, 'claude-opus-5-5');
+  assert.equal(first.model, 'claude-haiku-5-5');
   assert.deepEqual(first.output_config, { effort: 'medium' });
-  assert.deepEqual(first.betas, ['server-side-fallback-2026-07-01']);
-  assert.equal(first.fallbacks, 'default');
+  // Haiku 5.5 has no server-side fallback: sending it would be refused.
+  assert.equal(first.betas, undefined);
+  assert.equal(first.fallbacks, undefined);
   assert.deepEqual(first.cache_control, { type: 'ephemeral' });
   assert.equal(first.tools.length, 9);
   assert.match(first.system[1].text, /lunes, 30 de noviembre de 2026 \(2026-11-30\)/);
@@ -361,7 +362,7 @@ test('rutas: /api/asistente y /api/mcp', async (t) => {
     let r = await json(await call('/asistente', { user: jefe }));
     assert.equal(r.status, 200);
     assert.equal(r.body.disponible, true);
-    assert.equal(r.body.modelo, 'claude-opus-5-5');
+    assert.equal(r.body.modelo, 'claude-haiku-5-5');
     r = await json(await call('/asistente/conversaciones', { user: jefe, method: 'POST', body: { texto: 'Hola' } }));
     assert.equal(r.status, 200);
     assert.equal(r.body.mensajes[1].texto, 'Hola, ¿en qué te ayudo?');

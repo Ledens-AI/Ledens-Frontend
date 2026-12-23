@@ -17,7 +17,7 @@ const BASE = [
 ].map(([code, cat, catName, name, def, unit, price, activa, sub, kw]) => ({ code, cat, catName, name, def, unit, price, activa, sub, kw }));
 
 function fakeAnthropic(input) {
-  return { messages: { create: async () => ({ content: [{ type: 'tool_use', name: 'registrar_borrador', input }] }) } };
+  return { messages: { create: async (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return { content: [{ type: 'tool_use', name: 'registrar_borrador', input }] }; } } };
 }
 // Same rounding agente.js applies when it takes the price straight from the base.
 const net = (priceIncl) => String(Math.round((priceIncl / 1.21) * 1e6) / 1e6);

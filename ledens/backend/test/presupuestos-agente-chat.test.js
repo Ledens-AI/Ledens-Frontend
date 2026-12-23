@@ -14,7 +14,7 @@ import { folderStorage } from '../src/obras/storage.js';
 
 function scriptedAnthropic(turns) {
   let i = 0;
-  return { messages: { create: async () => turns[Math.min(i++, turns.length - 1)] } };
+  return { messages: { create: async (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return turns[Math.min(i++, turns.length - 1)]; } } };
 }
 const toolUse = (id, name, input) => ({ content: [{ type: 'tool_use', id, name, input }] });
 const textReply = (text) => ({ content: [{ type: 'text', text }] });

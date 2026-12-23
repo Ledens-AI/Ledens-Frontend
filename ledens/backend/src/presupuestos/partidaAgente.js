@@ -7,6 +7,7 @@ import { MaterialesService, costeFila, resumenCoste, materialOut } from './mater
 import { appendToBase } from './propuestas.js';
 import { toolType, TOOLS } from './recetasIniciales.js';
 import { loadCatalog, rankSimilar, unitKey } from './catalog.js';
+import { partidaAgenteModel } from '../ai/models.js';
 import { echoable, EFFORT, FALLBACKS } from '../asistente/agente.js';
 
 // Agente que crea partidas («Partidas» → «Crear con el agente», admins).
@@ -35,7 +36,6 @@ import { echoable, EFFORT, FALLBACKS } from '../asistente/agente.js';
 // nada) o crear una nueva igualmente (la investigación sigue, sabiendo en qué debe distinguirse).
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 
-export const partidaAgenteModel = () => process.env.PARTIDAS_AGENTE_MODEL || 'claude-opus-5-5';
 // Versión de la búsqueda web de Claude (las `_20260318` filtran resultados con ejecución de
 // código, 4.6 o posterior); `web_search_20250305` es la básica de los modelos anteriores.
 const webSearchType = () => process.env.PARTIDAS_AGENTE_WEB_SEARCH || 'web_search_20260318';
