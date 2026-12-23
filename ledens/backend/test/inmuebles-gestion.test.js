@@ -114,6 +114,13 @@ before(async () => {
 });
 after(async () => { server?.close(); await db?.close(); await fs.rm(tmp, { recursive: true, force: true }); });
 
+// Lo único aleatorio de las respuestas públicas son los UUID (fotos y documentos) y las marcas de
+// tiempo: por azar pueden contener «777», «999» o «29610». Se quitan enteros, y solo con su forma
+// exacta, antes de buscar valores privados.
+const withoutRandom = (text) => text
+  .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '«uuid»')
+  .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\b/g, '«fecha»');
+
 // ── Migración del inmueble existente ─────────────────────────────────────────
 test('migration 064: the existing property keeps its id, slug, price, status, booking link and every contact, consent and visit', async () => {
   const now = (await q('SELECT * FROM marketing.properties WHERE slug = $1', [EXISTING]))[0];
@@ -606,7 +613,7 @@ test('privacy: nothing private or exact reaches the public API, SEO or media, an
 
   const slug = d2.property.slug;
   const detail = await pub(`/catalogo/${slug}`);
-  const everything = JSON.stringify([detail.body, (await pub('/catalogo')).body, await (await fetch(`${base}/api/inmuebles/seo/${slug}`)).text(), await (await fetch(`${base}/api/inmuebles/seo/${slug}?lang=en`)).text()]);
+  const everything = withoutRandom(JSON.stringify([detail.body, (await pub('/catalogo')).body, await (await fetch(`${base}/api/inmuebles/seo/${slug}`)).text(), await (await fetch(`${base}/api/inmuebles/seo/${slug}?lang=en`)).text()]));
   for (const secret of [...Object.values(SECRET), 'FINCA-77', '777', 'BLOQUE-9', 'PORTAL-8', 'PLANTA-7', 'PUERTA-6', '29610', '36.123456', '-4.654321', 'Calle Privada', 'Urb Secreta', 'Zona Alta',
     'Villa en Calle Privada 777', 'URL-INTERNA-CAL', 'EVENTO-123', 'ESCRITURA-SECRETA', 'DOSSIER-PRIVADO', 'INM-', '999']) {
     assert.ok(!everything.includes(secret), `se filtró «${secret}»`);
