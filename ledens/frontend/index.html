@@ -2,6 +2,12 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
+    <!-- PROVISIONAL: www → ledens.es, con ruta, query y fragmento, hasta que Azure haga el 301. -->
+    <script>
+      if (location.hostname === 'www.ledens.es') {
+        location.replace('https://ledens.es' + location.pathname + location.search + location.hash);
+      }
+    </script>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="description" content="Ledens · Reformas inteligentes en Málaga. Presupuesto cerrado en 24h, equipo trabajando en 48h." />
     <title>Ledens · Reformas inteligentes en Málaga — Presupuesto en 24h, obra en 48h</title>

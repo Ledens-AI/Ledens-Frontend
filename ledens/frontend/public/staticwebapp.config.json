@@ -23,47 +23,144 @@
     {
       "route": "/movil/",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/movil/index.html",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/movil/acceso*",
       "rewrite": "/movil/index.html",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/movil/admin*",
       "rewrite": "/movil/index.html",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/movil/jefe*",
       "rewrite": "/movil/index.html",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/movil/cliente*",
       "rewrite": "/movil/index.html",
       "headers": {
-        "cache-control": "no-cache"
+        "cache-control": "no-cache",
+        "X-Robots-Tag": "noindex"
       }
     },
     {
       "route": "/assets/*",
       "headers": {
         "cache-control": "public, max-age=31536000, immutable"
+      }
+    },
+    {
+      "route": "/auth*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/auth/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/registro*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/registro/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/contrasena*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/contrasena/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/invitacion*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/invitacion/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/obra-compartida*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/obra-compartida/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/plataforma*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/plataforma/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      }
+    },
+    {
+      "route": "/h/*",
+      "rewrite": "/index.html",
+      "headers": {
+        "X-Robots-Tag": "noindex"
       }
     }
   ],

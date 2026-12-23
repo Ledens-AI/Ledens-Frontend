@@ -1,0 +1,7 @@
+# Las páginas privadas no se bloquean aquí a propósito: el buscador tiene que poder
+# visitarlas para ver su `noindex` y retirarlas del índice.
+User-agent: *
+Allow: /
+
+Sitemap: https://ledens.es/sitemap.xml
+Sitemap: https://ledens.es/api/inmuebles/sitemap.xml

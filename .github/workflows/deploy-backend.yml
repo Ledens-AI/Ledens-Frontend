@@ -24,6 +24,9 @@ env:
   IMAGE_NAME:          ledens-backend
   RESOURCE_GROUP:      rg-ledens
   CONTAINER_APP_NAME:  ledens-backend
+  # Dominio canónico: enlaces de correos, invitaciones, obras compartidas, etiquetas QR y
+  # SEO de inmuebles. No toca OAuth (GOOGLE_/MICROSOFT_REDIRECT_URI) ni CORS_ORIGIN.
+  PUBLIC_APP_URL:      https://ledens.es
 
 jobs:
   build-and-deploy:
@@ -72,7 +75,8 @@ jobs:
           az containerapp update \
             --name      "${{ env.CONTAINER_APP_NAME }}" \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --image     "${{ env.IMAGE_TAG }}"
+            --image     "${{ env.IMAGE_TAG }}" \
+            --set-env-vars "PUBLIC_APP_URL=${{ env.PUBLIC_APP_URL }}"
 
       # ── 6. Smoke-test the health endpoint through SWA ─────────────────────
       # The Container App is a SWA linked backend, so direct calls to its FQDN

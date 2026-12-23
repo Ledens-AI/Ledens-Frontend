@@ -506,7 +506,7 @@ footer { background: var(--ledens-navy); color: rgba(255,255,255,0.8); padding: 
 /* Dead-centre only fits on wide screens: below that the nav sits in the flow
    between logo and buttons (never on top of the language switch), and when
    even that doesn't fit it hides, as it does on mobile. */
-@media (max-width: 1440px) {
+@media (max-width: 1720px) {
   .nav { position: static; transform: none; margin: 0 auto; padding: 0 16px; }
 }
 @media (max-width: 1240px) {

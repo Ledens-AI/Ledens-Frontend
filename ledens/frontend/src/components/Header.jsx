@@ -10,16 +10,13 @@ const SERVICE_ICONS = {
   climatizacion: 'ri-temp-cold-line', pladur: 'ri-layout-2-line', carpinteria: 'ri-door-open-line',
 };
 
-// Street names are proper nouns and stay as they are in both languages.
-const CASES = ['Santa Marta', 'Pasaje Pezuela', 'Martínez de la Rosa', 'Paseo de Los Tilos', 'Avenida de la Paloma'];
-
 const TXT = {
   es: {
     tag: 'Reformas inteligentes',
     services: 'SERVICIOS', servicesAria: 'Servicios',
     projects: 'PROYECTOS', how: 'CÓMO FUNCIONA',
-    cases: 'CASOS DE ÉXITO', casesAria: 'Casos de éxito',
-    about: 'QUIÉNES SOMOS',
+    cases: 'CASOS DE ÉXITO',
+    faq: 'PREGUNTAS', properties: 'INMUEBLES',
     myArea: 'MI ÁREA', logout: 'CERRAR SESIÓN', logoutAria: 'Cerrar sesión', login: 'INICIA SESIÓN', loginShort: 'ENTRAR', register: 'REGÍSTRATE',
     serviceList: [
       ['albanileria', 'Albañilería', 'Obra, alicatado y solados'],
@@ -29,17 +26,13 @@ const TXT = {
       ['pladur', 'Pladur', 'Tabiques, techos y armarios'],
       ['carpinteria', 'Carpintería', 'Madera, puertas y a medida'],
     ],
-    caseDescs: [
-      'Piso completo · 90 m²', 'Cocina + baño · Centro histórico', 'Reforma integral · Málaga capital',
-      'Cocina con isla · 24 m²', 'Baño principal · Microcemento',
-    ],
   },
   en: {
     tag: 'Smart renovations',
     services: 'SERVICES', servicesAria: 'Services',
     projects: 'PROJECTS', how: 'HOW IT WORKS',
-    cases: 'SUCCESS STORIES', casesAria: 'Success stories',
-    about: 'ABOUT US',
+    cases: 'SUCCESS STORIES',
+    faq: 'FAQ', properties: 'PROPERTIES',
     myArea: 'MY AREA', logout: 'LOG OUT', logoutAria: 'Log out', login: 'LOG IN', loginShort: 'LOG IN', register: 'SIGN UP',
     serviceList: [
       ['albanileria', 'Masonry', 'Building work, tiling and flooring'],
@@ -48,10 +41,6 @@ const TXT = {
       ['climatizacion', 'Heating & cooling', 'Air conditioning and heat pumps'],
       ['pladur', 'Drywall', 'Partitions, ceilings and wardrobes'],
       ['carpinteria', 'Carpentry', 'Woodwork, doors and bespoke pieces'],
-    ],
-    caseDescs: [
-      'Whole flat · 90 m²', 'Kitchen + bathroom · Historic centre', 'Full renovation · Málaga city',
-      'Kitchen with island · 24 m²', 'Main bathroom · Microcement',
     ],
   },
 };
@@ -75,7 +64,7 @@ export default function Header() {
         <nav className="nav">
           {/* Servicios dropdown */}
           <div className="nav-item nav-item-dropdown">
-            <a href="#compromisos">{t.services} <i className="ri-arrow-down-s-line chev"></i></a>
+            <Link to="/#compromisos">{t.services} <i className="ri-arrow-down-s-line chev"></i></Link>
             <div className="nav-menu nav-menu-services" aria-label={t.servicesAria}>
               {t.serviceList.map(([slug, label, desc]) => (
                 <Link key={slug} to={`/servicios/${slug}`} className="nav-menu-link">
@@ -89,26 +78,11 @@ export default function Header() {
             </div>
           </div>
 
-          <a href="#galeria">{t.projects}</a>
-          <a href="#proceso">{t.how}</a>
-
-          {/* Casos de éxito dropdown */}
-          <div className="nav-item nav-item-dropdown">
-            <a href="#testimonios">{t.cases} <i className="ri-arrow-down-s-line chev"></i></a>
-            <div className="nav-menu nav-menu-cases" aria-label={t.casesAria}>
-              {CASES.map((label, i) => (
-                <a key={label} href="#testimonios" className="nav-menu-link">
-                  <span className="nm-ico"><i className="ri-home-smile-line"></i></span>
-                  <span className="nm-text">
-                    <span className="nm-t">{label}</span>
-                    <span className="nm-s">{t.caseDescs[i]}</span>
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <a href="#faq">{t.about}</a>
+          <Link to="/#galeria">{t.projects}</Link>
+          <Link to="/#proceso">{t.how}</Link>
+          <Link to="/#testimonios">{t.cases}</Link>
+          <Link to="/#faq">{t.faq}</Link>
+          <Link to="/inmuebles">{t.properties}</Link>
         </nav>
 
         <div className="hdr-right">
