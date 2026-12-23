@@ -185,6 +185,9 @@ export class AsistenteService {
     const body = { model, max_tokens: 16000, system: this.system(), tools: anthropicTools(), messages: history, cache_control: { type: 'ephemeral' } };
     if (EFFORT.test(model)) body.output_config = { effort: 'medium' };
     if (FALLBACKS.test(model)) { body.betas = ['server-side-fallback-2026-07-01']; body.fallbacks = 'default'; }
+    // A conversation that once fell back to another model keeps its `fallback`
+    // block, which the API only takes with the beta, whatever the model now.
+    else if (history.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'fallback'))) body.betas = ['server-side-fallback-2026-07-01'];
     return this.anthropic.beta.messages.create(body, { timeout: 120 * 1000, maxRetries: 1 });
   }
 

@@ -56,3 +56,10 @@ test('a model without effort support is called without it', async () => {
   for (const call of calls(fake.anthropic)) await call();
   assert.ok(fake.bodies.every((b) => b.output_config === undefined && b.fallbacks === undefined));
 });
+
+test('a stored fallback block keeps its beta on a model without fallbacks', async () => {
+  const fake = sent();
+  await new AsistenteService({}, user, { anthropic: fake.anthropic }).call([{ role: 'assistant', content: [{ type: 'fallback' }, { type: 'text', text: 'x' }] }]);
+  assert.deepEqual(fake.bodies[0].betas, ['server-side-fallback-2026-07-01']);
+  assert.equal(fake.bodies[0].fallbacks, undefined);
+});
