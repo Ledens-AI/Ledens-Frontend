@@ -35,9 +35,11 @@ router.post('/', async (req, res) => {
   // Opcionales en la API: una web anterior (o en caché) que no los envíe sigue funcionando.
   if (given(propertyType) && !PROPERTY_TYPES.includes(propertyType)) return res.status(400).json({ error: 'Tipo de inmueble no válido' });
   if (given(municipality) && !isString(municipality, 80)) return res.status(400).json({ error: 'Municipio no válido' });
+  // El tipo se comprueba antes de convertir: un objeto manipulado haría lanzar la conversión y caería el proceso.
+  if (given(area) && !['string', 'number'].includes(typeof area)) return res.status(400).json({ error: 'Superficie no válida' });
   const areaM2 = given(area) ? Number(area) : null;
   if (areaM2 !== null && !(areaM2 >= 1 && areaM2 <= 10000)) return res.status(400).json({ error: 'Superficie no válida' });
-  if (given(budget) && !Object.hasOwn(BUDGETS, budget)) return res.status(400).json({ error: 'Presupuesto no válido' });
+  if (given(budget) && !(typeof budget === 'string' && Object.hasOwn(BUDGETS, budget))) return res.status(400).json({ error: 'Presupuesto no válido' });
   if (given(startDate) && !isDate(startDate)) return res.status(400).json({ error: 'Fecha no válida' });
 
   const lead = {

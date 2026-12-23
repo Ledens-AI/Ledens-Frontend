@@ -46,7 +46,8 @@ test('a form without the new fields is still accepted', async () => {
 
 test('rejects values the form cannot send', async () => {
   for (const bad of [{ propertyType: 'castillo' }, { municipality: 'x'.repeat(81) }, { area: -3 }, { area: 'mucho' },
-    { budget: 'toString' }, { startDate: '2027-02-31' }, { startDate: 'pronto' }]) {
+    { budget: 'toString' },
+    { area: { toString: null } }, { area: ['140'] }, { budget: { toString: null } }, { startDate: '2027-02-31' }, { startDate: 'pronto' }]) {
     assert.equal((await post({ ...base, ...bad })).status, 400, JSON.stringify(bad));
   }
 });
