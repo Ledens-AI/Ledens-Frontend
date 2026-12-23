@@ -2,7 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import contactRouter from './routes/contact.js';
+import { createContactRouter } from './routes/contact.js';
+import { createReformasRouter } from './routes/reformas.js';
 import authRouter from './routes/auth.js';
 import oauthRouter from './routes/oauth.js';
 import { createMobileAuthRouter } from './routes/mobileAuth.js';
@@ -70,6 +71,8 @@ export function createApp() {
   app.use('/api/asistente', createAsistenteRouter());
   // Comercialización de inmuebles: público (con sus propios límites) + panel de admin.
   app.use('/api/inmuebles', createInmueblesRouter());
+  // CRM de captación de reformas (solo administradores, con su propio límite).
+  app.use('/api/reformas', createReformasRouter());
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
@@ -83,11 +86,7 @@ export function createApp() {
     res.json({ status: 'ok', service: 'ledens-backend', ts: new Date().toISOString() });
   });
 
-  // Cada solicitud envía un correo al equipo por la misma cola que los códigos y los enlaces:
-  // 5 guardadas cada 15 min por IP (las rechazadas no cuentan).
-  app.use('/api/contact', rateLimit({
-    windowMs: 15 * 60 * 1000, max: 5, skipFailedRequests: true, standardHeaders: true, legacyHeaders: false,
-  }), contactRouter);
+  app.use('/api/contact', createContactRouter());
   // oauthRouter mounted FIRST: authRouter's "DB not configured" guard is a
   // path-less router.use(), so once it sends a 503 nothing downstream ever
   // runs — mounting it first would silently swallow /api/auth/google and

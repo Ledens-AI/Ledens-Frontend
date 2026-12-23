@@ -1,4 +1,5 @@
-// El formulario de contacto guarda el lead en DATA_DIR/leads.jsonl (sin base de datos).
+// Sin base de datos (o si falla), el formulario guarda el lead de respaldo en DATA_DIR/leads.jsonl.
+// El alta en PostgreSQL se prueba en reformas.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -7,7 +8,8 @@ import path from 'node:path';
 import express from 'express';
 
 process.env.DATA_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'leads-'));
-const { default: contact } = await import('../src/routes/contact.js');
+const { createContactRouter } = await import('../src/routes/contact.js');
+const contact = createContactRouter({ limiter: (_q, _r, n) => n() });
 
 const app = express();
 app.use(express.json());
@@ -26,6 +28,8 @@ test('stores the project data and qualifies it internally', async () => {
   assert.equal(res.status, 201);
   assert.deepEqual(await res.json(), { ok: true }); // la cualificación no sale hacia el visitante
   const lead = await last();
+  assert.equal(lead.intake, 'respaldo');
+  assert.equal(lead.ip, undefined); // ni IP ni agente de usuario
   assert.deepEqual(
     [lead.propertyType, lead.municipality, lead.areaM2, lead.budget, lead.startDate, lead.qualification],
     ['chalet', 'Marbella', 140, '35k_50k', '2027-03-01', 'en_rango'],

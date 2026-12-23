@@ -31,7 +31,7 @@ Los **enlaces para crear o restablecer la contraseña** (migración 025, `src/au
 
 ## Solicitudes del formulario de contacto
 
-`POST /api/contact` guarda la solicitud en `leads.jsonl` y encola `event_type = 'contact_lead'` (`src/contact/leads.js`) con `payload = { lead_id }`, sin datos personales. El correo (datos de la solicitud y cualificación interna) se compone al reclamarlo y va a los destinatarios fijos. Si la base o la cola fallan, la solicitud se guarda igual y ese aviso se pierde. Límite: 5 solicitudes cada 15 min por IP.
+`POST /api/contact` guarda la solicitud en PostgreSQL y encola `event_type = 'reform_lead'` (migración 070, `src/marketing/reformas/mensajes.js`) con `payload = { lead_id }`, sin datos personales. El correo (datos de la solicitud, cualificación, origen y enlace a la ficha) se compone al reclamarlo y va a los destinatarios fijos. Si la cola falla, la solicitud se guarda igual y ese aviso se pierde; si falla la base, va a `leads.jsonl` y avisa al importarse. Los avisos `contact_lead` encolados antes (`src/contact/leads.js`) se siguen enviando. Límite: 5 solicitudes guardadas cada 15 min por IP. Ver `REFORMAS.md`.
 
 ## Despliegue
 

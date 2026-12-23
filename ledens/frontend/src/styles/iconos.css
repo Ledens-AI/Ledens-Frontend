@@ -122,6 +122,7 @@
 .ri-history-line:before { content: '\ee17'; }
 .ri-home-4-line:before { content: '\ee1d'; }
 .ri-home-5-line:before { content: '\ee1f'; }
+.ri-home-gear-line:before { content: '\ee28'; }
 .ri-home-smile-line:before { content: '\ee2f'; }
 .ri-hourglass-line:before { content: '\f339'; }
 .ri-image-add-line:before { content: '\ee47'; }
@@ -212,6 +213,7 @@
 .ri-time-line:before { content: '\f20f'; }
 .ri-tools-line:before { content: '\f21b'; }
 .ri-translate-2:before { content: '\f226'; }
+.ri-trophy-line:before { content: '\f22f'; }
 .ri-truck-line:before { content: '\f231'; }
 .ri-upload-2-line:before { content: '\f24a'; }
 .ri-upload-cloud-2-line:before { content: '\f24c'; }

@@ -3,7 +3,8 @@
 // viaja a ninguna herramienta de analítica o publicidad. Solo llega al servidor cuando la persona
 //   · empieza a crear una cuenta o a iniciar sesión para pedir una visita (el servidor la guarda 2 h con un
 //     identificador opaco, para que sobreviva al viaje a Google/Microsoft o a una recarga), o
-//   · envía el formulario de precualificación.
+//   · envía el formulario de precualificación, o
+//   · envía el formulario de valoración de reformas (LeadModal; ver backend/REFORMAS.md).
 // Como no depende de ninguna cookie, no depende de las preferencias de cookies (analítica o marketing) ni
 // condiciona ver el inmueble ni pedir la visita. Ver backend/INMUEBLES.md, «Atribución».
 export const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
@@ -131,6 +132,8 @@ export function captureForProperty(slug, win = typeof window !== 'undefined' ? w
 /** La atribución que se envía con la consulta de ese inmueble. */
 export const getAttribution = (slug) => byProperty.get(slug) || (landing && !landing.isFicha && hasSource(landing.attribution) ? landing.attribution : null);
 export const getFlowToken = (slug) => flowTokens.get(slug) || undefined;
+/** Cómo se entró en la web, para el formulario de valoración de reformas (solo se envía si se envía el formulario). */
+export const getLandingAttribution = () => landing?.attribution || null;
 
 /** Terminado el proceso, el identificador ya no hace falta: se olvida y sale de la barra de direcciones. */
 export function forgetFlow(slug, win = typeof window !== 'undefined' ? window : null) {

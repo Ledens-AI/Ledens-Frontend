@@ -1,29 +1,12 @@
-// Solicitudes del formulario de contacto: el fichero leads.jsonl y el aviso por correo al equipo.
-// En la cola de avisos solo viaja el id; el mensaje se compone al reclamarlo, leyendo el fichero.
+// Avisos 'contact_lead' encolados antes del CRM de reformas: se componen leyendo leads.jsonl.
+// Las solicitudes nuevas avisan con 'reform_lead' (marketing/reformas/mensajes.js).
 import fs from 'node:fs/promises';
-import path from 'node:path';
-
-export const dataDir = () => process.env.DATA_DIR || '/data';
-export const leadsFile = () => path.join(dataDir(), 'leads.jsonl');
-
-export async function saveLead(lead) {
-  await fs.mkdir(dataDir(), { recursive: true });
-  await fs.appendFile(leadsFile(), JSON.stringify(lead) + '\n', 'utf8');
-}
+import { leadsFile } from '../marketing/reformas/importar.js';
 
 async function findLead(id) {
   const lines = (await fs.readFile(leadsFile(), 'utf8')).split('\n');
   const line = lines.findLast((l) => l.includes(id));
   return line ? JSON.parse(line) : null;
-}
-
-/** Pone el aviso en la cola de correo (la Logic App lo envía a los destinatarios del equipo). */
-export async function enqueueLead(pool, id) {
-  await pool.query(
-    `INSERT INTO ledens.transaction_alerts (event_key, event_type, status, payload)
-     VALUES ($1, 'contact_lead', 'contact_lead', $2) ON CONFLICT (event_key) DO NOTHING`,
-    [`contact_lead:${id}`, JSON.stringify({ lead_id: id })],
-  );
 }
 
 const esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
