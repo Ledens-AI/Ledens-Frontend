@@ -83,7 +83,11 @@ export function createApp() {
     res.json({ status: 'ok', service: 'ledens-backend', ts: new Date().toISOString() });
   });
 
-  app.use('/api/contact', contactRouter);
+  // Cada solicitud envía un correo al equipo por la misma cola que los códigos y los enlaces:
+  // 5 guardadas cada 15 min por IP (las rechazadas no cuentan).
+  app.use('/api/contact', rateLimit({
+    windowMs: 15 * 60 * 1000, max: 5, skipFailedRequests: true, standardHeaders: true, legacyHeaders: false,
+  }), contactRouter);
   // oauthRouter mounted FIRST: authRouter's "DB not configured" guard is a
   // path-less router.use(), so once it sends a 503 nothing downstream ever
   // runs — mounting it first would silently swallow /api/auth/google and
