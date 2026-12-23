@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { PresupuestoError } from './service.js';
 import { loadCatalog, matchLines, unitLabel } from './catalog.js';
+import { judgeLines } from './agenteSimilares.js';
+import { readBudgetPdf } from './pdf.js';
 
 // Turns the loose documentation of a client visit (notes typed by the jefe,
 // transcribed voice notes, photos, plans, provider quotes...) into a budget
@@ -10,10 +12,12 @@ import { loadCatalog, matchLines, unitLabel } from './catalog.js';
 // becomes a warning the jefe must resolve before sending, exactly like a
 // line whose figures do not add up already does in the PDF-import flow.
 // Matching a partida, pricing it and proposing a new one when nothing fits
-// is never the model's job — that is matchLines() (catalog.js), deterministic
-// and already used by the PDF import (here in strict mode: when in doubt, the
-// line is left for the person to decide, never matched or created by itself). The model only has to understand the
-// visit.
+// is never decided by that reading: each line is then compared with the base
+// (agenteSimilares.js, the partida agent's «igual / parecida» check; text
+// matching in strict mode if the AI cannot judge it). Only an equal partida with
+// the same unit is taken by itself; anything else the person chooses or creates.
+// A «presupuesto y mediciones» PDF among the files gives the chapters, lines and
+// quantities itself (pdfMediciones.js) and the model only reviews them.
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 
 export function agenteFromEnv() {
@@ -123,15 +127,49 @@ function validateInput({ notes, files = [] } = {}) {
   if (total > MAX_TOTAL_BYTES) fail(400, 'El conjunto de archivos supera el máximo (20 MB).');
 }
 
-async function askAgent(anthropic, input) {
+const REVIEW_TOOL = {
+  name: 'registrar_revision',
+  description: 'Registra la revisión de la documentación frente a las líneas ya leídas del presupuesto y mediciones.',
+  input_schema: {
+    type: 'object',
+    required: ['resumen'],
+    properties: {
+      titulo: DRAFT_TOOL.input_schema.properties.titulo,
+      direccion: { type: ['string', 'null'] },
+      resumen: { type: 'string' },
+      lineas: {
+        type: 'array', description: 'Solo las líneas que necesitan un aviso o no son alcance firme.',
+        items: { type: 'object', required: ['codigo'], properties: {
+          codigo: { type: 'string' }, estado: { type: ['string', 'null'], enum: ['confirmada', 'condicionada', 'opcional', 'pendiente_decision', null] }, nota: { type: ['string', 'null'] },
+        } },
+      },
+      ...Object.fromEntries(['pendientes', 'referencias', 'contradicciones', 'archivosNoLegibles'].map((k) => [k, DRAFT_TOOL.input_schema.properties[k]])),
+    },
+  },
+};
+
+// The first PDF that is a «presupuesto y mediciones», read without any model.
+async function findMediciones(files = []) {
+  for (const f of files.filter((x) => x.mime === 'application/pdf')) {
+    try {
+      const b = await readBudgetPdf(Buffer.from(f.dataBase64, 'base64'), { ocr: null });
+      if (b.referencePrices) return { ...b, file: f.name };
+    } catch { /* a report or a plan: not a budget */ }
+  }
+  return null;
+}
+
+async function askAgent(anthropic, input, mediciones) {
   // tool_choice: {type:'tool', ...} (forcing this one tool) is rejected by
   // some models ("not supported for this model") — 'auto' plus the system
   // prompt's explicit instruction to always call it is what actually works
   // across models, at the cost of needing the fallback below.
   const r = await anthropic.messages.stream({
-    model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM,
-    tools: [DRAFT_TOOL], tool_choice: { type: 'auto' },
-    messages: [{ role: 'user', content: contentBlocks(input) }],
+    model: MODEL, max_tokens: MAX_TOKENS,
+    system: mediciones ? SYSTEM.replace('"registrar_borrador"', '"registrar_revision"') : SYSTEM,
+    tools: [mediciones ? REVIEW_TOOL : DRAFT_TOOL], tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: [...contentBlocks(input), ...(mediciones ? [{ type: 'text', text:
+      `Los capítulos, partidas, unidades y mediciones de «${mediciones.file}» ya están leídos y se presupuestan tal cual: no los repitas. Revisa la documentación y las instrucciones y llama a "registrar_revision" (no a "registrar_borrador") con las incoherencias, lo pendiente de comprobar, los riesgos y las líneas que no son alcance firme.\nLíneas:\n${mediciones.chapters.flatMap((c) => c.items.map((i) => `${i.code} (${i.quantity} ${i.unit}) ${i.name}`)).join('\n')}` }] : [])] }],
   }).finalMessage();
   // A draft cut short would silently lose lines: never accept it.
   if (r.stop_reason === 'max_tokens') fail(502, 'La documentación es demasiado extensa para generarla de una vez. Divídela (por capítulos o con menos archivos); si ya tienes un presupuesto con mediciones en PDF, impórtalo con «Subir PDF de presupuesto».');
@@ -157,14 +195,15 @@ const net = (priceIncl, vat) => (priceIncl == null ? null : String(round(priceIn
 // warnings; the jefe adds it by hand, with the real quantity, once it is
 // known (and a proposal for a new partida, if nothing in the base covers it,
 // follows naturally once that line exists).
-function buildItems(capitulos, matches, catalog, vat) {
+function buildItems(capitulos, matches, judged, catalog, vat) {
   let n = 0;
   const warnings = [];
   const chapters = [];
   for (const cap of capitulos) {
     const items = [];
     for (const p of cap.partidas || []) {
-      const m = matches[n++];
+      const similar = judged[n];
+      let m = matches[n++];
       if (p.estado === 'no_incluida') {
         warnings.push(`Fuera de alcance: «${p.nombre}»${p.archivoProcedencia ? ` (${p.archivoProcedencia})` : ''} — mencionado pero no forma parte del presupuesto.`);
         continue;
@@ -175,17 +214,28 @@ function buildItems(capitulos, matches, catalog, vat) {
         warnings.push(`Falta medición para «${p.nombre}» (capítulo ${cap.nombre}): ${p.motivoPendiente || 'no se ha podido determinar la cantidad con la documentación disponible.'}${sinBase}`);
         continue;
       }
+      if (similar) { // the AI's verdict replaces the text match
+        const same = similar[0]?.parecido === 'igual' && similar[0].sameUnit ? similar[0] : null;
+        m = same
+          ? { baseCode: same.code, baseName: same.name, proposal: null, translation: null, annotations: [{ type: 'codigo', text: `Partida igual de la base según la IA: ${same.code}. ${same.motivo || ''}`.trim() }] }
+          : { baseCode: null, baseName: null, proposal: null, translation: null, candidates: similar, annotations: [] };
+      }
       const base = m?.baseCode ? catalog.byCode.get(m.baseCode.toUpperCase()) : null;
+      const extra = [
+        p.referencia ? { type: 'precio', text: p.referencia } : null,
+        p.nota ? { type: 'nota', text: String(p.nota).slice(0, 900) } : null,
+      ].filter(Boolean);
       const unit = base ? unitLabel(base.unit) : p.unidad;
       items.push({
-        code: '', name: p.nombre.slice(0, 300), description: (p.descripcion || '').slice(0, 4000), unit,
+        code: p.codigo || '', name: p.nombre.slice(0, 300), description: (p.descripcion || '').slice(0, 4000), unit,
         quantity: String(round(Number(p.cantidad), 3)),
         unitPrice: net(base?.priceIncl, vat) ?? '0',
         kind: KIND[p.estado] || 'confirmada',
         suppliedBy: p.suministra || null, sourceFile: p.archivoProcedencia || null,
         ...(m ? { baseCode: m.baseCode, baseName: m.baseName, annotations: m.annotations, translation: m.translation, proposal: m.proposal } : {}),
         // No clear partida: the person chooses. A new one is only made by the partida agent, confirmed by an admin: never on save.
-        ...(m && !m.baseCode ? { pendingChoice: true, candidates: m.candidates, proposal: null, annotations: m.annotations.filter((x) => x.type !== 'nueva') } : {}),
+        ...(m && !m.baseCode ? { pendingChoice: true, candidates: m.candidates, proposal: null, ...(similar ? { compared: true } : {}) } : {}),
+        annotations: [...extra, ...(m?.annotations || []).filter((x) => m.baseCode || x.type !== 'nueva')],
       });
       if (!base && !m?.proposal) warnings.push(`«${p.nombre}»: no se ha podido comparar con la base de partidas.`);
     }
@@ -199,14 +249,17 @@ function buildItems(capitulos, matches, catalog, vat) {
 // build the saveable items (a line without a usable quantity never reaches
 // the chapters, only the warnings — service.js never accepts quantity 0) and
 // the notes shown to the jefe.
-export async function finalizeDraft(draft, { db, translator } = {}) {
+export async function finalizeDraft(draft, { db, translator, anthropic } = {}) {
   if (!Array.isArray(draft?.capitulos)) fail(502, 'El agente no ha devuelto capítulos.');
   const catalog = await loadCatalog(db);
   const lines = draft.capitulos.flatMap((c) => (c.partidas || []).filter((p) => p.estado !== 'no_incluida')
     .map((p) => ({ code: null, name: p.nombre, description: p.descripcion, unit: p.unidad, unitPrice: null })));
+  const judged = anthropic && lines.length ? await judgeLines(anthropic, MODEL, lines, catalog) : [];
   const vat = 21;
   const matches = lines.length ? await matchLines(lines, catalog, { translator, pricesIncludeVat: true, vatRate: vat, strict: true }) : [];
-  const { chapters, warnings } = buildItems(draft.capitulos, matches, catalog, vat);
+  const { chapters, warnings } = buildItems(draft.capitulos, matches, judged, catalog, vat);
+  const unjudged = judged.filter((x) => !x).length;
+  if (unjudged) warnings.unshift(`${unjudged} líneas no se han podido comparar con la IA: se han comparado solo por texto.`);
 
   const notes = [draft.resumen, ...(draft.pendientes || []).map((p) => `Pendiente: ${p}`), ...(draft.mediciones || []).map((m) => `Medición: ${m}`),
     ...(draft.referencias || []).map((r) => `Referencia del cliente: ${r}`), ...(draft.contradicciones || []).map((c) => `Contradicción: ${c}`),
@@ -232,6 +285,17 @@ export function checkAgenteRequest(user, input, { db, anthropic } = {}) {
 // instead. anthropic: injectable for tests.
 export async function agenteDraft(user, input, { db, translator, anthropic } = {}) {
   checkAgenteRequest(user, input, { db, anthropic });
-  const draft = await askAgent(anthropic, input);
-  return finalizeDraft(draft, { db, translator });
+  const mediciones = await findMediciones(input.files);
+  const answer = await askAgent(anthropic, input, mediciones);
+  if (!mediciones) return finalizeDraft(answer, { db, translator, anthropic });
+  const review = new Map((answer.lineas || []).map((l) => [String(l.codigo).trim(), l]));
+  const eur = (v) => `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`;
+  const d = await finalizeDraft({ ...answer, titulo: answer.titulo || mediciones.title, direccion: answer.direccion || mediciones.address,
+    capitulos: mediciones.chapters.map((c) => ({ nombre: c.name, partidas: c.items.map((i) => ({
+      codigo: i.code, nombre: i.name, descripcion: i.description, unidad: i.unit, cantidad: i.quantity,
+      estado: review.get(i.code)?.estado || 'confirmada', nota: review.get(i.code)?.nota,
+      referencia: `Referencia del arquitecto: ${eur(i.unitPrice)} por ${i.unit}, ${eur(i.total)} en total, sin IVA.`,
+    })) })) }, { db, translator, anthropic });
+  d.warnings.unshift(`Capítulos, partidas y mediciones leídos de «${mediciones.file}»; los precios son los de nuestra base.`, ...mediciones.warnings);
+  return d;
 }

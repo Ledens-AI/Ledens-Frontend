@@ -31,7 +31,7 @@ function toForm(d) {
   };
 }
 
-export default function AgentePartida({ categories, units, onClose, onCreated, onUseExisting, initialTexto = '', initialUnidad = '' }) {
+export default function AgentePartida({ categories, units, onClose, onCreated, onUseExisting, initialTexto = '', initialUnidad = '', comprobada = false }) {
   const [texto, setTexto] = useState(initialTexto);
   const [unidad, setUnidad] = useState(initialUnidad);
   const [fase, setFase] = useState('form'); // form · trabajando · similares · revision
@@ -78,7 +78,7 @@ export default function AgentePartida({ categories, units, onClose, onCreated, o
   const start = async () => {
     setBusy(true); setError('');
     try {
-      const r = await api.partidaAgente({ texto: texto.trim(), unidad: unidad.trim() || undefined });
+      const r = await api.partidaAgente({ texto: texto.trim(), unidad: unidad.trim() || undefined, comprobada: comprobada || undefined });
       failures.current = 0; setId(r.id); setPasos([]); setFase('trabajando');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readBudgetPdf, pdfDraft } from '../src/presupuestos/pdf.js';
+import { agenteDraft } from '../src/presupuestos/agente.js';
 import { PresupuestosService } from '../src/presupuestos/service.js';
 // «Presupuesto y mediciones» as architects export it, with fictitious data:
 // its chapters, codes, units and quantities are the budget's; the prices are
@@ -91,4 +92,21 @@ test("the draft carries Ledens's prices, the architect's only as a note, and can
   assert.equal(d.totalDocument, '2425.00');
   const saved = await new PresupuestosService(pool, jefe).create({ ...d, title: 'Obra de prueba', clientId: cliente.id });
   assert.equal(saved.version.total, (250 * 1.21).toFixed(2));
+});
+
+test("the visit agent keeps the document's chapters and quantities; the model only reviews and compares", async () => {
+  const seen = [];
+  const answers = {
+    registrar_revision: { resumen: 'Revisado', lineas: [{ codigo: '02.01', estado: 'condicionada', nota: 'Depende de la cata.' }] },
+    informar_lineas: { lineas: [{ linea: 1, similares: [{ codigo: 'PA-200', parecido: 'igual', motivo: 'Misma pintura' }] }, { linea: 2, similares: [] }] },
+  };
+  const anthropic = { messages: { stream: (body) => ({ finalMessage: async () => { seen.push(body.tools[0].name);
+    return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: body.tools[0].name, input: answers[body.tools[0].name] }] }; } }) } };
+  const file = { name: 'mediciones.pdf', mime: 'application/pdf', dataBase64: (await mediciones()).toString('base64') };
+  const d = await agenteDraft(jefe, { notes: 'prepara el presupuesto', files: [file] }, { db: pool, anthropic });
+  assert.deepEqual(seen, ['registrar_revision', 'informar_lineas']);
+  assert.deepEqual(d.chapters.map((c) => [c.name, c.items.map((i) => [i.code, i.quantity, i.unitPrice, i.kind])]), [
+    ['PINTURA DE PRUEBA', [['01.01', '25', '10', 'confirmada']]], ['VARIOS', [['02.01', '2', '0', 'condicionada']]]]);
+  assert.match(d.chapters[1].items[0].annotations.map((a) => a.text).join(' '), /arquitecto: 1\.100,00 €.*Depende de la cata/);
+  assert.match(d.warnings[0], /leídos de «mediciones.pdf»/);
 });
