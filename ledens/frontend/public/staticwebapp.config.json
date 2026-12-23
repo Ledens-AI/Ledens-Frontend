@@ -129,6 +129,7 @@
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()"
   },
   "mimeTypes": {
-    ".json": "application/json"
+    ".json": "application/json",
+    ".avif": "image/avif"
   }
 }

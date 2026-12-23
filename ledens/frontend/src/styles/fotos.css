@@ -1,0 +1,6 @@
+/* <Foto>: la imagen cubre su hueco igual que antes el background-image. Los degradados (::after)
+   y los textos van después en el árbol, así que siguen pintándose encima. */
+.foto { display: contents; }
+.foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.split-img, .case-img { position: relative; overflow: hidden; }
+.svc-hero-foto { position: absolute; inset: 0; opacity: 0.5; }

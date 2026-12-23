@@ -327,6 +327,12 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
 - `public/robots.txt` blocks nothing (private pages must be crawlable for their `noindex` to be seen); it names `/sitemap.xml` (written by the build) and `/api/inmuebles/sitemap.xml` (published properties, from the backend).
 - After a deploy: `node ledens/frontend/scripts/smoke-seo.mjs https://ledens.es`.
 
+### Rendimiento de la web pública
+- **Fotos:** los originales están en `src/images`; la web usa las variantes AVIF/WebP de `src/images/opt` (640/960/1600 y recortes verticales para móvil), generadas con `scripts/optimizar-imagenes.mjs` (`npm i --no-save sharp`; versionadas). Se pintan con `<Foto>` (`components/Foto.jsx`): `prioridad="alta"` para la que puede ser el LCP (nunca en diferido); el resto no se pide hasta estar a 300 px de la pantalla. El carrusel solo descarga la primera al entrar.
+- **Precarga:** `vite.config.js` (`lib/precarga.js`) pone en el HTML la precarga de la foto principal de `/` y de cada servicio. Si cambia la primera foto del carrusel, cambiarla también allí.
+- **Tipografías e iconos** propios (sin Google Fonts ni CDN): `styles/fonts.css` (un `@font-face` por peso) e `styles/iconos.css`, un recorte de Remix Icon 4.2.0 con solo los usados. Al usar un icono nuevo: `npm i --no-save remixicon@4.2.0 subset-font && node scripts/subset-iconos.mjs` (`test/rendimiento.test.js` falla si falta).
+- **Páginas diferidas:** acceso, registro, enlaces y `/plataforma` van fuera del JavaScript inicial (`lazy` en `App.jsx`).
+
 ### Global components
 - `Header` — rendered on every route except `/registro`, `/plataforma`, `/invitacion`, `/contrasena` and `/obra-compartida`; shows login/register links or the logged-in user + logout, via `useAuth()`
 - `CookieConsent` — cookie consent modal, mounted once in `App.jsx` outside `<Routes>`
