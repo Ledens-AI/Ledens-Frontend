@@ -18,7 +18,10 @@ const BASE = [
 ].map(([code, cat, catName, name, def, unit, price, activa, sub, kw]) => ({ code, cat, catName, name, def, unit, price, activa, sub, kw }));
 
 function fakeAnthropic(input) {
-  return { messages: { create: async () => ({ content: [{ type: 'tool_use', name: 'registrar_borrador', input }] }) } };
+  return answering({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'registrar_borrador', input }] });
+}
+function answering(message) {
+  return { messages: { stream: () => ({ finalMessage: async () => message }) } };
 }
 // Same rounding agente.js applies when it takes the price straight from the base.
 const net = (priceIncl) => String(Math.round((priceIncl / 1.21) * 1e6) / 1e6);
@@ -151,7 +154,7 @@ test('through the API: a jefe generates a draft from the agent, a client cannot'
 });
 
 test('in the background: a failure of the model is told to the person, and a dead run does not spin forever', async () => {
-  const anthropic = { messages: { create: async () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); } } };
+  const anthropic = { messages: { stream: () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); } } };
   const { job, pending } = await startAgenteTrabajo(jefe, { notes: 'x' }, { db: pool, anthropic });
   await pending;
   const r = await getAgenteTrabajo(jefe, job.id, { db: pool });
@@ -160,4 +163,9 @@ test('in the background: a failure of the model is told to the person, and a dea
 
   await db.query("UPDATE presupuesto_agente_trabajos SET status='trabajando', updated_at=now() - interval '5 minutes' WHERE id=$1", [job.id]);
   assert.match((await getAgenteTrabajo(jefe, job.id, { db: pool })).error, /interrumpido/);
+});
+
+test('an answer cut at the token limit is never taken as a draft', async () => {
+  const cut = answering({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', name: 'registrar_borrador', input: { resumen: 'x', capitulos: [] } }] });
+  await assert.rejects(agenteDraft(jefe, { notes: 'x' }, { db: pool, anthropic: cut }), { status: 502, message: /demasiado extensa/ });
 });

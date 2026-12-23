@@ -25,6 +25,10 @@ export const MODEL = process.env.AGENTE_PRESUPUESTOS_MODEL || 'claude-sonnet-5-5
 const MAX_FILES = 40;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+// The model's thinking is spent from the same limit as the draft itself: 8000
+// was used up before a long visit (tens of PDF pages) got to call the tool.
+// An answer this long only goes through as a stream.
+const MAX_TOKENS = 64000;
 
 export const SYSTEM = `Eres el asistente de un jefe de obra de Ledens, una empresa de reformas en Málaga. Te da la documentación de la visita a un posible cliente (notas, notas de voz ya transcritas a texto, fotos, planos, presupuestos de proveedores) y debes extraer, con disciplina, qué reforma se ha pedido.
 
@@ -124,13 +128,19 @@ async function askAgent(anthropic, input) {
   // some models ("not supported for this model") — 'auto' plus the system
   // prompt's explicit instruction to always call it is what actually works
   // across models, at the cost of needing the fallback below.
-  const r = await anthropic.messages.create({
-    model: MODEL, max_tokens: 8000, system: SYSTEM,
+  const r = await anthropic.messages.stream({
+    model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM,
     tools: [DRAFT_TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: contentBlocks(input) }],
-  });
+  }).finalMessage();
+  // A draft cut short would silently lose lines: never accept it.
+  if (r.stop_reason === 'max_tokens') fail(502, 'La documentación es demasiado extensa para generarla de una vez. Divídela (por capítulos o con menos archivos); si ya tienes un presupuesto con mediciones en PDF, impórtalo con «Subir PDF de presupuesto».');
+  if (r.stop_reason === 'refusal') fail(502, 'La IA ha rechazado la documentación. Revisa los archivos y las notas.');
   const use = r.content.find((b) => b.type === 'tool_use');
-  if (!use) fail(502, 'El agente no ha devuelto un borrador.');
+  if (!use) {
+    console.error('[agente-presupuesto] sin borrador', r.stop_reason, r.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ').slice(0, 500));
+    fail(502, 'El agente no ha devuelto un borrador. Inténtalo de nuevo con unas notas centradas en lo que se ha visto en la visita.');
+  }
   return use.input;
 }
 
