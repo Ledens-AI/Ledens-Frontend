@@ -303,7 +303,7 @@ export class PresupuestosService {
     const out = [];
     const summary = { nuevas: 0, existentes: 0, excesos: 0 };
     chapters.forEach((c, ci) => (Array.isArray(c?.items) ? c.items : []).forEach((it, ii) => {
-      const unit = unitKey(it?.unit), code = codeKey(it?.code), base = codeKey(it?.baseCode), name = nameKey(it?.name), qty = num(it?.quantity);
+      const unit = unitKey(it?.unit), code = codeKey(it?.code), base = codeKey(it?.baseCode || it?.likely), name = nameKey(it?.name), qty = num(it?.quantity);
       const same = (a) => a.unit === unit && ((code && a.code === code) || (base && (a.base === base || a.code === base)) || (name && a.name === name));
       const cands = pool.filter(same);
       if (!cands.length) { summary.nuevas++; out.push({ chapter: ci, item: ii, status: 'nueva' }); return; }

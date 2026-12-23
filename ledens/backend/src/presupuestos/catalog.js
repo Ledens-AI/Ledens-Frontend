@@ -93,7 +93,8 @@ const eur = (n) => `${n.toFixed(2).replace('.', ',')} €`;
  * strict: only an unambiguous text match counts (clearly similar AND clearly ahead of
  * the next one); anything less is left without a partida, for a person to decide.
  * Returns, per line: { baseCode, baseName, annotations: [{type,text}], proposal|null, translation|null },
- * plus `candidates` (closest partidas, same unit first) on a line without a partida.
+ * plus, on a line without a partida, `candidates` (closest partidas, same unit first) and,
+ * in strict mode, `likely` (the code the non-strict match would have taken, or null).
  */
 export async function matchLines(lines, catalog, { translator, pricesIncludeVat, vatRate = 21, strict = false } = {}) {
   // Translate name + description together (one request for the whole budget).
@@ -115,7 +116,7 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
     const compatible = (it) => !l.unit || it.unitKey === unit;
     const scored = catalog.items.map((it) => ({ it, s: cosine(vec, it.vec) })).sort((a, b) => b.s - a.s);
 
-    let match = null;
+    let match = null, likely = null;
     // 1. The PDF's own code, when it is a partida of the base that fits.
     const byCode = l.code ? catalog.byCode.get(String(l.code).trim().toUpperCase()) : null;
     if (byCode) {
@@ -135,7 +136,9 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
       const ok = scored.filter((x) => x.it.active && compatible(x.it));
       const [a, b] = ok;
       const clearly = a && (!b || a.s - b.s >= MARGIN);
-      if (a && (strict ? a.s >= CLEAR && clearly : a.s >= MATCH && (a.s >= CLEAR || clearly))) match = { item: a.it, how: 'texto', score: a.s };
+      const loose = a && a.s >= MATCH && (a.s >= CLEAR || clearly);
+      if (strict ? a && a.s >= CLEAR && clearly : loose) match = { item: a.it, how: 'texto', score: a.s };
+      else if (loose) likely = a.it.code;
     }
 
     if (!match) {
@@ -151,7 +154,7 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
         .sort((a, b) => compatible(b.it) - compatible(a.it) || b.s - a.s).slice(0, 5)
         .map(({ it }) => ({ code: it.code, name: it.name, unit: unitLabel(it.unit), sameUnit: compatible(it), priceExcl: it.priceExcl, definition: it.definition.slice(0, 4000) || null }));
       return {
-        candidates, baseCode: null, baseName: null, annotations, translation: t && t.from !== 'es' ? text : null,
+        candidates, likely, baseCode: null, baseName: null, annotations, translation: t && t.from !== 'es' ? text : null,
         proposal: {
           name: (t && t.from !== 'es' ? translatedName(t.text, l) : l.name || '').slice(0, 300) || 'Partida sin nombre',
           definition: (t && t.from !== 'es' ? text : texts[i]).slice(0, 4000) || null,
@@ -183,6 +186,12 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
     return { baseCode: it.code, baseName: it.name, annotations, proposal: null, translation: t && t.from !== 'es' ? text : null };
   });
 }
+
+// The draft fields of a strict-mode line with no clear partida: the person chooses one of
+// the base, or an admin creates it with the partida agent. Saving never creates it.
+export const pendingFields = (m) => (m && !m.baseCode
+  ? { pendingChoice: true, candidates: m.candidates, proposal: null, annotations: m.annotations.filter((a) => a.type !== 'nueva') }
+  : {});
 
 // The translated name is the first sentence of the translated «name. description».
 function translatedName(text, l) {

@@ -20,7 +20,9 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
     // Model chosen for the generic materials of the partida (made from «Materiales y herramientas necesarios»), kept through edits.
     materialChoices: i.materialChoices || {},
     // A line the agent could not match for sure: waiting for the person's choice.
-    pendingChoice: !!i.pendingChoice, candidates: i.candidates || [] })),
+    pendingChoice: !!i.pendingChoice, candidates: i.candidates || [],
+    // A line of a PDF without a clear partida: its own name, kept when one is chosen.
+    docName: i.docName || null })),
 }));
 
 // What a handler of `onSaved` adds to its message when «Guardar y descargar PDF» could not make the PDF
@@ -100,7 +102,15 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const setItem = (ci, ii, patch) => setChapters((cs) => cs.map((c, i) => (i === ci ? { ...c, items: c.items.map((it, j) => (j === ii ? { ...it, ...(typeof patch === 'function' ? patch(it) : patch) } : it)) } : c)));
   // A partida picked from the base fills the line with the base's values and links it (base_code).
   // Typing a different name afterwards cuts that link: the line is no longer that partida.
-  const pickPartida = (ci, ii, p) => setItem(ci, ii, (it) => ({
+  // A line of a PDF keeps what was presented to the client (text, unit, price): choosing only links it.
+  const linkPartida = (it, p) => {
+    const price = parseDecimal(it.unitPrice, 6);
+    const notes = [...it.annotations];
+    if (p.priceExcl != null && price !== null && Math.abs(Number(price) - p.priceExcl) > 0.005) notes.push({ type: 'precio', text: `Precio del PDF ${eur(Number(price))} y de la base ${eur(p.priceExcl)} sin IVA. Se usa el del PDF.` });
+    if (p.unit && p.unit !== it.unit) notes.push({ type: 'codigo', text: `La partida ${p.code} se mide en ${p.unit} en la base y esta línea en ${it.unit}.` });
+    return { name: it.docName, code: it.code || p.code, baseCode: p.code, baseName: p.name, annotations: notes, check: it.check, pendingChoice: false, candidates: [], docName: null };
+  };
+  const pickPartida = (ci, ii, p) => setItem(ci, ii, (it) => (it.docName ? linkPartida(it, p) : {
     code: p.code, name: p.name, unit: p.unit || it.unit,
     unitPrice: p.priceExcl == null ? it.unitPrice : String(Math.round(p.priceExcl * 1e6) / 1e6).replace('.', ','),
     description: it.description.trim() ? it.description : (p.definition || '').slice(0, 4000),
@@ -147,7 +157,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
         if (it.pendingChoice) return setError(`Elige la partida de la ${where}: una de la base o crea una nueva`);
         if (!quantity || Number(quantity) === 0) return setError(`Cantidad no válida en la ${where}`);
         if (unitPrice === null) return setError(`Precio no válido en la ${where}`);
-        const { check, pickedName, pendingChoice, candidates, ...line } = it;
+        const { check, pickedName, pendingChoice, candidates, docName, ...line } = it;
         items.push({ ...line, quantity, unitPrice });
       }
       body.chapters.push({ name: c.name, items });

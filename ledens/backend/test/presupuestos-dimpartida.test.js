@@ -133,7 +133,7 @@ async function englishPdf() {
   return Buffer.from(await doc.save());
 }
 
-test('PDF draft → saved presupuesto: a line the base does not cover becomes a new partida of the base at once', async () => {
+test('PDF draft → saved presupuesto: a line the base does not cover waits for the person', async () => {
   const users = Object.fromEntries([admin, jefe, cliente].map((u) => [u.id, u]));
   const app = express();
   app.use('/api/presupuestos', createPresupuestosRouter({ pool, ocr: null, translator: fakeTranslator, origin: 'https://ledens.test',
@@ -150,12 +150,17 @@ test('PDF draft → saved presupuesto: a line the base does not cover becomes a 
   assert.ok(trench.annotations.some((a) => a.type === 'precio'));
   assert.equal(trench.name, 'Excavation of perimeter trench beside the facade', 'the client keeps the PDF text');
   assert.equal(membrane.baseCode, null, 'nothing is written while reading the PDF');
-  assert.equal(membrane.proposal.nearestCode, 'PA-189');
+  assert.deepEqual([membrane.pendingChoice, membrane.proposal, membrane.docName], [true, null, membrane.name]);
+  assert.ok(!membrane.annotations.some((a) => a.type === 'nueva'));
   const before = (await db.query('SELECT id_partida, name, sale_price_including_vat::text FROM ledens.work_items ORDER BY id_partida')).rows;
   assert.equal(before.length, 6);
 
   const svc = new PresupuestosService(pool, jefe);
-  let p = await svc.create({ ...draft, title: 'Impermeabilización', clientId: cliente.id, sourceFile: 'waterproofing.pdf' });
+  await assert.rejects(svc.create({ ...draft, title: 'Impermeabilización', clientId: cliente.id }), { status: 400, message: /Elige la partida/ });
+  // A line that carries a proposal (the API still takes one) creates its partida when saved.
+  const proposal = { name: 'Membrana impermeable en balcón', unit: 'm²', priceInclVat: '30', categoryCode: 'CAT-017', nearestCode: 'PA-189' };
+  const chapters = [{ ...draft.chapters[0], items: [trench, { ...membrane, pendingChoice: false, proposal }] }];
+  let p = await svc.create({ ...draft, chapters, title: 'Impermeabilización', clientId: cliente.id, sourceFile: 'waterproofing.pdf' });
   const items = p.version.chapters[0].items;
   assert.equal(items[0].baseCode, 'PA-187');
   assert.ok(items[0].annotations.some((a) => /Se usa el del PDF/.test(a.text)));
@@ -164,10 +169,10 @@ test('PDF draft → saved presupuesto: a line the base does not cover becomes a 
   assert.equal(items[1].proposal, null, 'nothing left pending');
   const nueva = items[1].annotations.filter((a) => a.type === 'nueva');
   assert.equal(nueva.length, 1);
-  assert.match(nueva[0].text, new RegExp(`Partida nueva creada en la base como PA-201 · ${membrane.proposal.categoryCode} .*\\(activa\\)`));
+  assert.match(nueva[0].text, new RegExp(`Partida nueva creada en la base como PA-201 · ${proposal.categoryCode} .*\\(activa\\)`));
   const wi = (await db.query("SELECT w.*, c.id_categoria FROM ledens.work_items w JOIN ledens.work_categories c ON c.id=w.category_id WHERE id_partida='PA-201'")).rows[0];
   assert.deepEqual([wi.name, wi.unit_source, Number(wi.sale_price_including_vat), Math.round(Number(wi.sale_price_excluding_vat) * 100) / 100, wi.activa, wi.rendimientovalidado, wi.id_categoria],
-    ['Membrana impermeable en balcón', 'm²', 30, 24.79, 'SI', 'NO', membrane.proposal.categoryCode]);
+    ['Membrana impermeable en balcón', 'm²', 30, 24.79, 'SI', 'NO', proposal.categoryCode]);
   assert.equal(wi.unit_id, '11111111-1111-4111-8111-111111111111', 'unit taken from the base');
   assert.match(wi.observacionesagente, /Partida creada el .* a partir de «waterproofing\.pdf» para la obra PRE-\d{4}-\d{3} «Impermeabilización»\. Partida más próxima descartada: PA-189\..*Precio de venta del presupuesto PRE-.*presentado al cliente.*PENDIENTE DE VALIDACIÓN COMO PRECIO ESTÁNDAR/);
   assert.deepEqual((await db.query("SELECT id_partida, name, sale_price_including_vat::text FROM ledens.work_items WHERE id_partida <> 'PA-201' ORDER BY id_partida")).rows, before, 'existing partidas unchanged');

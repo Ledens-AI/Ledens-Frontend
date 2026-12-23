@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { PresupuestoError } from './service.js';
-import { loadCatalog, matchLines, unitLabel } from './catalog.js';
+import { loadCatalog, matchLines, pendingFields, unitLabel } from './catalog.js';
 
 // Turns the loose documentation of a client visit (notes typed by the jefe,
 // transcribed voice notes, photos, plans, provider quotes...) into a budget
@@ -174,8 +174,7 @@ function buildItems(capitulos, matches, catalog, vat) {
         kind: KIND[p.estado] || 'confirmada',
         suppliedBy: p.suministra || null, sourceFile: p.archivoProcedencia || null,
         ...(m ? { baseCode: m.baseCode, baseName: m.baseName, annotations: m.annotations, translation: m.translation, proposal: m.proposal } : {}),
-        // No clear partida: the person chooses. A new one is only made by the partida agent, confirmed by an admin: never on save.
-        ...(m && !m.baseCode ? { pendingChoice: true, candidates: m.candidates, proposal: null, annotations: m.annotations.filter((x) => x.type !== 'nueva') } : {}),
+        ...pendingFields(m),
       });
       if (!base && !m?.proposal) warnings.push(`«${p.nombre}»: no se ha podido comparar con la base de partidas.`);
     }

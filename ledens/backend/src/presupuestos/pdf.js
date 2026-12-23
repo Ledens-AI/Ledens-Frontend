@@ -1,6 +1,6 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PresupuestoError } from './service.js';
-import { loadCatalog, matchLines } from './catalog.js';
+import { loadCatalog, matchLines, pendingFields } from './catalog.js';
 
 // Reads a budget PDF (the one presented to the client) into chapters and
 // lines: code, name, description, unit, quantity, unit price and total.
@@ -317,7 +317,7 @@ export async function pdfDraft(user, content, { ocr, db, translator } = {}) {
   const warnings = [...b.warnings];
   if (db) {
     try {
-      matches = await matchLines(lines, await loadCatalog(db), { translator, pricesIncludeVat: b.pricesIncludeVat, vatRate: vat });
+      matches = await matchLines(lines, await loadCatalog(db), { translator, pricesIncludeVat: b.pricesIncludeVat, vatRate: vat, strict: true });
     } catch (e) {
       console.error('[presupuestos] base de partidas no disponible', e.message);
       warnings.push('No se ha podido consultar la base de partidas: las líneas no se han casado con ella.');
@@ -331,9 +331,13 @@ export async function pdfDraft(user, content, { ocr, db, translator } = {}) {
     chapters: b.chapters.map((c) => ({ name: c.name.slice(0, 200), items: c.items.map((i) => ({
       code: i.code ? i.code.slice(0, 40) : '', name: i.name.slice(0, 300), description: (i.description || '').slice(0, 4000), unit: i.unit,
       quantity: String(Math.round(i.quantity * 1000) / 1000), unitPrice: net(i.unitPrice) ?? '0', kind: i.kind, check: !!i.check,
-      ...matchFields(matches[n++]),
+      ...matchFields(matches[n]),
+      ...(matches[n] && !matches[n++].baseCode ? { docName: i.name.slice(0, 300) } : {}),
     })) })),
   };
 }
 
-const matchFields = (m) => (m ? { baseCode: m.baseCode, baseName: m.baseName, annotations: m.annotations, translation: m.translation, proposal: m.proposal } : {});
+// A line with no clear partida keeps `docName` (choosing one must not replace the PDF's text or
+// price) and `likely`, which only «Analizar existentes» uses to spot lines already approved.
+const matchFields = (m) => (m ? { baseCode: m.baseCode, baseName: m.baseName, annotations: m.annotations, translation: m.translation, proposal: m.proposal,
+  ...pendingFields(m), ...(m.baseCode ? {} : { likely: m.likely }) } : {});

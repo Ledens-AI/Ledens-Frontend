@@ -141,7 +141,8 @@ function Comparar({ parent, draft, fileName, onCancel, onChoose }) {
                           <td className="fin-num fin-nowrap">{`${qtyText(it.quantity)} ${it.unit}`}</td>
                           <td><Badge bg={st.bg} fg={st.fg} icon={st.icon}>{st.label}</Badge>
                             {x.status === 'exceso' ? <div className="fin-small">{`Se añaden ${qtyText(x.extraQuantity)} ${it.unit}`}</div> : null}
-                            {x.priceDiffers ? <div className="fin-warn fin-small">Precio distinto del aprobado</div> : null}</td>
+                            {x.priceDiffers ? <div className="fin-warn fin-small">Precio distinto del aprobado</div> : null}
+                            {it.pendingChoice && x.status !== 'nueva' ? <div className="fin-warn fin-small">Coincidencia dudosa: compruébalo</div> : null}</td>
                           <td className="fin-small">{x.matched ? `${qtyText(x.approvedQuantity)} ${it.unit} aprobadas · ${[...new Set(x.matched.map((m) => m.ref))].join(', ')}` : <span className="fin-muted">—</span>}</td>
                         </tr>
                       );

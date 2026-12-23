@@ -1,6 +1,6 @@
 import { eur } from '../finanzas/format.js';
 
-// A line of the agent without a clear partida in the base: use one of the closest
+// A line of the agent or of a PDF without a clear partida in the base: use one of the closest
 // ones or create a new one with the partida agent (onCreate: admins only). Any other
 // partida can be searched in the name field.
 export default function EleccionPartida({ item, onPick, onCreate }) {

@@ -458,6 +458,6 @@
 .obr-elegibles select { max-width: 100%; }
 .obr-por-elegir td { background: #FFF8E8; }
 
-/* The agent's line without a clear partida: the person chooses (EleccionPartida.jsx). */
+/* A line of the agent or of a PDF without a clear partida: the person chooses (EleccionPartida.jsx). */
 .obr-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; }
 .obr-choice .fin-btn { white-space: normal; text-align: left; height: auto; }
