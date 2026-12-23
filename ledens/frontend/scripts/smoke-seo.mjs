@@ -5,7 +5,7 @@
 // Chromium (Playwright; si no está: npm i -g playwright), que H1, contenido y canonical
 // aparecen de verdad. Con HTML 200 pero sin assets la página sale en blanco.
 import { createRequire } from 'node:module';
-import { PRIVATE_PATHS, SITEMAP_PATHS } from '../src/lib/pageSeo.js';
+import { PAGES, PRIVATE_PATHS, SITEMAP_PATHS } from '../src/lib/pageSeo.js';
 import { DEFAULT_SITE_URL } from '../src/lib/seoMeta.js';
 
 const base = (process.argv.slice(2).find((a) => !a.startsWith('--')) || DEFAULT_SITE_URL).replace(/\/+$/, '');
@@ -56,7 +56,8 @@ for (const a of assets) {
 const gone = await get('/assets/no-existe.js');
 check(gone.status === 404, `/assets/no-existe.js → ${gone.status} (un asset que falta no debe devolver la portada)`);
 
-// Renderizado efectivo. Googlebot no guarda preferencias y se presenta en en-US.
+// Renderizado efectivo. Googlebot no guarda preferencias y se presenta en en-US: sin elección
+// guardada las páginas públicas deben salir en español con cualquier navegador.
 async function render() {
   let chromium;
   try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
@@ -83,12 +84,17 @@ async function render() {
       try {
         seen = await page.evaluate(() => ({
           h1: document.querySelector('h1')?.innerText.trim() || '',
+          lang: document.documentElement.lang,
+          title: document.title,
+          description: document.querySelector('meta[name="description"]')?.content || '',
           chars: document.getElementById('root')?.innerText.trim().length || 0,
           canonical: [...document.querySelectorAll('link[rel="canonical"]')].map((l) => l.href),
           styled: document.styleSheets.length > 0 && [...document.styleSheets].some((s) => s.href?.includes('/assets/')),
         }));
       } catch (e) { problems.push(e.message.split('\n')[0]); }
       const at = `${p} [${locale}]`;
+      check(seen.lang === 'es', `${at} en español: <html lang="${seen.lang || ''}">`);
+      if (PAGES[p]) check(seen.title === PAGES[p].es[0] && seen.description === PAGES[p].es[1], `${at} título y descripción en español: ${seen.title}`);
       check(!!seen.h1, `${at} H1: ${JSON.stringify(seen.h1?.replace(/\s+/g, ' ') || '')}`);
       check(seen.chars > 200, `${at} contenido: ${seen.chars || 0} caracteres`);
       check(seen.canonical?.length === 1 && seen.canonical[0] === DEFAULT_SITE_URL + p, `${at} canonical: ${seen.canonical?.join(', ') || '(falta)'}`);
