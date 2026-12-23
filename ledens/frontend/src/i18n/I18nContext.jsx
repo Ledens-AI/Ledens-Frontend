@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { PAGES } from '../lib/pageSeo.js';
+import { LANGS, resolveLang } from '../lib/lang.js';
 
 // Client-facing language (ES / EN). No library: each component keeps its own
 // `{ es: {...}, en: {...} }` dictionary next to its JSX and reads it with
 // useT(DICT); dates and amounts go through fmtDate / fmtMoney so they follow
 // the language too. The admin panel and Gestión financiera stay in Spanish.
-export const LANGS = ['es', 'en'];
+export { LANGS };
 const STORAGE_KEY = 'ledens.lang.v1';
 const LOCALES = { es: 'es-ES', en: 'en-GB' };
 // The landing page's, from the same source as its metadata (and index.html's <title>).
@@ -20,22 +22,21 @@ export function setTitleOverride(title) {
   if (typeof document !== 'undefined') document.title = titleOverride || TITLES[currentLang];
 }
 
-function initialLang() {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (LANGS.includes(saved)) return saved;
-  } catch { /* storage blocked — fall through to the browser language */ }
-  try {
-    const nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-    if (nav.toLowerCase().startsWith('en')) return 'en';
-  } catch { /* no navigator */ }
-  return 'es';
+function savedLang() {
+  try { return window.localStorage.getItem(STORAGE_KEY); } catch { return null; /* storage blocked */ }
+}
+
+function browserLang() {
+  return (navigator.languages && navigator.languages[0]) || navigator.language || '';
 }
 
 const I18nContext = createContext(null);
 
+/** Must be inside the router: without a saved choice the language depends on the page. */
 export function I18nProvider({ children }) {
-  const [lang, setLangState] = useState(initialLang);
+  const [chosen, setChosen] = useState(savedLang);
+  const { pathname } = useLocation();
+  const lang = resolveLang({ saved: chosen, pathname, browserLang: browserLang() });
 
   useEffect(() => {
     currentLang = lang;
@@ -45,7 +46,7 @@ export function I18nProvider({ children }) {
 
   const setLang = useCallback((next) => {
     if (!LANGS.includes(next)) return;
-    setLangState(next);
+    setChosen(next);
     try { window.localStorage.setItem(STORAGE_KEY, next); } catch { /* not persisted */ }
   }, []);
 
