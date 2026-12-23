@@ -3,6 +3,7 @@ import { PresupuestoError } from './service.js';
 import { loadCatalog, matchLines, unitLabel } from './catalog.js';
 import { judgeLines } from './agenteSimilares.js';
 import { readBudgetPdf } from './pdf.js';
+import { presupuestosModel } from '../ai/models.js';
 
 // Turns the loose documentation of a client visit (notes typed by the jefe,
 // transcribed voice notes, photos, plans, provider quotes...) into a budget
@@ -25,7 +26,6 @@ export function agenteFromEnv() {
   return key ? new Anthropic({ apiKey: key }) : null;
 }
 
-export const MODEL = process.env.AGENTE_PRESUPUESTOS_MODEL || 'claude-sonnet-5-5';
 const MAX_FILES = 40;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -165,7 +165,7 @@ async function askAgent(anthropic, input, mediciones) {
   // prompt's explicit instruction to always call it is what actually works
   // across models, at the cost of needing the fallback below.
   const r = await anthropic.messages.stream({
-    model: MODEL, max_tokens: MAX_TOKENS,
+    model: presupuestosModel(), max_tokens: MAX_TOKENS,
     system: mediciones ? SYSTEM.replace('"registrar_borrador"', '"registrar_revision"') : SYSTEM,
     tools: [mediciones ? REVIEW_TOOL : DRAFT_TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: [...contentBlocks(input), ...(mediciones ? [{ type: 'text', text:
@@ -254,7 +254,7 @@ export async function finalizeDraft(draft, { db, translator, anthropic } = {}) {
   const catalog = await loadCatalog(db);
   const lines = draft.capitulos.flatMap((c) => (c.partidas || []).filter((p) => p.estado !== 'no_incluida')
     .map((p) => ({ code: null, name: p.nombre, description: p.descripcion, unit: p.unidad, unitPrice: null })));
-  const judged = anthropic && lines.length ? await judgeLines(anthropic, MODEL, lines, catalog) : [];
+  const judged = anthropic && lines.length ? await judgeLines(anthropic, presupuestosModel(), lines, catalog) : [];
   const vat = 21;
   const matches = lines.length ? await matchLines(lines, catalog, { translator, pricesIncludeVat: true, vatRate: vat, strict: true }) : [];
   const { chapters, warnings } = buildItems(draft.capitulos, matches, judged, catalog, vat);

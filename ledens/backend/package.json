@@ -10,6 +10,7 @@
     "users": "node src/scripts/users.js",
     "presupuestos": "node src/scripts/presupuestos.js",
     "validar-agente": "node src/scripts/validar-agente.js",
+    "probar-modelo": "node src/scripts/probar-modelo.js",
     "schema": "node src/scripts/schema.js",
     "test": "node --test"
   },

@@ -1,5 +1,6 @@
 import { PresupuestoError } from './service.js';
 import { GanttService, DEP_TYPES, schedule, calendar } from './gantt.js';
+import { ganttModel } from '../ai/models.js';
 
 // Proposes predecessors for the Planificación (Gantt) of a project (gantt.js),
 // reusing the same ANTHROPIC_API_KEY/client as the presupuestos agent. Only
@@ -8,7 +9,6 @@ import { GanttService, DEP_TYPES, schedule, calendar } from './gantt.js';
 // check for every relation it proposes, same as a human edit would be.
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 
-export const MODEL = process.env.GANTT_AGENTE_MODEL || 'claude-sonnet-5-5';
 const MAX_PREDS_PER_TASK = 4;
 
 export const SYSTEM = `Eres el asistente de planificación de obra de Ledens, una empresa de reformas en Málaga. Te doy la lista de tareas ya aprobadas de un proyecto (cada una es una partida del presupuesto), numeradas en el orden del Gantt, con su capítulo, nombre, unidad, cantidad y duración en días laborables. Tu trabajo es proponer qué tareas deben esperar a que otra termine o empiece, con el criterio habitual de una reforma:
@@ -51,7 +51,7 @@ async function askAgent(anthropic, prompt) {
   // the system prompt's own instruction is what works across models (same
   // fallback as the presupuestos agent, src/presupuestos/agente.js).
   const r = await anthropic.messages.create({
-    model: MODEL, max_tokens: 4000, system: SYSTEM,
+    model: ganttModel(), max_tokens: 4000, system: SYSTEM,
     tools: [DEP_TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
   });

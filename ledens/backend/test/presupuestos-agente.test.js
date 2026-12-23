@@ -21,7 +21,7 @@ function fakeAnthropic(input) {
   return answering({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'registrar_borrador', input }] });
 }
 function answering(message) {
-  return { messages: { stream: () => ({ finalMessage: async () => message }) } };
+  return { messages: { stream: (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return { finalMessage: async () => message }; } } };
 }
 // Same rounding agente.js applies when it takes the price straight from the base.
 const net = (priceIncl) => String(Math.round((priceIncl / 1.21) * 1e6) / 1e6);

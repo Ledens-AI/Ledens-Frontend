@@ -3,7 +3,8 @@ import rateLimit from 'express-rate-limit';
 import { getPool, isDbConfigured } from '../db/pool.js';
 import { requireAuth, checkRole } from '../auth/sessions.js';
 import { requireSameOrigin } from '../auth/origin.js';
-import { AsistenteService, asistenteModel } from '../asistente/agente.js';
+import { AsistenteService } from '../asistente/agente.js';
+import { asistenteModel } from '../ai/models.js';
 import { agenteFromEnv } from '../presupuestos/agente.js';
 
 // Asistente IA (/api/asistente): the team's chat with the agent that answers
