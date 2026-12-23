@@ -209,16 +209,19 @@ export async function finalizeDraft(draft, { db, translator } = {}) {
   };
 }
 
+export function checkAgenteRequest(user, input, { db, anthropic } = {}) {
+  if (!['admin', 'jefe'].includes(user?.role)) fail(403, 'Solo el equipo puede generar presupuestos con el agente');
+  if (!anthropic) fail(503, 'El agente de presupuestos no está configurado');
+  if (!db) fail(503, 'No se ha podido consultar la base de partidas');
+  validateInput(input);
+}
+
 // user: who uploads (admin/jefe only, like pdfDraft). input: { notes, files:
 // [{ name, mime, dataBase64 }] }. db: required to match against the base de
 // partidas — without it every line would become a proposal, so it fails loud
 // instead. anthropic: injectable for tests.
 export async function agenteDraft(user, input, { db, translator, anthropic } = {}) {
-  if (!['admin', 'jefe'].includes(user?.role)) fail(403, 'Solo el equipo puede generar presupuestos con el agente');
-  if (!anthropic) fail(503, 'El agente de presupuestos no está configurado');
-  if (!db) fail(503, 'No se ha podido consultar la base de partidas');
-  validateInput(input);
-
+  checkAgenteRequest(user, input, { db, anthropic });
   const draft = await askAgent(anthropic, input);
   return finalizeDraft(draft, { db, translator });
 }

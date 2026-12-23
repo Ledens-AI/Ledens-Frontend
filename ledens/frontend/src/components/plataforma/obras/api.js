@@ -87,9 +87,23 @@ export const api = {
     } catch {
       throw new ApiError(0, 'Error de conexión. Comprueba tu red e inténtalo de nuevo.');
     }
-    const data = await r.json().catch(() => ({}));
+    let data = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(r.status, data.error || (r.status === 413 ? 'Los archivos superan el tamaño máximo (20 MB en total).' : 'No se ha podido generar el borrador.'), data);
-    return data;
+    // The agent works in the background: ask until the draft is ready. A few
+    // failed polls in a row (network, a deploy) are tolerated.
+    const id = data.id;
+    for (let failures = 0; ;) {
+      await new Promise((done) => setTimeout(done, 3000));
+      try {
+        data = await request('GET', `${base}/agente/${id}`);
+        failures = 0;
+      } catch (e) {
+        if (e.status === 404 || ++failures >= 5) throw e;
+        continue;
+      }
+      if (data.estado === 'lista') return data.borrador;
+      if (data.estado === 'error') throw new ApiError(502, data.error || 'No se ha podido generar el borrador.', data);
+    }
   },
   // Admin chat: finds the project itself, reads its already-uploaded visita
   // files, and only then proposes a draft (backend: presupuestos/agenteChat.js).
