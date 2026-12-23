@@ -29,6 +29,10 @@ Los **enlaces para crear o restablecer la contraseña** (migración 025, `src/au
 
 `PUBLIC_APP_URL` es la base del enlace (en producción `https://ledens.es`, fijada por `deploy-backend.yml`); sin ella se usa `CORS_ORIGIN`.
 
+## Solicitudes del formulario de contacto
+
+`POST /api/contact` guarda la solicitud en `leads.jsonl` y encola `event_type = 'contact_lead'` (`src/contact/leads.js`) con `payload = { lead_id }`, sin datos personales. El correo (datos de la solicitud y cualificación interna) se compone al reclamarlo y va a los destinatarios fijos. Si la base o la cola fallan, la solicitud se guarda igual y ese aviso se pierde. Límite: 5 solicitudes cada 15 min por IP.
+
 ## Despliegue
 
 1. Fusionar y desplegar backend; el mecanismo habitual aplica migración 011. CI ejecuta integración PostgreSQL 16.

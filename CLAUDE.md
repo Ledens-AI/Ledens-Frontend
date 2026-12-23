@@ -95,7 +95,7 @@ Browser
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/health` | Health check — returns `{ status: "ok", db: "ok" \| "migrating" \| "disabled" \| "error" }` |
-| POST | `/api/contact` | Lead capture — appends to `/data/leads.jsonl` |
+| POST | `/api/contact` | Lead capture — appends to `/data/leads.jsonl` and emails the team through the notification queue (`contact_lead`, `src/contact/leads.js`); 5 per 15 min per IP |
 | POST | `/api/auth/register` | Create an account (name, email, password). Logs in and sets the session cookie. An email that belongs to a pending client row (chosen for an obra or invited, never registered) is taken by the registration, held: it sees no obra until the email is proven (invitation link or Google/Microsoft). Same answer either way; 409 only for an email already registered. |
 | POST | `/api/auth/login` | Email + password login. Sets the session cookie. Rate-limited (10 / 15 min per IP). |
 | POST | `/api/auth/logout` | Deletes the current session and clears the cookie. |
