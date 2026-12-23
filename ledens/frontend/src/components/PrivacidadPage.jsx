@@ -123,6 +123,7 @@ function PrivacidadPageEs() {
             <ul>
               <li>Tipo de reforma, estancias afectadas y características del inmueble (tipo, municipio y superficie), presupuesto orientativo y fecha prevista de inicio.</li>
               <li>Fotografías y planos que nos envíes voluntariamente.</li>
+              <li>Origen de la solicitud enviada desde el formulario de la web (parámetros de campaña <code>utm_*</code>, página de entrada y web de procedencia), sin cookies, para saber desde qué canal nos contactan (interés legítimo; puedes oponerte).</li>
               <li>Comunicaciones por email, WhatsApp, chat o teléfono.</li>
             </ul>
 

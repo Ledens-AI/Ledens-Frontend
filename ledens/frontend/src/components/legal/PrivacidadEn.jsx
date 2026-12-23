@@ -114,6 +114,7 @@ export default function PrivacidadEn() {
             <ul>
               <li>Type of renovation, rooms involved and features of the property (type, town and size), indicative budget and expected start date.</li>
               <li>Photos and plans you send us voluntarily.</li>
+              <li>Origin of a request sent through the website form (<code>utm_*</code> campaign parameters, entry page and referring site), without cookies, to know which channel people contact us from (legitimate interest; you may object).</li>
               <li>Communications by email, WhatsApp, chat or phone.</li>
             </ul>
 

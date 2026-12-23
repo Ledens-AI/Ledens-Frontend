@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useT } from '../i18n/I18nContext.jsx';
+import { useI18n, useT } from '../i18n/I18nContext.jsx';
+import { getLandingAttribution } from '../lib/attribution.js';
 
 // Los `value` son los que entiende el backend (routes/contact.js).
 const TXT = {
@@ -45,6 +46,10 @@ export default function LeadModal({ onClose }) {
   const t = useT(TXT);
   const [form, setForm] = useState(EMPTY);
   const [status, setStatus] = useState('idle'); // idle | sending | success | error
+  const { lang } = useI18n();
+  // El mismo identificador en cada reintento de este formulario: el servidor no duplica la solicitud.
+  const [submissionId] = useState(() => window.crypto?.randomUUID?.());
+  const [website, setWebsite] = useState(''); // honeypot: una persona no lo ve ni lo rellena
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -55,7 +60,7 @@ export default function LeadModal({ onClose }) {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, lang, submissionId, website, attribution: getLandingAttribution() || undefined }),
       });
       if (!res.ok) throw new Error('contact failed');
       setStatus('success');
@@ -81,6 +86,8 @@ export default function LeadModal({ onClose }) {
         ) : (
           <form onSubmit={onSubmit}>
             {status === 'error' && <div className="modal-error">{t.error}</div>}
+            <input type="text" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true"
+              style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }} />
             <label htmlFor="lm-name">{t.name}</label>
             <input id="lm-name" name="name" required value={form.name} onChange={onChange} />
             <label htmlFor="lm-phone">{t.phone}</label>
