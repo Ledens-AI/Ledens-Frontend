@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 import { useT } from '../i18n/I18nContext.jsx';
 
-import imgTilos19 from '../images/Tilos 57-19.webp';
-import imgTilos04 from '../images/Tilos 57-04.webp';
-import imgTilos23 from '../images/Tilos 57-23.webp';
-import img1492    from '../images/IMG_1492.webp';
-import img1478    from '../images/IMG_1478.webp';
+import Foto from './Foto.jsx';
 
 // r = room key (see TXT.rooms); l = place · size
 const CELLS = [
-  { cat: 'cocinas', tall: true,  img: imgTilos19, r: 'cocina',  l: 'Tilos 57 · 24 m²' },
-  { cat: 'banos',   tall: false, img: imgTilos04, r: 'bano',    l: 'Tilos 57 · 9 m²' },
-  { cat: 'salones', tall: false, img: img1478,    r: 'terraza', l: 'Málaga Centro · 22 m²' },
-  { cat: 'cocinas', tall: false, img: img1492,    r: 'cocina',  l: 'Málaga Centro · 14 m²' },
-  { cat: 'salones', tall: false, img: imgTilos23, r: 'terraza', l: 'Tilos 57 · 18 m²' },
+  { cat: 'cocinas', tall: true,  img: 'tilos19', r: 'cocina',  l: 'Tilos 57 · 24 m²' },
+  { cat: 'banos',   tall: false, img: 'tilos04', r: 'bano',    l: 'Tilos 57 · 9 m²' },
+  { cat: 'salones', tall: false, img: 'img1478', r: 'terraza', l: 'Málaga Centro · 22 m²' },
+  { cat: 'cocinas', tall: false, img: 'img1492', r: 'cocina',  l: 'Málaga Centro · 14 m²' },
+  { cat: 'salones', tall: false, img: 'tilos23', r: 'terraza', l: 'Tilos 57 · 18 m²' },
 ];
+
+// El hueco alto de escritorio cubre dos filas: la foto apaisada necesita más ancho que la celda.
+const TAM = '(max-width: 600px) calc(100vw - 48px), (max-width: 1000px) 50vw, 33vw';
+const TAM_ALTA = '(max-width: 600px) calc(100vw - 48px), (max-width: 1000px) 50vw, 55vw';
 
 const TABS = ['todos', 'cocinas', 'banos', 'salones'];
 
@@ -63,11 +63,9 @@ export default function Galeria() {
               <div
                 key={i}
                 className={`cell${c.tall ? ' tall' : ''}`}
-                style={{
-                  backgroundImage: `url('${c.img}')`,
-                  display: visible ? '' : 'none',
-                }}
+                style={{ display: visible ? '' : 'none' }}
               >
+                <Foto clave={c.img} sizes={c.tall ? TAM_ALTA : TAM} />
                 <div className="cell-caption">
                   <div className="r">{t.rooms[c.r]}</div>
                   <div className="l">{c.l}</div>

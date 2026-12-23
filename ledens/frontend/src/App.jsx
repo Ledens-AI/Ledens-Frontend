@@ -11,20 +11,23 @@ import Faq from './components/Faq.jsx';
 import Cta from './components/Cta.jsx';
 import Footer from './components/Footer.jsx';
 import LeadModal from './components/LeadModal.jsx';
-import AuthPage from './components/AuthPage.jsx';
 import ServicioPage from './components/ServicioPage.jsx';
 import PrivacidadPage from './components/PrivacidadPage.jsx';
 import TerminosPage from './components/TerminosPage.jsx';
 import CookiesPage from './components/CookiesPage.jsx';
 import CookieConsent from './components/CookieConsent.jsx';
-import RegistroPage from './components/RegistroPage.jsx';
-import InvitacionPage from './components/InvitacionPage.jsx';
-import ContrasenaPage from './components/ContrasenaPage.jsx';
-import ObraCompartidaPage from './components/ObraCompartidaPage.jsx';
-import Plataforma from './components/plataforma/Plataforma.jsx';
 import RequireAuth from './components/RequireAuth.jsx';
 import RouteSeo from './components/RouteSeo.jsx';
 import ScrollToHash from './components/ScrollToHash.jsx';
+
+// Acceso y área privada: fuera del JavaScript inicial de la web pública.
+const AuthPage = lazy(() => import('./components/AuthPage.jsx'));
+const RegistroPage = lazy(() => import('./components/RegistroPage.jsx'));
+const InvitacionPage = lazy(() => import('./components/InvitacionPage.jsx'));
+const ContrasenaPage = lazy(() => import('./components/ContrasenaPage.jsx'));
+const ObraCompartidaPage = lazy(() => import('./components/ObraCompartidaPage.jsx'));
+const Plataforma = lazy(() => import('./components/plataforma/Plataforma.jsx'));
+const diferida = (pagina) => <Suspense fallback={null}>{pagina}</Suspense>;
 
 // Comercialización de inmuebles: se carga solo al entrar en /inmuebles (no pesa en la landing).
 const InmueblesPage = lazy(() => import('./components/inmuebles/InmueblesPage.jsx'));
@@ -86,19 +89,19 @@ export default function App() {
       {!NO_HEADER.includes(pathname) && !pathname.startsWith('/h/') && !/^\/inmuebles\/[^/]+/.test(pathname) && <Header />}
       <Routes>
         <Route path="/" element={<LandingPage onOpenLead={openLead} />} />
-        <Route path="/auth" element={<AuthPage />} />
-        <Route path="/registro" element={<RegistroPage />} />
+        <Route path="/auth" element={diferida(<AuthPage />)} />
+        <Route path="/registro" element={diferida(<RegistroPage />)} />
         {/* Link of a client invitation: the token is in the #fragment */}
-        <Route path="/invitacion" element={<InvitacionPage />} />
+        <Route path="/invitacion" element={diferida(<InvitacionPage />)} />
         {/* Create or reset a password; the email's link carries the token in the #fragment */}
-        <Route path="/contrasena" element={<ContrasenaPage />} />
+        <Route path="/contrasena" element={diferida(<ContrasenaPage />)} />
         {/* A link to share an obra («Compartir»): create an account or log in, then follow it read-only. */}
-        <Route path="/obra-compartida" element={<ObraCompartidaPage />} />
+        <Route path="/obra-compartida" element={diferida(<ObraCompartidaPage />)} />
         <Route
           path="/plataforma"
           element={
             <RequireAuth>
-              <Plataforma onOpenLead={openLead} />
+              {diferida(<Plataforma onOpenLead={openLead} />)}
             </RequireAuth>
           }
         />

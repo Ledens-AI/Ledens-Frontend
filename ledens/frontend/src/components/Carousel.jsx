@@ -1,21 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/I18nContext.jsx';
 
-import imgTilos19 from '../images/Tilos 57-19.webp';
-import imgTilos05 from '../images/Tilos 57-05.webp';
-import imgTilos02 from '../images/Tilos 57-02.webp';
-import imgTilos17 from '../images/Tilos 57-17.webp';
-import img1478    from '../images/IMG_1478.webp';
-import img1641    from '../images/IMG_1641.webp';
+import Foto from './Foto.jsx';
+import { PRINCIPALES } from '../lib/fotos.js';
 
 // Tilos 57-19 is the hero image — it goes first (idx = 0).
 const SLIDES = [
-  { img: imgTilos19, size: '24 m²' },
-  { img: imgTilos05, size: '9 m²' },
-  { img: img1478,    size: '22 m²' },
-  { img: imgTilos02, size: '7 m²' },
-  { img: imgTilos17, size: '22 m²' },
-  { img: img1641,    size: '14 m²' },
+  { img: 'tilos19', size: '24 m²' },
+  { img: 'tilos05', size: '9 m²' },
+  { img: 'img1478', size: '22 m²' },
+  { img: 'tilos02', size: '7 m²' },
+  { img: 'tilos17', size: '22 m²' },
+  { img: 'img1641', size: '14 m²' },
 ];
 
 // One [room, location, meta[]] per slide, in SLIDES order.
@@ -49,6 +45,22 @@ export default function Carousel() {
   const [idx, setIdx] = useState(0);
   const timerRef = useRef(null);
   const total = SLIDES.length;
+  // Al entrar solo se descarga la primera foto; cada una de las demás, poco antes de enseñarla.
+  const [cargadas, setCargadas] = useState(() => new Set([0]));
+  const [primeraLista, setPrimeraLista] = useState(false);
+  const cargar = (...fotos) => setCargadas((c) => {
+    const nuevas = fotos.map((i) => (i + total) % total).filter((i) => !c.has(i));
+    return nuevas.length ? new Set([...c, ...nuevas]) : c;
+  });
+  const cargarVecinas = () => cargar(idx - 1, idx + 1);
+
+  useEffect(() => {
+    cargar(idx);
+    if (!primeraLista) return undefined;
+    const antes = setTimeout(() => cargar(idx + 1), 3500);
+    return () => clearTimeout(antes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, primeraLista]);
 
   const restart = () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -56,10 +68,11 @@ export default function Carousel() {
   };
 
   useEffect(() => {
+    if (!primeraLista) return undefined;
     restart();
     return () => timerRef.current && clearInterval(timerRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [primeraLista]);
 
   const go = (i) => { setIdx((i + total) % total); restart(); };
   const next = () => go(idx + 1);
@@ -71,7 +84,9 @@ export default function Carousel() {
   return (
     <div
       className="carousel"
-      onMouseEnter={onEnter}
+      onMouseEnter={() => { onEnter(); cargarVecinas(); }}
+      onPointerDown={cargarVecinas}
+      onFocus={cargarVecinas}
       onMouseLeave={onLeave}
       aria-label={t.aria}
     >
@@ -79,7 +94,10 @@ export default function Carousel() {
         {SLIDES.map((s, i) => {
           const [room, loc, meta] = t.slides[i];
           return (
-            <div key={i} className="slide" style={{ backgroundImage: `url('${s.img}')` }}>
+            <div key={i} className="slide">
+              {cargadas.has(i) && (
+                <Foto clave={s.img} uso={PRINCIPALES.portada} prioridad={i === 0 ? 'alta' : 'normal'} onLoad={i === 0 ? () => setPrimeraLista(true) : undefined} />
+              )}
               <div className="slide-caption">
                 <div>
                   <div className="room">{room}</div>
