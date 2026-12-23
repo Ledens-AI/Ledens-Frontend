@@ -80,21 +80,7 @@
       }
     },
     {
-      "route": "/auth/*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
       "route": "/registro*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
-      "route": "/registro/*",
       "rewrite": "/index.html",
       "headers": {
         "X-Robots-Tag": "noindex"
@@ -108,21 +94,7 @@
       }
     },
     {
-      "route": "/contrasena/*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
       "route": "/invitacion*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
-      "route": "/invitacion/*",
       "rewrite": "/index.html",
       "headers": {
         "X-Robots-Tag": "noindex"
@@ -136,21 +108,7 @@
       }
     },
     {
-      "route": "/obra-compartida/*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
       "route": "/plataforma*",
-      "rewrite": "/index.html",
-      "headers": {
-        "X-Robots-Tag": "noindex"
-      }
-    },
-    {
-      "route": "/plataforma/*",
       "rewrite": "/index.html",
       "headers": {
         "X-Robots-Tag": "noindex"

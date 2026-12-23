@@ -28,9 +28,13 @@ test('private routes answer noindex and still serve the application', () => {
   }
 });
 
-test('each private route also has its own rule for what hangs from it', () => {
-  // El emulador de SWA no deja que «/auth*» cruce una barra: sin «/auth/*», «/auth/» quedaba indexable.
-  for (const p of PRIVATE_PATHS) assert.ok(config.routes.some((r) => r.route === `${p}/*`), `${p}/*`);
+test('no route is covered by an earlier wildcard', () => {
+  // Azure rechaza el despliegue entero («A route is covered up by a wildcard route»): «/auth*» ya cubre
+  // «/auth/». El emulador local no lo valida ni resuelve el comodín igual que la nube.
+  config.routes.forEach((r, i) => {
+    const cover = config.routes.slice(0, i).find((w) => w.route.endsWith('*') && r.route.startsWith(w.route.slice(0, -1)));
+    assert.ok(!cover, `${r.route} queda tapada por ${cover?.route}`);
+  });
 });
 
 test('noindex does not restrict who gets in', () => {

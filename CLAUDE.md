@@ -323,7 +323,7 @@ Every user has one role in `users.role`; it decides what they get in `/plataform
 
 ### SEO (technical)
 - Canonical domain: `https://ledens.es`. `index.html` sends `www.ledens.es` there in the browser, keeping path, query and fragment — **provisional**: Azure's default-domain 301 would also redirect the `azurestaticapps.net` host that the Logic Apps and the deploy health check call, so those must be migrated first.
-- `src/lib/pageSeo.js` holds each public page's title and description (ES/EN), the private paths and the sitemap paths; `components/RouteSeo.jsx` applies them (`noindex` on private and unknown addresses). **A new route in `App.jsx` must be added there** (`test/swa-config.test.js` fails otherwise); a new private one also needs `/x*` and `/x/*` rules with `X-Robots-Tag: noindex` in `staticwebapp.config.json`. `noindex` never controls access.
+- `src/lib/pageSeo.js` holds each public page's title and description (ES/EN), the private paths and the sitemap paths; `components/RouteSeo.jsx` applies them (`noindex` on private and unknown addresses). **A new route in `App.jsx` must be added there** (`test/swa-config.test.js` fails otherwise); a new private one also needs a `/x*` rule with `X-Robots-Tag: noindex` in `staticwebapp.config.json` (never `/x/*` as well: Azure rejects the whole deploy because `/x*` already covers it; the local SWA emulator does not check this). `noindex` never controls access.
 - `public/robots.txt` blocks nothing (private pages must be crawlable for their `noindex` to be seen); it names `/sitemap.xml` (written by the build) and `/api/inmuebles/sitemap.xml` (published properties, from the backend).
 - After a deploy: `node ledens/frontend/scripts/smoke-seo.mjs https://ledens.es`.
 
