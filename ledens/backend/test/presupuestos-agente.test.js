@@ -21,7 +21,7 @@ function fakeAnthropic(input) {
   return answering({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'registrar_borrador', input }] });
 }
 function answering(message) {
-  return { messages: { stream: () => ({ finalMessage: async () => message }) } };
+  return { messages: { stream: (body) => { assert.equal(body.model, 'claude-haiku-5-5'); return { finalMessage: async () => message }; } } };
 }
 // Same rounding agente.js applies when it takes the price straight from the base.
 const net = (priceIncl) => String(Math.round((priceIncl / 1.21) * 1e6) / 1e6);
@@ -168,4 +168,29 @@ test('in the background: a failure of the model is told to the person, and a dea
 test('an answer cut at the token limit is never taken as a draft', async () => {
   const cut = answering({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', name: 'registrar_borrador', input: { resumen: 'x', capitulos: [] } }] });
   await assert.rejects(agenteDraft(jefe, { notes: 'x' }, { db: pool, anthropic: cut }), { status: 502, message: /demasiado extensa/ });
+});
+
+// A model that answers by tool: the draft, then the comparison with the base.
+const byTool = (answers) => ({ messages: { stream: (body) => ({ finalMessage: async () => {
+  const name = body.tools[0].name;
+  return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name, input: answers[name] }] };
+} }) } });
+
+test('the AI compares each line with the base: an equal one is used, a similar one is offered, none is left to create', async () => {
+  const line = (nombre, unidad) => ({ nombre, descripcion: 'x', unidad, cantidad: 2, estado: 'confirmada' });
+  const anthropic = byTool({
+    registrar_borrador: { resumen: 'r', capitulos: [{ nombre: 'Varios', partidas: [line('Pintar paredes', 'm²'), line('Tubería de agua', 'ml'), line('Gárgola de cobre', 'ud'), line('Sin juzgar', 'ud')] }] },
+    informar_lineas: { lineas: [
+      { linea: 1, similares: [{ codigo: 'PA-200', parecido: 'igual', motivo: 'Mismo trabajo' }] },
+      { linea: 2, similares: [{ codigo: 'PA-026', parecido: 'muy_parecida', motivo: 'Falta el diámetro' }, { codigo: 'PA-999', parecido: 'igual', motivo: 'inventada' }] },
+      { linea: 3, similares: [] },
+    ] },
+  });
+  const d = await agenteDraft(jefe, { notes: 'visita' }, { db: pool, anthropic });
+  const [pintar, agua, gargola, sin] = d.chapters[0].items;
+  assert.deepEqual([pintar.baseCode, pintar.unitPrice, pintar.pendingChoice], ['PA-200', net(8), undefined]);
+  assert.deepEqual([agua.baseCode, agua.pendingChoice, agua.compared, agua.candidates.map((c) => [c.code, c.parecido])], [null, true, true, [['PA-026', 'muy_parecida']]]);
+  assert.deepEqual([gargola.pendingChoice, gargola.compared, gargola.candidates], [true, true, []]);
+  assert.deepEqual([sin.pendingChoice, sin.compared], [true, undefined], 'judged only by text');
+  assert.match(d.warnings[0], /^1 líneas no se han podido comparar/);
 });

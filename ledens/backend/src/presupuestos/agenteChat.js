@@ -1,6 +1,7 @@
 import { PresupuestosService, PresupuestoError } from './service.js';
 import { ObraArchivosService } from '../obras/archivos.js';
-import { SYSTEM, DRAFT_TOOL, MODEL, MAX_FILE_BYTES, fileBlocks, finalizeDraft } from './agente.js';
+import { SYSTEM, DRAFT_TOOL, MAX_FILE_BYTES, fileBlocks, finalizeDraft } from './agente.js';
+import { presupuestosModel } from '../ai/models.js';
 
 // Admin-only, on-demand chat: never runs by itself (no cron, no folder
 // watcher), only when an admin opens it and writes. It never reads an
@@ -84,7 +85,7 @@ export async function agenteChat(user, { messages } = {}, { db, translator, anth
 
   let history = messages;
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const r = await anthropic.messages.create({ model: MODEL, max_tokens: 8000, system: CHAT_SYSTEM, tools: CHAT_TOOLS, tool_choice: { type: 'auto' }, messages: history });
+    const r = await anthropic.messages.create({ model: presupuestosModel(), max_tokens: 8000, system: CHAT_SYSTEM, tools: CHAT_TOOLS, tool_choice: { type: 'auto' }, messages: history });
     history = [...history, { role: 'assistant', content: r.content }];
     const uses = r.content.filter((b) => b.type === 'tool_use');
     const draftUse = uses.find((u) => u.name === 'registrar_borrador');

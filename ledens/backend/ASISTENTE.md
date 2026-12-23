@@ -55,7 +55,7 @@ Cliente MCP (Claude Code…) ──POST /api/mcp (JSON-RPC)──► routes/mcp.
 ### Modelo y coste
 
 - `ANTHROPIC_API_KEY` (ya en Key Vault, la misma del agente de presupuestos). Sin ella, la pantalla dice que no está configurado y las preguntas responden 503.
-- `ASISTENTE_MODEL` (opcional, por defecto `claude-opus-5-5`), esfuerzo `medium`. Si un modelo rechaza una consulta por política, la API la reintenta con otro modelo (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
+- `ASISTENTE_MODEL` (opcional; sin ella, `AGENTES_MODEL`, y sin ninguna `claude-haiku-5-5`), esfuerzo `medium`. En los modelos que lo admiten (Haiku no), si una consulta se rechaza por política, la API la reintenta con otro modelo (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
 - Caché de prompt automática (`cache_control` en la petición): herramientas y sistema se reutilizan entre rondas.
 - Cada mensaje del asistente guarda `model` y `usage` (tokens) para poder revisar el gasto.
 - Límite: 12 preguntas por minuto y persona.

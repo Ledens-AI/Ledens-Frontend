@@ -7,6 +7,7 @@ import { MaterialesService, costeFila, resumenCoste, materialOut } from './mater
 import { appendToBase } from './propuestas.js';
 import { toolType, TOOLS } from './recetasIniciales.js';
 import { loadCatalog, rankSimilar, unitKey } from './catalog.js';
+import { partidaAgenteModel } from '../ai/models.js';
 import { echoable, EFFORT, FALLBACKS } from '../asistente/agente.js';
 
 // Agente que crea partidas («Partidas» → «Crear con el agente», admins).
@@ -35,7 +36,6 @@ import { echoable, EFFORT, FALLBACKS } from '../asistente/agente.js';
 // nada) o crear una nueva igualmente (la investigación sigue, sabiendo en qué debe distinguirse).
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 
-export const partidaAgenteModel = () => process.env.PARTIDAS_AGENTE_MODEL || 'claude-opus-5-5';
 // Versión de la búsqueda web de Claude (las `_20260318` filtran resultados con ejecución de
 // código, 4.6 o posterior); `web_search_20250305` es la básica de los modelos anteriores.
 const webSearchType = () => process.env.PARTIDAS_AGENTE_WEB_SEARCH || 'web_search_20260318';
@@ -253,7 +253,7 @@ export class PartidaAgenteService {
   }
 
   // Starts the research in the background and answers at once with the draft's id.
-  async start({ texto, unidad } = {}) {
+  async start({ texto, unidad, comprobada } = {}) {
     this.admin();
     if (!this.anthropic) fail(503, 'El agente de partidas no está configurado todavía');
     const request = clip(texto, MAX_TEXT);
@@ -263,7 +263,8 @@ export class PartidaAgenteService {
     if (busy >= 3) fail(429, 'Ya tienes varios borradores en marcha. Espera a que terminen.');
     const model = partidaAgenteModel();
     const row = (await this.pool.query('INSERT INTO partida_agente_borradores (user_id, request, unit_hint, model) VALUES ($1,$2,$3,$4) RETURNING *', [this.user.id, request, hint, model])).rows[0];
-    this.pending = this.run(row.id, { texto: request, unidad: hint });
+    // `comprobada`: the visit draft already showed the similar ones and the admin wants a new one.
+    this.pending = this.run(row.id, { texto: request, unidad: hint, omitirComprobacion: comprobada === true });
     return this.out(row);
   }
 
