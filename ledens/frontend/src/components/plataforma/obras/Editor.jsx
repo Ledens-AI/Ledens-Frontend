@@ -117,6 +117,9 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const useCreated = (code, d) => {
     const { ci, ii } = creatingFor;
     setCreatingFor(null);
+    // An inactive partida (created without price, or one of the similar ones) cannot be budgeted: the line stays pending.
+    if (d.active === false) return setError(`La partida ${code} está inactiva en la base: ponle precio y actívala en «Partidas», o elige otra para esta línea.`);
+    setError('');
     pickPartida(ci, ii, { code, name: d.name, unit: d.unit, definition: d.definition, priceExcl: d.priceIncl == null ? null : d.priceIncl / 1.21 });
   };
   const pending = chapters.reduce((a, c) => a + c.items.filter((it) => it.pendingChoice).length, 0);
@@ -281,7 +284,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
         </div>
       ))}
       {creatingFor ? <AgentePartida categories={categories} units={['ud', 'm²', 'ml', 'm³', 'kg', 'h', 'día']} initialTexto={creatingFor.texto} initialUnidad={creatingFor.unidad}
-        onClose={() => setCreatingFor(null)} onCreated={(r, d) => useCreated(r.code, d)} onUseExisting={useCreated} /> : null}
+        onClose={() => setCreatingFor(null)} onCreated={(r, d) => useCreated(r.code, { ...d, active: r.active })} onUseExisting={useCreated} /> : null}
       <div><button type="button" className="fin-btn" onClick={() => setChapters((cs) => [...cs, { name: '', items: [blankItem()] }])}><i className="ri-add-line"></i>Añadir capítulo</button></div>
 
       <div className="fin-card fin-form">
