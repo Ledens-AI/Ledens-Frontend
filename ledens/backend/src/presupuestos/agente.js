@@ -11,7 +11,8 @@ import { loadCatalog, matchLines, unitLabel } from './catalog.js';
 // line whose figures do not add up already does in the PDF-import flow.
 // Matching a partida, pricing it and proposing a new one when nothing fits
 // is never the model's job — that is matchLines() (catalog.js), deterministic
-// and already used by the PDF import. The model only has to understand the
+// and already used by the PDF import (here in strict mode: when in doubt, the
+// line is left for the person to decide, never matched or created by itself). The model only has to understand the
 // visit.
 const fail = (status, message) => { throw new PresupuestoError(status, message); };
 
@@ -160,7 +161,7 @@ function buildItems(capitulos, matches, catalog, vat) {
       }
       const pending = p.cantidad == null || p.estado === 'pendiente_medicion';
       if (pending) {
-        const sinBase = m && !m.baseCode ? ' Ninguna partida de la base cubre este trabajo: al añadirlo con su medición real, se propondrá una partida nueva.' : '';
+        const sinBase = m && !m.baseCode ? ' No hay una partida clara de la base: búscala al añadir la línea con su medición real.' : '';
         warnings.push(`Falta medición para «${p.nombre}» (capítulo ${cap.nombre}): ${p.motivoPendiente || 'no se ha podido determinar la cantidad con la documentación disponible.'}${sinBase}`);
         continue;
       }
@@ -173,6 +174,8 @@ function buildItems(capitulos, matches, catalog, vat) {
         kind: KIND[p.estado] || 'confirmada',
         suppliedBy: p.suministra || null, sourceFile: p.archivoProcedencia || null,
         ...(m ? { baseCode: m.baseCode, baseName: m.baseName, annotations: m.annotations, translation: m.translation, proposal: m.proposal } : {}),
+        // No clear partida: the person chooses. A new one is only made by the partida agent, confirmed by an admin: never on save.
+        ...(m && !m.baseCode ? { pendingChoice: true, candidates: m.candidates, proposal: null, annotations: m.annotations.filter((x) => x.type !== 'nueva') } : {}),
       });
       if (!base && !m?.proposal) warnings.push(`«${p.nombre}»: no se ha podido comparar con la base de partidas.`);
     }
@@ -192,7 +195,7 @@ export async function finalizeDraft(draft, { db, translator } = {}) {
   const lines = draft.capitulos.flatMap((c) => (c.partidas || []).filter((p) => p.estado !== 'no_incluida')
     .map((p) => ({ code: null, name: p.nombre, description: p.descripcion, unit: p.unidad, unitPrice: null })));
   const vat = 21;
-  const matches = lines.length ? await matchLines(lines, catalog, { translator, pricesIncludeVat: true, vatRate: vat }) : [];
+  const matches = lines.length ? await matchLines(lines, catalog, { translator, pricesIncludeVat: true, vatRate: vat, strict: true }) : [];
   const { chapters, warnings } = buildItems(draft.capitulos, matches, catalog, vat);
 
   const notes = [draft.resumen, ...(draft.pendientes || []).map((p) => `Pendiente: ${p}`), ...(draft.mediciones || []).map((m) => `Medición: ${m}`),

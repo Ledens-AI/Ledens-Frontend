@@ -31,9 +31,9 @@ function toForm(d) {
   };
 }
 
-export default function AgentePartida({ categories, units, onClose, onCreated, onUseExisting }) {
-  const [texto, setTexto] = useState('');
-  const [unidad, setUnidad] = useState('');
+export default function AgentePartida({ categories, units, onClose, onCreated, onUseExisting, initialTexto = '', initialUnidad = '' }) {
+  const [texto, setTexto] = useState(initialTexto);
+  const [unidad, setUnidad] = useState(initialUnidad);
   const [fase, setFase] = useState('form'); // form · trabajando · similares · revision
   const [similares, setSimilares] = useState([]);
   const [id, setId] = useState(null);
@@ -86,7 +86,7 @@ export default function AgentePartida({ categories, units, onClose, onCreated, o
   // The admin's answer to «ya existen partidas parecidas».
   const usar = async (code) => {
     setBusy(true); setError('');
-    try { await api.partidaAgenteDecidir(id, { accion: 'existente', code }); onUseExisting?.(code); } catch (e) { setError(e.message); setBusy(false); }
+    try { await api.partidaAgenteDecidir(id, { accion: 'existente', code }); onUseExisting?.(code, similares.find((x) => x.code === code)); } catch (e) { setError(e.message); setBusy(false); }
   };
   const nueva = async () => {
     setBusy(true); setError('');
@@ -125,7 +125,7 @@ export default function AgentePartida({ categories, units, onClose, onCreated, o
         materiales: f.materiales.map((m) => ({ materialId: m.materialId, unit: m.unit, quantity: m.quantity, wastePct: m.wastePct, notes: m.notes })),
         herramientas: f.herramientas.map((h) => ({ toolTypeId: h.toolTypeId, name: h.name, category: h.category, quantity: h.quantity, notes: h.notes })),
       });
-      onCreated(r);
+      onCreated(r, { name: f.name, unit: f.unit, definition: f.definition, priceIncl: toNum(f.price) });
     } catch (e) { setError(e.message); setBusy(false); }
   };
 

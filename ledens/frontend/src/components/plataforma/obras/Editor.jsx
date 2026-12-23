@@ -3,6 +3,9 @@ import { api, KIND, parseDecimal, sumLines } from './api.js';
 import { eur } from '../finanzas/format.js';
 import { ErrorBox } from '../finanzas/ui.jsx';
 import BaseMatch from './BaseMatch.jsx';
+import EleccionPartida from './EleccionPartida.jsx';
+import AgentePartida from './AgentePartida.jsx';
+import { useAuth } from '../../../context/AuthContext.jsx';
 import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import AgenteForm from './AgenteForm.jsx';
 import { CapituloInput, PartidaInput } from './Selectores.jsx';
@@ -15,7 +18,9 @@ const fromVersion = (v) => (v?.chapters || []).map((c) => ({
     // Match with the base de partidas (PDF import), kept through edits.
     baseCode: i.baseCode || null, baseName: i.baseName || null, annotations: i.annotations || [], proposal: i.proposal || null, translation: i.translation || null,
     // Model chosen for the generic materials of the partida (made from «Materiales y herramientas necesarios»), kept through edits.
-    materialChoices: i.materialChoices || {} })),
+    materialChoices: i.materialChoices || {},
+    // A line the agent could not match for sure: waiting for the person's choice.
+    pendingChoice: !!i.pendingChoice, candidates: i.candidates || [] })),
 }));
 
 // What a handler of `onSaved` adds to its message when «Guardar y descargar PDF» could not make the PDF
@@ -99,11 +104,22 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
     code: p.code, name: p.name, unit: p.unit || it.unit,
     unitPrice: p.priceExcl == null ? it.unitPrice : String(Math.round(p.priceExcl * 1e6) / 1e6).replace('.', ','),
     description: it.description.trim() ? it.description : (p.definition || '').slice(0, 4000),
-    baseCode: p.code, baseName: p.name, pickedName: p.name, annotations: [], proposal: null, translation: null, check: false,
+    baseCode: p.code, baseName: p.name, pickedName: p.name, annotations: [], proposal: null, translation: null, check: false, pendingChoice: false, candidates: [],
   }));
   const typePartida = (ci, ii, text) => setItem(ci, ii, (it) => (it.pickedName && text !== it.pickedName
     ? { name: text, code: it.code === it.baseCode ? '' : it.code, baseCode: null, baseName: null, pickedName: null, annotations: [] }
     : { name: text }));
+  // «Crear nueva» goes through the partida agent (AgentePartida, admins only), the same
+  // as «Crear con el agente» in Partidas. The line then takes the partida it ends with.
+  const isAdmin = useAuth().user?.role === 'admin';
+  const [creatingFor, setCreatingFor] = useState(null); // { ci, ii, texto, unidad }
+  const openCreate = (ci, ii, it) => setCreatingFor({ ci, ii, texto: [it.name, it.description].filter((x) => x.trim()).join('. ').slice(0, 4000), unidad: it.unit });
+  const useCreated = (code, d) => {
+    const { ci, ii } = creatingFor;
+    setCreatingFor(null);
+    pickPartida(ci, ii, { code, name: d.name, unit: d.unit, definition: d.definition, priceExcl: d.priceIncl == null ? null : d.priceIncl / 1.21 });
+  };
+  const pending = chapters.reduce((a, c) => a + c.items.filter((it) => it.pendingChoice).length, 0);
   const lineAmount = (it) => { const q = parseDecimal(it.quantity, 3), p = parseDecimal(it.unitPrice, 6); return q && p ? Number(q) * Number(p) : 0; };
   const counted = (it) => it.kind === 'confirmada' || it.kind === 'condicionada';
   // Summed exactly, rounded once (as the server does).
@@ -125,9 +141,10 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
         const where = `partida ${ci + 1}.${ii + 1}`;
         const quantity = parseDecimal(it.quantity, 3), unitPrice = parseDecimal(it.unitPrice, 6);
         if (!it.name.trim()) return setError(`Falta el nombre de la ${where}`);
+        if (it.pendingChoice) return setError(`Elige la partida de la ${where}: una de la base o crea una nueva`);
         if (!quantity || Number(quantity) === 0) return setError(`Cantidad no válida en la ${where}`);
         if (unitPrice === null) return setError(`Precio no válido en la ${where}`);
-        const { check, pickedName, ...line } = it;
+        const { check, pickedName, pendingChoice, candidates, ...line } = it;
         items.push({ ...line, quantity, unitPrice });
       }
       body.chapters.push({ name: c.name, items });
@@ -169,6 +186,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
       ) : null}
       {initial ? <PdfSummary initial={initial} all={Math.round(chapters.reduce((a, c) => a + c.items.reduce((b, it) => b + lineAmount(it), 0), 0) * 100) / 100} rate={rate} /> : null}
       {error ? <ErrorBox message={error} /> : null}
+      {pending ? <p className="fin-warn"><i className="ri-question-line"></i><span>{`${pending === 1 ? 'Hay 1 partida' : `Hay ${pending} partidas`} sin una coincidencia clara en la base. Elige en cada una antes de guardar.`}</span></p> : null}
       <div className="fin-stack">
         {!agentOpen ? (
           <div><button type="button" className="fin-btn" onClick={() => setAgentOpen(true)}><i className="ri-magic-line"></i>Usar el agente</button></div>
@@ -239,12 +257,14 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
               <thead><tr><th>Código</th><th>Partida y descripción</th><th>Tipo</th><th>Unidad</th><th className="fin-num">Cantidad</th><th className="fin-num">Precio (sin IVA)</th><th className="fin-num">Importe</th><th></th></tr></thead>
               <tbody>
                 {c.items.map((it, ii) => (
-                  <tr key={ii} className={it.check ? 'obr-check' : undefined} title={it.check ? 'Cantidad × precio no coincide con el importe del PDF: revísala' : undefined}>
+                  <tr key={ii} className={it.check || it.pendingChoice ? 'obr-check' : undefined} title={it.check ? 'Cantidad × precio no coincide con el importe del PDF: revísala' : undefined}>
                     <td><input aria-label="Código" value={it.code} maxLength={40} onChange={(e) => setItem(ci, ii, { code: e.target.value })} className="obr-in obr-in-code" /></td>
                     <td>
                       <PartidaInput ariaLabel="Partida" value={it.name} onText={(t) => typePartida(ci, ii, t)} onPick={(p) => pickPartida(ci, ii, p)} placeholder="Buscar partida o escribir nombre" />
                       <textarea aria-label="Descripción" value={it.description} maxLength={4000} rows={2} onChange={(e) => setItem(ci, ii, { description: e.target.value })} className="obr-in obr-in-desc" placeholder="Descripción (opcional)" />
-                      <BaseMatch item={it} onDiscardProposal={it.proposal ? () => setItem(ci, ii, { proposal: null }) : undefined} />
+                      {it.pendingChoice
+                        ? <EleccionPartida item={it} onPick={(p) => pickPartida(ci, ii, p)} onCreate={isAdmin ? () => openCreate(ci, ii, it) : undefined} />
+                        : <BaseMatch item={it} onDiscardProposal={it.proposal ? () => setItem(ci, ii, { proposal: null }) : undefined} />}
                     </td>
                     <td><select aria-label="Tipo" value={it.kind} onChange={(e) => setItem(ci, ii, { kind: e.target.value })}>{Object.entries(KIND).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}</select></td>
                     <td><input aria-label="Unidad" value={it.unit} maxLength={20} onChange={(e) => setItem(ci, ii, { unit: e.target.value })} className="obr-in obr-in-unit" /></td>
@@ -260,6 +280,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
           <button type="button" className="fin-btn is-small obr-mt" onClick={() => setChapter(ci, { items: [...c.items, blankItem()] })}><i className="ri-add-line"></i>Añadir partida</button>
         </div>
       ))}
+      {creatingFor ? <AgentePartida categories={categories} units={['ud', 'm²', 'ml', 'm³', 'kg', 'h', 'día']} initialTexto={creatingFor.texto} initialUnidad={creatingFor.unidad}
+        onClose={() => setCreatingFor(null)} onCreated={(r, d) => useCreated(r.code, d)} onUseExisting={useCreated} /> : null}
       <div><button type="button" className="fin-btn" onClick={() => setChapters((cs) => [...cs, { name: '', items: [blankItem()] }])}><i className="ri-add-line"></i>Añadir capítulo</button></div>
 
       <div className="fin-card fin-form">

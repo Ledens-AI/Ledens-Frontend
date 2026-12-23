@@ -83,15 +83,19 @@ const CLEAR = 0.4;       // …unless it is clearly similar anyway
 const CODE_OK = 0.12;    // a PDF code is trusted if its text is at least this close
 const NEAREST = 0.03;    // below this, no partida is cited as the nearest one
 const unverifiableText = (foreign, t) => (foreign && !t ? ' (sin traducir, no se ha podido comparar con la base, que está en español)' : '');
+const CANDIDATE = 0.08;  // below this, a partida is not worth offering to the person
 const eur = (n) => `${n.toFixed(2).replace('.', ',')} €`;
 
 /**
  * lines: [{ code, name, description, unit, unitPrice }] as read from the PDF;
  * pricesIncludeVat: whether those prices include VAT (rate vatRate).
  * translator: { translate(texts) → [{ text, from }] } or null.
- * Returns, per line: { baseCode, baseName, annotations: [{type,text}], proposal|null, translation|null }.
+ * strict: only an unambiguous text match counts (clearly similar AND clearly ahead of
+ * the next one); anything less is left without a partida, for a person to decide.
+ * Returns, per line: { baseCode, baseName, annotations: [{type,text}], proposal|null, translation|null },
+ * plus `candidates` (closest partidas, same unit first) on a line without a partida.
  */
-export async function matchLines(lines, catalog, { translator, pricesIncludeVat, vatRate = 21 } = {}) {
+export async function matchLines(lines, catalog, { translator, pricesIncludeVat, vatRate = 21, strict = false } = {}) {
   // Translate name + description together (one request for the whole budget).
   const texts = lines.map((l) => [l.name, l.description].filter(Boolean).join('. '));
   let translated = null, translateError = null;
@@ -130,7 +134,8 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
     if (!match) {
       const ok = scored.filter((x) => x.it.active && compatible(x.it));
       const [a, b] = ok;
-      if (a && a.s >= MATCH && (a.s >= CLEAR || !b || a.s - b.s >= MARGIN)) match = { item: a.it, how: 'texto', score: a.s };
+      const clearly = a && (!b || a.s - b.s >= MARGIN);
+      if (a && (strict ? a.s >= CLEAR && clearly : a.s >= MATCH && (a.s >= CLEAR || clearly))) match = { item: a.it, how: 'texto', score: a.s };
     }
 
     if (!match) {
@@ -142,8 +147,11 @@ export async function matchLines(lines, catalog, { translator, pricesIncludeVat,
         ? `Ninguna partida activa de la base con unidad ${l.unit ? unitLabel(l.unit) : 'compatible'} cubre esta línea; la más próxima es ${nearest.it.code} «${nearest.it.name}» (${unitLabel(nearest.it.unit)}, similitud ${nearest.s.toFixed(2)}).`
         : `Ninguna partida de la base se parece a esta línea${unverifiableText(foreign, t)}.`;
       annotations.push({ type: 'nueva', text: `${reason} Al guardar el presupuesto se crea como partida nueva de la base, con el siguiente código PA.` });
+      const candidates = scored.filter((x) => x.it.active && x.s >= CANDIDATE)
+        .sort((a, b) => compatible(b.it) - compatible(a.it) || b.s - a.s).slice(0, 5)
+        .map(({ it }) => ({ code: it.code, name: it.name, unit: unitLabel(it.unit), sameUnit: compatible(it), priceExcl: it.priceExcl, definition: it.definition.slice(0, 4000) || null }));
       return {
-        baseCode: null, baseName: null, annotations, translation: t && t.from !== 'es' ? text : null,
+        candidates, baseCode: null, baseName: null, annotations, translation: t && t.from !== 'es' ? text : null,
         proposal: {
           name: (t && t.from !== 'es' ? translatedName(t.text, l) : l.name || '').slice(0, 300) || 'Partida sin nombre',
           definition: (t && t.from !== 'es' ? text : texts[i]).slice(0, 4000) || null,
