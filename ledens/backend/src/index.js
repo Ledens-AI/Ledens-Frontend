@@ -7,7 +7,7 @@ import { runRepararTextosOnce } from './presupuestos/repararTextos.js';
 import { runRecetasInicialesOnce } from './presupuestos/recetas.js';
 import { syncMateriales } from './presupuestos/materiales.js';
 import { InmueblesService } from './marketing/service.js';
-import { importLeads } from './marketing/reformas/importar.js';
+import { startLeadImports } from './marketing/reformas/importar.js';
 
 const PORT = Number(process.env.PORT || 4000);
 
@@ -22,12 +22,6 @@ async function start() {
       const purge = () => inmuebles.purgeVerifications().catch((e) => console.error('[inmuebles] limpieza de verificaciones fallida:', e.code || 'error'));
       purge();
       setInterval(purge, 3600_000).unref();
-      // Reformas: importa leads.jsonl (históricos y de respaldo) al arrancar y cada 10 minutos. Idempotente.
-      const importar = () => importLeads(getPool())
-        .then((r) => { if (r.importadas || r.duplicadas) console.log(`[reformas] ${r.importadas} leads importados · ${r.duplicadas} duplicados · ${r.no_validas} líneas no válidas`); })
-        .catch((e) => console.error('[reformas] importación fallida:', e.code || e.name || 'error'));
-      importar();
-      setInterval(importar, 10 * 60_000).unref();
       // One-off: partida names the old PDF reader cut, restored from the obra's PDF;
       // then names and descriptions it misplaced in top-aligned tables (repararTextos.js).
       runRepararNombresOnce(getPool()).catch((e) => console.error('[reparar-nombres] failed; retried at next start', e))
@@ -41,6 +35,9 @@ async function start() {
       // database is unreachable — log loudly and keep serving.
       console.error('[db] startup migrations failed — continuing without a ready database', err);
     }
+    // Reformas: importa leads.jsonl (históricos y de respaldo), idempotente. Fuera del try: los leads de
+    // respaldo existen precisamente porque la base de datos falló, y deben entrar en cuanto vuelva.
+    startLeadImports(getPool());
   } else {
     console.log('[db] DATABASE_URL not set — database features disabled');
   }

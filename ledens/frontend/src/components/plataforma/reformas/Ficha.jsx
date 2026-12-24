@@ -7,6 +7,7 @@ import { fmtDateTime, sourceLabel } from '../inmuebles/format.js';
 import { ErrorBox } from '../finanzas/ui.jsx';
 
 const NOTE_MAX = 2000;
+const LEAVE = 'Hay cambios sin guardar. ¿Salir sin guardarlos?';
 
 const eventText = (e) => {
   switch (e.kind) {
@@ -38,8 +39,16 @@ export default function Ficha({ id, owners, toast, onOpen, onClose, onChanged, o
   const dirty = !!rec && (status !== rec.status || ownerId !== (rec.owner_id || '') || followUp !== (rec.next_follow_up || '') || note.trim() !== '');
   const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
   const leave = useCallback((then) => {
-    if (dirtyRef.current && !window.confirm('Hay cambios sin guardar. ¿Salir sin guardarlos?')) return;
+    if (dirtyRef.current && !window.confirm(LEAVE)) return;
+    dirtyRef.current = false; // ya confirmado: la guarda de la plataforma no vuelve a preguntar
     then();
+  }, []);
+  // La plataforma pregunta antes de navegar desde el menú (go()), y el navegador antes de cerrar la pestaña.
+  useEffect(() => {
+    window.__ledensLeaveGuard = () => dirtyRef.current && !window.confirm(LEAVE);
+    const before = (e) => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', before);
+    return () => { window.removeEventListener('beforeunload', before); delete window.__ledensLeaveGuard; };
   }, []);
   const close = useCallback(() => leave(onClose), [leave, onClose]);
   useEffect(() => {

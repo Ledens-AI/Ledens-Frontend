@@ -77,6 +77,7 @@ class PlataformaView extends React.Component {
   // finance requests carry X-Ledens-View-As and the backend answers read-only.
   switchView=async(panel,user)=>{
     if(this.props.user.role!=='admin'||!HOME[panel])return;
+    if(window.__ledensLeaveGuard&&window.__ledensLeaveGuard())return;
     this.setState({switching:true});
     try{
       if(user){const r=await fetch('/api/admin/view-as',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId:user.id})});

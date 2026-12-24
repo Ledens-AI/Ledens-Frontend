@@ -72,3 +72,15 @@ export async function importLeads(pool, { file = leadsFile(), now = new Date(), 
   }
   return out;
 }
+
+/**
+ * Importa al arrancar y después cada 10 minutos. No depende de que las migraciones de este arranque hayan
+ * ido bien: mientras la base de datos no responda cada pasada falla y se registra, y la siguiente reintenta.
+ */
+export function startLeadImports(pool, { everyMs = 10 * 60_000, ...options } = {}) {
+  const run = () => importLeads(pool, options)
+    .then((r) => { if (r.importadas || r.duplicadas) console.log(`[reformas] ${r.importadas} leads importados · ${r.duplicadas} duplicados · ${r.no_validas} líneas no válidas`); })
+    .catch((e) => console.error('[reformas] importación fallida:', e.code || e.name || 'error'));
+  run();
+  return setInterval(run, everyMs).unref();
+}
