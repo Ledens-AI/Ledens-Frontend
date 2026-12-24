@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import Anthropic from '@anthropic-ai/sdk';
 import fs from 'node:fs/promises';
 import { PartidaAgenteService } from '../src/presupuestos/partidaAgente.js';
 import { partidaAgenteModel } from '../src/ai/models.js';
@@ -13,20 +14,26 @@ let db, pool, admin, jefe, cliente, azulejo, adhesivo, jabon;
 const migration = (m) => fs.readFile(new URL(`../src/db/migrations/${m}`, import.meta.url), 'utf8');
 const svc = (user, anthropic) => new PartidaAgenteService(pool, user, { anthropic });
 
-// A fake client that answers with the given responses in order and records every request body.
+// A fake client that answers with the given responses in order and records every request body
+// (and whether it was streamed: the research is, the duplicate check is not).
 function fake(responses) {
-  const calls = []; const opts = [];
+  const calls = []; const opts = []; const modes = [];
   const queue = [...responses];
+  const answer = async (body, o, mode) => {
+    calls.push(JSON.parse(JSON.stringify(body))); opts.push(o); modes.push(mode);
+    const next = queue.shift();
+    if (!next) throw new Error('no more scripted responses');
+    if (next instanceof Error) throw next;
+    return typeof next === 'function' ? next(body) : next;
+  };
   return {
     calls,
     opts,
-    beta: { messages: { create: async (body, o) => {
-      calls.push(JSON.parse(JSON.stringify(body))); opts.push(o);
-      const next = queue.shift();
-      if (!next) throw new Error('no more scripted responses');
-      if (next instanceof Error) throw next;
-      return typeof next === 'function' ? next(body) : next;
-    } } },
+    modes,
+    beta: { messages: {
+      create: (body, o) => answer(body, o, 'create'),
+      stream: (body, o) => ({ finalMessage: () => answer(body, o, 'stream') }),
+    } },
   };
 }
 const use = (name, input, id = `tu_${name}`) => ({ type: 'tool_use', id, name, input });
@@ -125,6 +132,10 @@ test('research: catalogue and base tools, web search in Málaga, pause_turn resu
   assert.deepEqual(check.output_config, { effort: 'low' });
   assert.deepEqual(client.opts[0], { timeout: 90000, maxRetries: 0 }, 'the check is short and never retried');
   assert.equal(client.opts[1].timeout, 300000, 'the research keeps its long timeout');
+  assert.ok(client.opts[1].signal instanceof AbortSignal, 'and a limit on the whole streamed answer');
+  assert.deepEqual(client.modes, ['create', 'stream', 'stream', 'stream', 'stream'], 'the research answers are streamed');
+  assert.equal(check.max_tokens, 8000);
+  assert.ok(client.calls.slice(1).every((c) => c.max_tokens === 64000), 'room for thinking, web searches and the proposal');
   assert.deepEqual(check.tools.map((t) => t.name), ['buscar_partidas_base', 'informar_similares']);
   assert.match(check.messages[0].content[0].text, /PA-001 · Alicatado de paredes con azulejo cerámico · m²/);
 
@@ -201,6 +212,34 @@ test('a price below the cost of the materials is flagged; a text-only answer is 
   assert.equal(r2.estado, 'error');
   assert.match(r2.error, /no ha llegado a proponer una partida/);
   assert.match(idle.calls[2].messages.at(-1).content[0].text, /proponer_partida/);
+});
+
+test('an answer cut at the output limit is dropped and asked again, shorter, once; a second cut is an error', async () => {
+  const cut = () => turn([{ type: 'server_tool_use', id: 'srv_c', name: 'web_search', input: { query: 'precio m2' } },
+    { type: 'web_search_tool_result', tool_use_id: 'srv_c', content: [{ type: 'web_search_result', url: 'https://cortada.example.es/precio', title: 'x' }] },
+    use('proponer_partida', { nombre: 'Alic' }, 'tu_cut')], 'max_tokens');
+  const retry = PROPUESTA(); retry.precio.fuentes = [{ titulo: 'De la respuesta cortada', url: 'https://cortada.example.es/precio', importe: 50 }];
+  const once = fake([SIN(), cut(), turn([use('proponer_partida', retry, 'tu_ok')])]);
+  const a = svc(admin, once);
+  const s = await a.start({ texto: 'Reparación de frente de forjado con armadura vista' }); await a.pending;
+  const r = await a.get(s.id);
+  assert.equal(r.estado, 'lista', r.error);
+  const again = once.calls[2].messages;
+  assert.equal(again.length, 1, 'the cut answer is not sent back');
+  assert.equal(again[0].content.length, 2);
+  assert.match(again[0].content[1].text, /se ha cortado por superar el límite de longitud/);
+  assert.deepEqual(r.borrador.precio.fuentes.map((f) => f.verificada), [false], 'a page seen only in the dropped answer is not verified');
+
+  const twice = svc(admin, fake([SIN(), cut(), cut()]));
+  const s2 = await twice.start({ texto: 'Reparación de frente de forjado con armadura vista' }); await twice.pending;
+  const r2 = await twice.get(s2.id);
+  assert.equal(r2.estado, 'error');
+  assert.match(r2.error, /superado el límite de longitud/);
+  assert.doesNotMatch(r2.error, /descripción más concreta/, 'it no longer blames the description');
+
+  const slow = svc(admin, fake([SIN(), new Anthropic.APIUserAbortError()]));
+  const s3 = await slow.start({ texto: 'Reparación de frente de forjado con armadura vista' }); await slow.pending;
+  assert.match((await slow.get(s3.id)).error, /no ha terminado a tiempo/);
 });
 
 test('the model proposes an invalid partida: it is told so and can fix it; an API failure becomes a clear error', async () => {

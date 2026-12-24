@@ -30,7 +30,8 @@ test('AGENTES_MODEL changes them all and the variable of an agent wins over it',
 const sent = () => {
   const bodies = [];
   const create = async (body) => { bodies.push(body); return { content: [] }; };
-  return { bodies, anthropic: { beta: { messages: { create } } } };
+  const stream = (body) => ({ finalMessage: () => create(body) }); // the partida agent's research
+  return { bodies, anthropic: { beta: { messages: { create, stream } } } };
 };
 const user = { id: 'u', role: 'admin' };
 const calls = (anthropic) => {
