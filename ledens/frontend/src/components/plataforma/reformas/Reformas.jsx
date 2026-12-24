@@ -49,6 +49,7 @@ export default function Reformas({ viewAs, toast, leadId, onLeadOpened, onOpenPr
   const [options, setOptions] = useState({ municipalities: [], sources: [], owners: [] });
   const [error, setError] = useState(''), [summaryError, setSummaryError] = useState(''), [loading, setLoading] = useState(true), [reload, setReload] = useState(0);
   const [open, setOpen] = useState(leadId || null);
+  const [health, setHealth] = useState(null);
   const [showFilters, setShowFilters] = useState(() => (typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia('(min-width: 901px)').matches));
   useEffect(() => { if (leadId) onLeadOpened?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,6 +57,7 @@ export default function Reformas({ viewAs, toast, leadId, onLeadOpened, onOpenPr
   const key = JSON.stringify(filters);
 
   useEffect(() => { if (!viewAs) api.options().then(setOptions, () => {}); }, [viewAs, reload]);
+  useEffect(() => { if (!viewAs) api.status().then(setHealth, () => setHealth(null)); }, [viewAs, reload]);
   useEffect(() => {
     if (viewAs) return undefined;
     let cancelled = false;
@@ -94,6 +96,11 @@ export default function Reformas({ viewAs, toast, leadId, onLeadOpened, onOpenPr
   const refresh = () => setReload((n) => n + 1);
   const s = summary;
   const rows = data?.leads || [];
+  const problems = health ? [
+    health.avisosAtascados ? `${num(health.avisosAtascados)} sin entregar desde hace más de una hora` : null,
+    health.leadsSinAviso ? `${num(health.leadsSinAviso)} solicitudes todavía sin aviso encolado` : null,
+    health.respaldoSinImportar ? `${num(health.respaldoSinImportar)} solicitudes de respaldo sin importar` : null,
+  ].filter(Boolean) : [];
   const n = (v) => (s ? num(v) : '…');
   const select = (k, label, entries, all = 'Todos') => (
     <label className="fin-field"><span>{label}</span>
@@ -103,6 +110,9 @@ export default function Reformas({ viewAs, toast, leadId, onLeadOpened, onOpenPr
   return (
     <div className="fin-stack">
       {head}
+      {problems.length ? (
+        <div className="fin-card imb-notice" role="status"><i className="ri-alarm-warning-line"></i><span>Hay incidencias con los avisos: {problems.join(' · ')}. Revisa los registros del backend.</span></div>
+      ) : null}
       {summaryError ? <ErrorBox message={summaryError} onRetry={refresh} /> : null}
       <div className="fin-kpis imb-kpis">
         <Kpi label="Leads recibidos" icon="ri-inbox-line" value={n(s?.leads)} />

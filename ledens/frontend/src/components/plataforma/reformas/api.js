@@ -28,6 +28,7 @@ export const api = {
   list: (query) => request('GET', '/leads', { query }),
   summary: (query) => request('GET', '/resumen', { query }),
   options: () => request('GET', '/opciones'),
+  status: () => request('GET', '/estado'),
   detail: (id) => request('GET', `/leads/${encodeURIComponent(id)}`),
   update: (id, body) => request('PATCH', `/leads/${encodeURIComponent(id)}`, { body }),
   presupuestos: (q) => request('GET', '/presupuestos', { query: { q } }),

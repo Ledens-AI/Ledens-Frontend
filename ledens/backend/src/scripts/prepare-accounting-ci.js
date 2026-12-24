@@ -17,4 +17,5 @@ try{
  await pool.query('CREATE DATABASE ledens_statement_test');
  await pool.query('CREATE DATABASE ledens_tools_test');
  await pool.query('CREATE DATABASE ledens_inmuebles_test');
+ await pool.query('CREATE DATABASE ledens_reformas_test');
 }finally{await pool.end();}

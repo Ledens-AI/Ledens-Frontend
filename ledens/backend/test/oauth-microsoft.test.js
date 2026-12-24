@@ -253,3 +253,20 @@ test('a login started on another address of the site goes through the callback h
   assert.ok(cookieFrom(hop, 'oauth_state'), '/inicio always starts, never redirects again');
   assert.equal(new URL(hop.headers.get('location')).origin + new URL(hop.headers.get('location')).pathname, `${fakeIdpBase}/microsoft/authorize`);
 });
+
+for (const provider of ['microsoft', 'google']) {
+  test(`a completed ${provider} login started from a lead link lands on that lead`, { skip }, async () => {
+    const id = '388e1117-ba5c-45b8-80da-8c03ae46aeeb';
+    // Its own client address: the tests above use up the shared /api limit of 127.0.0.1.
+    const ip = { 'X-Forwarded-For': `203.0.113.${provider === 'google' ? 2 : 1}, 10.0.0.1` };
+    const start = await fetch(`${appBase}/api/auth/${provider}?destino=reforma.${id}`, { redirect: 'manual', headers: ip });
+    assert.equal(start.status, 302);
+    const state = new URL(start.headers.get('location')).searchParams.get('state');
+    nextUserinfoResponse = { sub: `${provider}-lead`, email: `lead-${provider}-${Date.now()}@example.com`, email_verified: true, name: 'Lead Link' };
+    const res = await fetch(`${appBase}/api/auth/${provider}/callback?code=x&state=${state}`, {
+      redirect: 'manual', headers: { ...ip, Cookie: `${cookieFrom(start, 'oauth_state')}; ${cookieFrom(start, 'oauth_destino')}` },
+    });
+    assert.equal(res.headers.get('location'), `/plataforma?lead=${id}`);
+    assert.ok(cookieFrom(res, 'ledens_session'));
+  });
+}

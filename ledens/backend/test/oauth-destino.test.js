@@ -92,3 +92,21 @@ test('?atr=: the attribution identifier is only for a property destination, neve
   const cancelled = await fetch(`${base}/google/callback?error=access_denied&atr=${atr}&redirect=https://evil.example`, { redirect: 'manual', headers: { Cookie: dest } });
   assert.equal(cancelled.headers.get('location'), `/auth?error=google_cancelled&redirect=${encodeURIComponent('/inmuebles/mijas-diamante-44#visita')}`);
 });
+
+for (const provider of ['google', 'microsoft']) {
+  test(`?destino=reforma.<uuid> (${provider}): the lead linked in the notice email survives the login, also when cancelled`, async () => {
+    const id = '388e1117-ba5c-45b8-80da-8c03ae46aeeb';
+    Object.assign(process.env, { MICROSOFT_CLIENT_ID: 'm-id', MICROSOFT_CLIENT_SECRET: 'm-secret', MICROSOFT_REDIRECT_URI: 'http://127.0.0.1/api/auth/microsoft/callback' });
+    const start = await fetch(`${base}/${provider}?destino=reforma.${id}`, { redirect: 'manual', headers: { Cookie: 'ledens_invitacion=abandoned' } });
+    assert.equal(start.status, 302);
+    const dest = cookie(start, 'oauth_destino');
+    assert.equal(dest, `oauth_destino=reforma.${id}`);
+    assert.ok(cleared(start, 'ledens_invitacion'));
+    const cancelled = await fetch(`${base}/${provider}/callback?error=access_denied`, { redirect: 'manual', headers: { Cookie: dest } });
+    assert.equal(cancelled.headers.get('location'), `/auth?error=${provider}_cancelled&redirect=${encodeURIComponent(`/plataforma?lead=${id}`)}`);
+    for (const value of ['reforma.', 'reforma.1', `reforma.${id}/x`, `reforma.${id}&x=1`, 'reforma.https://evil.example']) {
+      const r = await fetch(`${base}/${provider}?destino=${encodeURIComponent(value)}`, { redirect: 'manual' });
+      assert.ok(cleared(r, 'oauth_destino'), `«${value}» is not a destination`);
+    }
+  });
+}

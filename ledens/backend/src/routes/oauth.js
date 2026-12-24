@@ -28,18 +28,22 @@ const MOBILE_COOKIE = 'oauth_mobile';
 // the page of a link to share an obra (/obra-compartida), which then joins it.
 // `?destino=inmueble.<slug>` brings the person back to that property's page
 // (`/inmuebles/<slug>#visita`) after the account they need to ask for a visit.
-// Fixed values or a slug that must match the slug pattern, never a URL from the
-// request, so there is no open redirect.
+// `?destino=reforma.<uuid>` brings the team member back to the lead linked in the
+// notice email (`/plataforma?lead=<uuid>`).
+// Fixed values, or a slug / uuid that must match its pattern, never a URL from
+// the request, so there is no open redirect.
 const DEST_COOKIE = 'oauth_destino';
 const DESTINATIONS = { movil: { ok: '/movil/', error: '/movil/acceso' }, obra: { ok: '/obra-compartida', error: '/obra-compartida' } };
 const INMUEBLE_DEST = /^inmueble\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-const destinationOf = (v) => (typeof v === 'string' && v.length <= 100 && (Object.hasOwn(DESTINATIONS, v) || INMUEBLE_DEST.test(v)) ? v : null);
+const LEAD_DEST = /^reforma\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+const destinationOf = (v) => (typeof v === 'string' && v.length <= 100 && (Object.hasOwn(DESTINATIONS, v) || INMUEBLE_DEST.test(v) || LEAD_DEST.test(v)) ? v : null);
+const leadPath = (dest) => { const m = LEAD_DEST.exec(dest); return m ? `/plataforma?lead=${m[1]}` : null; };
 // Where a login that started from a property page ends: back on it (ok), or on /auth with the
 // error and the same way back (so the person can use another method and still return).
 const propertyPath = (dest, token) => { const m = INMUEBLE_DEST.exec(dest); return m ? `/inmuebles/${m[1]}${token ? `?atr=${token}` : ''}#visita` : null; };
-const destOk = (dest) => propertyPath(dest) || DESTINATIONS[dest].ok;
+const destOk = (dest) => leadPath(dest) || propertyPath(dest) || DESTINATIONS[dest].ok;
 const destError = (dest, code, token) => {
-  const p = propertyPath(dest, token);
+  const p = leadPath(dest) || propertyPath(dest, token);
   return p ? `/auth?error=${code}&redirect=${encodeURIComponent(p)}` : `${DESTINATIONS[dest].error}?error=${code}`;
 };
 // `?atr=<identificador opaco>` junto a `?destino=inmueble.<slug>`: la atribución temporal del visitante que
@@ -97,7 +101,7 @@ function setFlow(req, res, { mobileChallenge = null } = {}) {
   if (dest) res.cookie(DEST_COOKIE, dest, flowCookie(req));
   else res.clearCookie(DEST_COOKIE, { path: AUTH_PATH });
   // A login started from a shared obra's page is not an invitation's, whatever an abandoned attempt left.
-  if (dest === 'obra' || (dest && INMUEBLE_DEST.test(dest))) res.clearCookie(INVITE_COOKIE, { path: AUTH_PATH });
+  if (dest === 'obra' || (dest && (INMUEBLE_DEST.test(dest) || LEAD_DEST.test(dest)))) res.clearCookie(INVITE_COOKIE, { path: AUTH_PATH });
 }
 
 const toApp = (params) => `${mobileRedirectUri()}?${new URLSearchParams(params)}`;

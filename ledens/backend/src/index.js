@@ -7,14 +7,18 @@ import { runRepararTextosOnce } from './presupuestos/repararTextos.js';
 import { runRecetasInicialesOnce } from './presupuestos/recetas.js';
 import { syncMateriales } from './presupuestos/materiales.js';
 import { InmueblesService } from './marketing/service.js';
-import { startLeadImports } from './marketing/reformas/importar.js';
+import { startReformasMaintenance } from './marketing/reformas/mantenimiento.js';
+import { startDatabase } from './db/startup.js';
 
 const PORT = Number(process.env.PORT || 4000);
 
 async function start() {
   if (isDbConfigured()) {
-    try {
-      await runMigrations();
+    let reformas;
+    // Everything that needs the schema: started once, when the migrations succeed (now or on a later retry).
+    const background = () => {
+      // Reformas: importa y reconcilia en cuanto hay esquema, sin esperar a la siguiente pasada.
+      reformas?.run();
       // Cuentas por pagar: the jornales of each day that passes (hourly, idempotent).
       startPayablesScheduler(getPool());
       // Inmuebles: borra las verificaciones de correo caducadas (con sus datos personales cifrados), cada hora.
@@ -30,14 +34,13 @@ async function start() {
       runRecetasInicialesOnce(getPool()).catch((e) => console.error('[recetas] failed; retried at next start', e));
       // Catalogue of materials from the segregated invoice lines (also refreshed when the screen is read).
       syncMateriales(getPool()).then((r) => console.log(`[materiales] ${r.omitido ? 'sin contabilidad todavía' : `${r.nuevas} líneas nuevas · ${r.materiales} materiales`}`)).catch((e) => console.error('[materiales] sync failed', e));
-    } catch (err) {
-      // Do not take the whole API down (and with it the lead form) because the
-      // database is unreachable — log loudly and keep serving.
-      console.error('[db] startup migrations failed — continuing without a ready database', err);
-    }
-    // Reformas: importa leads.jsonl (históricos y de respaldo), idempotente. Fuera del try: los leads de
-    // respaldo existen precisamente porque la base de datos falló, y deben entrar en cuanto vuelva.
-    startLeadImports(getPool());
+    };
+    // Do not take the whole API down (and with it the lead form) because the database is
+    // unreachable: it keeps serving and startDatabase() retries until the migrations pass.
+    await startDatabase({ migrate: () => runMigrations(), onReady: [background] });
+    // Reformas: leads.jsonl y avisos pendientes. Fuera de las migraciones: los leads de respaldo existen
+    // precisamente porque la base de datos falló, y deben entrar en cuanto vuelva.
+    reformas = startReformasMaintenance(getPool());
   } else {
     console.log('[db] DATABASE_URL not set — database features disabled');
   }

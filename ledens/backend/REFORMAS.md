@@ -11,6 +11,8 @@ Cliente objetivo: reformas integrales en la provincia de Málaga de 20.000 a 50.
 | Validación, cualificación y origen | `src/marketing/reformas/lead.js` (sanea la atribución con `marketing/validation.js`) |
 | Alta, deduplicación y aviso en cola | `src/marketing/reformas/store.js` |
 | Importación de `leads.jsonl` | `src/marketing/reformas/importar.js`, CLI `src/scripts/reformas.js` |
+| Importación periódica, reposición de avisos y vigilancia | `src/marketing/reformas/mantenimiento.js` |
+| Reintento de migraciones y estado de la base de datos | `src/db/startup.js`, `src/db/status.js` |
 | Panel: listado, ficha, indicadores | `src/marketing/reformas/admin.js`, `src/routes/reformas.js` |
 | Correo interno (con los datos de la solicitud y enlace a la ficha) | `src/marketing/reformas/mensajes.js` (cola de `NOTIFICATIONS.md`) |
 | Interfaz «Captación de reformas» | `frontend/src/components/plataforma/reformas/` |
@@ -31,6 +33,11 @@ Solo añade, en el esquema `marketing`:
 No modifica tablas existentes. Para volver atrás basta con desplegar la versión anterior: las tablas
 quedan sin uso, pero las solicitudes recibidas entretanto solo están en ellas (no en `leads.jsonl`).
 
+## Migración 071 (`071_marketing_reformas_envios.sql`)
+
+Añade `reform_lead_submissions` (un identificador de envío → una solicitud) y la rellena con las
+existentes. Si ya hubiera solicitudes repetidas con el mismo identificador, no las toca.
+
 ## Alta pública: `POST /api/contact`
 
 Mismo contrato que antes (`name` y `phone` obligatorios; el teléfono necesita al menos 6 cifras) más
@@ -38,12 +45,14 @@ Mismo contrato que antes (`name` y `phone` obligatorios; el teléfono necesita a
 nunca la cualificación. Límite: 5 solicitudes guardadas / 15 min por IP (las rechazadas no cuentan). No exige `Origin`, para no perder solicitudes
 hechas desde otro nombre del sitio.
 
-- **Reintentos:** mismo `submissionId`, o los mismos datos en 10 minutos, no crean otro lead.
+- **Reintentos:** un `submissionId` crea como mucho un lead, aunque cambie el contenido, llegue más tarde o
+  llegue varias veces a la vez; el lead guardado no se modifica. Tampoco crea otro los mismos datos en
+  10 minutos. Un lead borrado no se vuelve a crear al reintentar su envío.
 - **Base de datos caída:** se escribe en `DATA_DIR/leads.jsonl` (sin IP ni navegador) y se importa después.
 
 ## Importación de `leads.jsonl`
 
-Se ejecuta al arrancar y cada 10 minutos, y a mano:
+Se ejecuta al arrancar, cuando se recupera la base de datos y cada 5 minutos, y a mano:
 
 ```bash
 npm run reformas -- importar --simular
@@ -55,6 +64,20 @@ npm run reformas -- importar
 
 Idempotente (huella de cada línea). El fichero no se modifica ni se borra. Las líneas históricas no
 generan correo; las de respaldo sí. No se copian la IP ni el navegador de las líneas antiguas.
+
+## Avisos, recuperación y vigilancia
+
+- **Reposición:** cada 5 minutos, toda solicitud (salvo las históricas) sin fila en
+  `ledens.transaction_alerts` la recibe. `event_key` único impide duplicarla. El envío fallido ya se
+  reintenta cada 15 minutos desde la cola; un mensaje que no se puede componer se aparta 15 minutos sin
+  bloquear a los demás. La entrega es «al menos una vez»: si el envío sale y su confirmación se pierde,
+  el correo se repite.
+- **Base de datos caída al arrancar:** las migraciones se reintentan (5 s … 5 min) hasta que pasan;
+  entonces arrancan las tareas que dependen del esquema.
+- **Estado:** `GET /api/health` añade `db` (`ok` / `migrating` / `error` / `disabled`) y sigue respondiendo
+  200. `GET /api/reformas/estado` (administradores) da solo recuentos: avisos pendientes, atascados (más de
+  1 h) y sin encolar, respaldos sin importar y la última pasada; el panel muestra una alerta si hay
+  incidencias. Los registros escriben `[reformas] alerta: …`. No hay todavía alerta externa.
 
 ## Cualificación y estados
 
@@ -85,6 +108,7 @@ desconocido. Lo que no llega queda vacío. Las líneas antiguas son «desconocid
 | `PATCH /leads/:id` | `status`, `ownerId` (un administrador), `nextFollowUp`, `presupuestoId`, `note`, `updatedAt` (409 si cambió). Auditado sin el texto de la nota |
 | `GET /resumen` | Indicadores, con los mismos filtros |
 | `GET /opciones` | Municipios, fuentes y responsables |
+| `GET /estado` | Base de datos, avisos y respaldos pendientes (recuentos) |
 | `GET /presupuestos?q=` | Presupuestos raíz sin lead, sin importes |
 
 ## Indicadores
@@ -98,15 +122,17 @@ desconocido. Lo que no llega queda vacío. Las líneas antiguas son «desconocid
 
 ## Pruebas
 
-`test/reformas.test.js` (PGlite), `test/reformas-auth.test.js` (PostgreSQL real, permisos) y
+`test/reformas.test.js` (PGlite), `test/reformas-auth.test.js` (PostgreSQL real, permisos),
+`test/reformas-postgres.test.js` (concurrencia; `REFORMAS_TEST_DATABASE_URL`, base desechable),
+`test/db-arranque.test.js`, `test/reformas-arranque.test.js`, `test/oauth-destino.test.js` y
 `test/contact.test.js`.
 
 ## Antes de desplegar (pendiente de revisión)
 
-- Fusionar en `main` despliega backend y frontend; la migración 070 se aplica al arrancar y la
-  importación de `leads.jsonl` se ejecuta sola.
+- Fusionar en `main` despliega backend y frontend; las migraciones se aplican al arrancar y la
+  importación de `leads.jsonl` y la reposición de avisos se ejecutan solas.
 - Revisar la frase añadida a la política de privacidad (ES y EN).
 - La política indica 12 meses de conservación y no hay borrado automático.
 - No se recoge consentimiento comercial.
-- El enlace del correo (`/plataforma?lead=<id>`) se conserva al entrar con correo y contraseña, no con
-  Google o Microsoft.
+- El enlace del correo (`/plataforma?lead=<id>`) se conserva al entrar con contraseña, Google o
+  Microsoft (`?destino=reforma.<id>`, sin URL libre). El de una etiqueta de herramienta todavía no.

@@ -46,7 +46,7 @@ export function parseLine(line, now = new Date()) {
 
 /** Devuelve el recuento; con `dryRun` no escribe nada. */
 export async function importLeads(pool, { file = leadsFile(), now = new Date(), dryRun = false } = {}) {
-  const out = { lineas: 0, importadas: 0, duplicadas: 0, ya_importadas: 0, no_validas: 0 };
+  const out = { lineas: 0, importadas: 0, duplicadas: 0, ya_importadas: 0, no_validas: 0, errores: 0 };
   let text;
   try { text = await fs.readFile(file, 'utf8'); } catch (e) {
     if (e.code === 'ENOENT') return out;
@@ -59,7 +59,8 @@ export async function importLeads(pool, { file = leadsFile(), now = new Date(), 
     if (!parsed) { out.no_validas += 1; continue; }
     if (done.has(parsed.key)) { out.ya_importadas += 1; continue; }
     if (dryRun) { out.importadas += 1; done.add(parsed.key); continue; }
-    await withTransaction(pool, async (db) => {
+    // Una línea que la base rechaza no puede dejar sin importar las siguientes; se reintenta en la próxima pasada.
+    try { await withTransaction(pool, async (db) => {
       const claimed = (await db.query(
         'INSERT INTO marketing.reform_lead_imports (import_key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING import_key', [parsed.key])).rows.length;
       if (!claimed) { out.ya_importadas += 1; return; }
@@ -67,20 +68,12 @@ export async function importLeads(pool, { file = leadsFile(), now = new Date(), 
       const r = await insertLead(db, parsed.lead, parsed.attribution, { now, intake: parsed.intake, alert: parsed.intake === 'respaldo' });
       await db.query('UPDATE marketing.reform_lead_imports SET lead_id = $2 WHERE import_key = $1', [parsed.key, r.id]);
       out[r.duplicate ? 'duplicadas' : 'importadas'] += 1;
-    });
+    }); } catch (e) {
+      out.errores += 1;
+      console.error('[reformas] línea no importada:', e.code || e.name || 'error');
+      continue;
+    }
     done.add(parsed.key);
   }
   return out;
-}
-
-/**
- * Importa al arrancar y después cada 10 minutos. No depende de que las migraciones de este arranque hayan
- * ido bien: mientras la base de datos no responda cada pasada falla y se registra, y la siguiente reintenta.
- */
-export function startLeadImports(pool, { everyMs = 10 * 60_000, ...options } = {}) {
-  const run = () => importLeads(pool, options)
-    .then((r) => { if (r.importadas || r.duplicadas) console.log(`[reformas] ${r.importadas} leads importados · ${r.duplicadas} duplicados · ${r.no_validas} líneas no válidas`); })
-    .catch((e) => console.error('[reformas] importación fallida:', e.code || e.name || 'error'));
-  run();
-  return setInterval(run, everyMs).unref();
 }

@@ -13,6 +13,7 @@ import { createReformasRouter } from '../src/routes/reformas.js';
 import { originOf, qualify } from '../src/marketing/reformas/lead.js';
 import { importLeads, leadsFile } from '../src/marketing/reformas/importar.js';
 import { AlertService } from '../src/notifications/service.js';
+import { backlog, reconcileAlerts, runMaintenance } from '../src/marketing/reformas/mantenimiento.js';
 
 const NOW = new Date('2026-12-23T10:00:00Z');
 const ORIGIN = 'https://ledens.test';
@@ -59,7 +60,7 @@ before(async () => {
     CREATE TABLE ledens.transaction_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_key text NOT NULL UNIQUE, event_type text NOT NULL, status text NOT NULL,
       reason text, document_id uuid, payload jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), delivered_at timestamptz, lease_token uuid,
       lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(), last_error text);`);
-  for (const f of ['020_presupuestos_cliente.sql', '070_marketing_reformas.sql']) {
+  for (const f of ['020_presupuestos_cliente.sql', '070_marketing_reformas.sql', '071_marketing_reformas_envios.sql']) {
     await db.exec(await fs.readFile(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'));
   }
   for (const u of [admin, jefe, client]) await q('INSERT INTO users(id, email, name, role) VALUES($1,$2,$3,$4)', [u.id, `${u.role}@ledens.test`, u.name, u.role]);
@@ -124,7 +125,7 @@ test('the alert email carries the request, its qualification and the link to the
   for (const value of ['Carla', '600 111 222', 'ana@example.com', 'Cocina', 'Málaga', 'En rango objetivo']) assert.ok(mail.html.includes(value), value);
 });
 
-test('retries and double submits do not duplicate; an edited resend is a new request', async () => {
+test('retries and double submits do not duplicate; a new form with other content is a new request', async () => {
   const body = form({ name: 'Rita Reintento' });
   const all = await Promise.all([send(body), send(body), send(body)]);
   assert.deepEqual(all.map((r) => r.status), [201, 201, 201]);
@@ -134,7 +135,10 @@ test('retries and double submits do not duplicate; an edited resend is a new req
   clock = new Date(NOW.getTime() + 3600_000);
   assert.equal((await send(body)).status, 201); // el mismo envío, reintentado una hora después
   assert.equal(await count(), 1);
+  // Con otro contenido, el mismo identificador sigue siendo el mismo envío; uno nuevo, otra solicitud.
   assert.equal((await send({ ...body, message: 'Y el salón' })).status, 201);
+  assert.equal(await count(), 1);
+  assert.equal((await send({ ...body, message: 'Y el salón', submissionId: crypto.randomUUID() })).status, 201);
   assert.equal(await count(), 2);
   clock = NOW;
 });
@@ -174,10 +178,10 @@ test('if the database fails the lead is kept in leads.jsonl and imported afterwa
   await fs.appendFile(leadsFile(env), `${JSON.stringify(old)}\n${JSON.stringify({ ...old, receivedAt: '2026-10-01T09:00:20.000Z' })}\nesto no es json\n`);
   const original = await fs.readFile(leadsFile(env), 'utf8');
 
-  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW, dryRun: true }), { lineas: 4, importadas: 3, duplicadas: 0, ya_importadas: 0, no_validas: 1 });
+  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW, dryRun: true }), { lineas: 4, importadas: 3, duplicadas: 0, ya_importadas: 0, no_validas: 1, errores: 0 });
   assert.equal(await leadBy('Histórico Uno'), undefined);
-  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW }), { lineas: 4, importadas: 2, duplicadas: 1, ya_importadas: 0, no_validas: 1 });
-  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW }), { lineas: 4, importadas: 0, duplicadas: 0, ya_importadas: 3, no_validas: 1 });
+  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW }), { lineas: 4, importadas: 2, duplicadas: 1, ya_importadas: 0, no_validas: 1, errores: 0 });
+  assert.deepEqual(await importLeads(pool, { file: leadsFile(env), now: NOW }), { lineas: 4, importadas: 0, duplicadas: 0, ya_importadas: 3, no_validas: 1, errores: 0 });
   assert.equal(await fs.readFile(leadsFile(env), 'utf8'), original); // el archivo no se toca
 
   const fallback = await leadBy('Bruno Respaldo');
@@ -279,4 +283,79 @@ test('a lead is linked to one existing presupuesto, and the indicators come from
   const empty = await get('/resumen?desde=2020-01-01&hasta=2020-01-31');
   assert.deepEqual([empty.leads, empty.won, empty.conversion_pct], [0, 0, null]);
   assert.deepEqual((await get('/opciones')).owners.map((o) => o.name), ['Admin Test']);
+});
+
+const leadsNamed = async (name) => q('SELECT * FROM marketing.reform_leads WHERE full_name = $1 ORDER BY created_at', [name]);
+const alertsOf = async (id) => q('SELECT * FROM ledens.transaction_alerts WHERE event_key = $1', [`reform_lead:${id}`]);
+
+test('one submission identifier is one lead, whatever changes in the content or however late it comes back', async () => {
+  const submissionId = crypto.randomUUID();
+  assert.equal((await send(form({ name: 'Mismo Envio', submissionId }))).status, 201);
+  clock = new Date(NOW.getTime() + 60 * 60_000);
+  assert.equal((await send(form({ name: 'Mismo Envio', phone: '699 000 000', message: 'Otra cosa', submissionId }))).status, 201);
+  clock = NOW;
+  const rows = await leadsNamed('Mismo Envio');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].phone, '600 111 222', 'the stored lead is never modified');
+});
+
+test('a submission discarded as repeated content is remembered too, and a deleted lead does not come back', async () => {
+  const first = crypto.randomUUID(); const second = crypto.randomUUID();
+  await send(form({ name: 'Contenido Repetido', submissionId: first }));
+  await send(form({ name: 'Contenido Repetido', submissionId: second }));
+  await send(form({ name: 'Contenido Repetido', submissionId: second, message: 'Cambiado' }));
+  assert.equal((await leadsNamed('Contenido Repetido')).length, 1);
+  await q("DELETE FROM marketing.reform_leads WHERE full_name = 'Contenido Repetido'");
+  assert.equal((await send(form({ name: 'Contenido Repetido', submissionId: second }))).status, 201);
+  assert.equal((await leadsNamed('Contenido Repetido')).length, 0);
+});
+
+test('a lead saved while the queue failed gets its alert back, once', async () => {
+  await reconcileAlerts(pool); // lo que dejaron las pruebas anteriores
+  failAlerts = true;
+  await send(form({ name: 'Cola Rota' }));
+  failAlerts = false;
+  const [lead] = await leadsNamed('Cola Rota');
+  assert.equal((await alertsOf(lead.id)).length, 0);
+  assert.equal((await backlog(pool, { file: leadsFile(env) })).leadsSinAviso, 1);
+  assert.equal(await reconcileAlerts(pool), 1);
+  assert.equal(await reconcileAlerts(pool), 0);
+  assert.equal((await alertsOf(lead.id)).length, 1);
+});
+
+test('historic imports are never alerted by the reconciliation', async () => {
+  await fs.appendFile(leadsFile(env), `${JSON.stringify({ name: 'Muy Antiguo', phone: '611000111', receivedAt: '2026-01-01T00:00:00Z' })}\n`);
+  await runMaintenance(pool, { file: leadsFile(env) });
+  const [lead] = await leadsNamed('Muy Antiguo');
+  assert.equal(lead.intake, 'historico');
+  assert.equal((await alertsOf(lead.id)).length, 0);
+});
+
+test('with the database down the request is kept, and one maintenance pass recovers it with its alert', async () => {
+  const submissionId = crypto.randomUUID();
+  broken = true;
+  assert.equal((await send(form({ name: 'Base Caida', submissionId }))).status, 201);
+  assert.equal((await send(form({ name: 'Base Caida', submissionId, message: 'Reintento distinto' }))).status, 201);
+  const down = await runMaintenance(pool, { file: leadsFile(env) });
+  assert.deepEqual([down.importacion, down.reconciliacion], ['error', 'error']);
+  broken = false;
+  await runMaintenance(pool, { file: leadsFile(env) });
+  const rows = await leadsNamed('Base Caida');
+  assert.equal(rows.length, 1);
+  assert.equal((await alertsOf(rows[0].id)).length, 1);
+});
+
+test('an alert that cannot be built is released for a retry and does not hold back the others', async () => {
+  await q('UPDATE ledens.transaction_alerts SET delivered_at = now() WHERE delivered_at IS NULL');
+  await q(`INSERT INTO ledens.transaction_alerts (event_key, event_type, status, payload, created_at) VALUES
+    ('reform_lead:roto', 'reform_lead', 'reform_lead', '{"lead_id":"no-es-un-uuid"}', now() - interval '2 hours')`);
+  await send(form({ name: 'Detras Del Roto' }));
+  const { messages } = await new AlertService(pool).claim();
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].subject, /Detras Del Roto/);
+  const [broke] = await q("SELECT * FROM ledens.transaction_alerts WHERE event_key = 'reform_lead:roto'");
+  assert.deepEqual([broke.delivered_at, broke.lease_token, broke.last_error], [null, null, 'message_build_failed']);
+  assert.equal((await backlog(pool, { file: leadsFile(env) })).avisosAtascados, 1);
+  assert.equal((await get('/estado')).avisosAtascados, 1);
+  assert.equal((await fetch(`${base}/api/reformas/estado`)).status, 401);
 });

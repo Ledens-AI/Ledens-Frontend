@@ -259,3 +259,11 @@ test('the submitted inquiry carries the attribution and the identifier, and noth
   assert.equal(none.attribution, undefined);
   assert.equal(none.attributionToken, undefined);
 });
+
+test('the lead linked in the notice email travels through Google and Microsoft; nothing else does', () => {
+  const id = '388e1117-ba5c-45b8-80da-8c03ae46aeeb';
+  for (const p of ['google', 'microsoft']) assert.equal(oauthHref(p, `/plataforma?lead=${id}`), `/api/auth/${p}?destino=reforma.${id}`);
+  for (const bad of ['/plataforma?lead=1', `/plataforma?lead=${id}&x=1`, `//evil.example/plataforma?lead=${id}`, `https://evil.example/plataforma?lead=${id}`]) {
+    assert.equal(oauthHref('google', bad), '/api/auth/google');
+  }
+});

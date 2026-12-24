@@ -18,6 +18,7 @@ import { createAsistenteRouter } from './routes/asistente.js';
 import { createMcpRouter } from './routes/mcp.js';
 import { createInmueblesRouter, createInmueblesWebhookRouter } from './routes/inmuebles.js';
 import bridgeRouter from './routes/bridge.js';
+import { dbHealth } from './db/status.js';
 import financeRouter from './routes/finance.js';
 
 // Builds the Express app without starting it listening — used both by
@@ -82,8 +83,9 @@ export function createApp() {
   });
   app.use('/api', apiLimiter);
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'ledens-backend', ts: new Date().toISOString() });
+  // status is the process (deploy checks and Logic Apps rely on it); db says whether the database is usable.
+  app.get('/api/health', async (_req, res) => {
+    res.json({ status: 'ok', service: 'ledens-backend', db: await dbHealth(), ts: new Date().toISOString() });
   });
 
   app.use('/api/contact', createContactRouter());

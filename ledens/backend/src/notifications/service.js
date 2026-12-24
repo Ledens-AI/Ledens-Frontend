@@ -32,7 +32,12 @@ export class AlertService{
    // One no longer open (accepted, revoked, used, expired or replaced since) is closed without sending.
    const personal={invitation:invitationMessage,password_link:passwordLinkMessage,visit_reminder:visitReminderMessage,property_inquiry:staffMessage,email_verification:emailVerificationMessage,reform_lead:reformLeadMessage,contact_lead:leadMessage}[a.event_type];
    if(personal){
-    const mail=await personal(this.pool,a,{now:this.now});
+    let mail;
+    // One message that cannot be built must not hold back the rest of the batch (leased for 30 minutes).
+    try{mail=await personal(this.pool,a,{now:this.now});}
+    catch(e){console.error('[avisos] no se pudo componer',a.event_type,e.code||e.name||'error');
+     await this.pool.query(`UPDATE ledens.transaction_alerts SET lease_token=NULL,lease_until=NULL,last_error='message_build_failed',next_attempt_at=now()+interval '15 minutes' WHERE id=$1 AND lease_token=$2`,[a.id,token]);
+     continue;}
     if(mail)messages.push({id:a.id,lease_token:token,...mail});
     else await this.pool.query(`UPDATE ledens.transaction_alerts SET delivered_at=now(),lease_token=NULL,lease_until=NULL,last_error=$2 WHERE id=$1`,[a.id,`${a.event_type}_not_pending`]);
     continue;

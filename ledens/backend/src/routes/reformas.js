@@ -4,6 +4,7 @@
 //   PATCH /leads/:id      { status?, ownerId?, nextFollowUp?, presupuestoId?, note?, updatedAt? } (auditado)
 //   GET   /resumen        indicadores (mismos filtros)
 //   GET   /opciones       municipios, fuentes y responsables
+//   GET   /estado         recuentos de avisos y respaldos pendientes, y la última pasada de mantenimiento
 //   GET   /presupuestos   presupuestos u obras que se pueden vincular (?q=)
 // El alta pública es POST /api/contact (routes/contact.js).
 import { Router } from 'express';
@@ -13,6 +14,9 @@ import { requireRole } from '../auth/sessions.js';
 import { requireSameOrigin } from '../auth/origin.js';
 import { HttpError } from '../marketing/errors.js';
 import * as admin from '../marketing/reformas/admin.js';
+import { backlog, lastMaintenance } from '../marketing/reformas/mantenimiento.js';
+import { leadsFile } from '../marketing/reformas/importar.js';
+import { dbHealth } from '../db/status.js';
 
 const defaultLimiter = () => rateLimit({
   windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false,
@@ -30,7 +34,7 @@ const wrap = (fn) => async (req, res) => {
 };
 
 export function createReformasRouter({
-  pool, now = () => new Date(), authenticate = requireRole('admin'), origin = process.env.CORS_ORIGIN, limiter = defaultLimiter(),
+  env = process.env, pool, now = () => new Date(), authenticate = requireRole('admin'), origin = process.env.CORS_ORIGIN, limiter = defaultLimiter(),
 } = {}) {
   const router = Router();
   const db = () => {
@@ -48,6 +52,9 @@ export function createReformasRouter({
   router.patch('/leads/:id', wrap((req) => admin.update(db(), req.user, req.params.id, req.body, now())));
   router.get('/resumen', wrap((req) => admin.summary(db(), req.query, now())));
   router.get('/opciones', wrap(() => admin.options(db())));
+  router.get('/estado', wrap(async () => ({
+    baseDatos: await dbHealth({ pool: db() }), ...await backlog(db(), { file: leadsFile(env) }), ultimaPasada: lastMaintenance(),
+  })));
   router.get('/presupuestos', wrap((req) => admin.linkable(db(), req.query)));
   return router;
 }

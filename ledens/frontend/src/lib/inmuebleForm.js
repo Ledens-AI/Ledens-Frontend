@@ -55,7 +55,12 @@ export function inmuebleDestino(redirect) {
  * Enlace de Google/Microsoft: con destino de inmueble, el servidor devuelve a la persona a su visita; con el
  * identificador de la atribución, la ata a ese intento. Nunca viaja una URL de retorno: solo el slug y el identificador.
  */
+// La ficha de una solicitud de reforma, enlazada desde el aviso al equipo.
+const LEAD_REDIRECT = /^\/plataforma\?lead=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
 export function oauthHref(provider, redirect) {
+  const lead = LEAD_REDIRECT.exec(redirect || '');
+  if (lead) return `/api/auth/${provider}?destino=reforma.${lead[1]}`;
   const p = parseVisitRedirect(redirect);
   return `/api/auth/${provider}${p ? `?destino=inmueble.${p.slug}${p.token ? `&atr=${p.token}` : ''}` : ''}`;
 }

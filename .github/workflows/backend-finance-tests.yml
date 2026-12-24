@@ -54,6 +54,10 @@ jobs:
           DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_finance_ui_test
           FINANZAS_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_finance_ui_test
         run: node --test test/finanzas.test.js
+      - name: Renovation CRM concurrency on PostgreSQL 16
+        env:
+          REFORMAS_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_reformas_test
+        run: node --test test/reformas-postgres.test.js
       - name: Transaction notification queue on PostgreSQL 16
         env:
           NOTIFICATIONS_TEST_DATABASE_URL: postgres://ledens_test:test_database_only@localhost:5432/ledens_notifications_test
