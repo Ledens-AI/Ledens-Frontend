@@ -50,6 +50,16 @@ const TIME_BUDGET_MS = 12 * 60 * 1000;
 const HEARTBEAT_MS = 15 * 1000;
 const STALE_MS = 2 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 90 * 1000; // the duplicate check is short: if it drags on, the text similarity answers
+const CHECK_MAX_TOKENS = 8000;
+// Output limit of one research answer. Everything the model writes in it counts — its thinking
+// (effort high), the code and queries of the server's web searches and the proposal — so the
+// 16 000 it had cut real answers short. A limit this high needs streaming (a non-streamed answer
+// must arrive within its timeout); RESEARCH_CALL_MS bounds the whole streamed answer, because
+// the SDK's timeout only covers the wait for its first byte.
+const RESEARCH_MAX_TOKENS = 64000;
+const RESEARCH_TIMEOUT_MS = 5 * 60 * 1000;
+const RESEARCH_CALL_MS = 2 * 60 * 1000; // at least, even when the time budget is almost spent
+const CUT_NOTE = 'Tu respuesta anterior se ha cortado por superar el límite de longitud y se ha descartado. Razona de forma más breve, haz como mucho dos búsquedas web más y termina llamando a proponer_partida, con la descripción, el resumen del precio y el razonamiento concisos.';
 const MAX_TEXT = 4000;
 const VAT = 1.21;
 
@@ -429,19 +439,20 @@ export class PartidaAgenteService {
     ].filter(Boolean).join('\n\n');
   }
 
-  call(messages, container, check = false) {
+  call(messages, container, check = false, limitMs = RESEARCH_CALL_MS) {
     const model = partidaAgenteModel();
     const body = check
-      ? { model, max_tokens: 4000, system: SYSTEM_CHECK, messages, tools: [TOOL_BUSCAR_PARTIDAS, TOOL_INFORMAR] }
+      ? { model, max_tokens: CHECK_MAX_TOKENS, system: SYSTEM_CHECK, messages, tools: [TOOL_BUSCAR_PARTIDAS, TOOL_INFORMAR] }
       : {
-        model, max_tokens: 16000, system: SYSTEM, messages,
+        model, max_tokens: RESEARCH_MAX_TOKENS, system: SYSTEM, messages,
         tools: [TOOL_BUSCAR_MATERIALES, TOOL_BUSCAR_PARTIDAS, TOOL_COSTE, TOOL_PROPONER,
           { type: webSearchType(), name: 'web_search', max_uses: 8, user_location: { type: 'approximate', city: 'Málaga', region: 'Andalucía', country: 'ES', timezone: 'Europe/Madrid' } }],
       };
     if (EFFORT.test(model)) body.output_config = { effort: check ? 'low' : 'high' };
     if (FALLBACKS.test(model)) { body.betas = ['server-side-fallback-2026-07-01']; body.fallbacks = 'default'; }
     if (container) body.container = container;
-    return this.anthropic.beta.messages.create(body, check ? { timeout: CHECK_TIMEOUT_MS, maxRetries: 0 } : { timeout: 5 * 60 * 1000, maxRetries: 1 });
+    if (check) return this.anthropic.beta.messages.create(body, { timeout: CHECK_TIMEOUT_MS, maxRetries: 0 });
+    return this.anthropic.beta.messages.stream(body, { timeout: RESEARCH_TIMEOUT_MS, maxRetries: 1, signal: AbortSignal.timeout(limitMs) }).finalMessage();
   }
 
   async research(input, onStep = async () => {}) {
@@ -449,16 +460,20 @@ export class PartidaAgenteService {
     const messages = [{ role: 'user', content: [{ type: 'text', text: await this.context(input) }] }];
     const urls = new Set();
     const started = Date.now();
-    let container = null; let pauses = 0; let nudged = false; let rejected = 0;
+    let container = null; let pauses = 0; let nudged = false; let rejected = 0; let cuts = 0;
     for (let round = 0; round < MAX_ROUNDS && Date.now() - started < TIME_BUDGET_MS; round++) {
-      const r = await this.call(messages, container);
+      let r;
+      try { r = await this.call(messages, container, false, Math.max(RESEARCH_CALL_MS, TIME_BUDGET_MS - (Date.now() - started))); } catch (e) {
+        if (e instanceof Anthropic.APIUserAbortError) fail(502, 'El agente no ha terminado a tiempo. Inténtalo de nuevo con una descripción más concreta.');
+        throw e;
+      }
       if (r.container?.id) container = r.container.id;
       const content = echoable(Array.isArray(r.content) ? r.content : []);
-      messages.push({ role: 'assistant', content });
       const pasos = [];
+      const found = [];
       for (const b of content) {
         if (b.type === 'server_tool_use' && b.name === 'web_search' && b.input?.query) pasos.push({ tipo: 'web', texto: `Buscando precios en la web: «${clip(b.input.query, 140)}»` });
-        if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) { const k = urlKey(x?.url); if (k) urls.add(k); }
+        if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) { const k = urlKey(x?.url); if (k) found.push(k); }
         if (b.type === 'tool_use') {
           const label = { buscar_materiales: `Buscando en el catálogo de Materiales: «${clip(b.input?.texto, 100)}»`, buscar_partidas_base: `Comparando con la base de partidas: «${clip(b.input?.texto, 100)}»`,
             calcular_coste_materiales: 'Calculando el coste de materiales', proponer_partida: 'Redactando la partida', informar_similares: 'Valorando las partidas parecidas' }[b.name];
@@ -467,12 +482,22 @@ export class PartidaAgenteService {
       }
       await onStep(pasos);
 
+      if (r.stop_reason === 'max_tokens') {
+        // Cut off at the output limit: the cut answer is dropped (its last block is incomplete)
+        // and the same turn is asked again, shorter, once. A cut while resuming a paused web
+        // search cannot be asked again that way (the turn is the model's, not ours).
+        const last = messages[messages.length - 1];
+        if (++cuts > 1 || last.role !== 'user') fail(502, 'La respuesta de la IA ha superado el límite de longitud. Inténtalo de nuevo; si se repite, avisa a un administrador.');
+        last.content.push({ type: 'text', text: CUT_NOTE });
+        continue;
+      }
+      messages.push({ role: 'assistant', content });
+      for (const k of found) urls.add(k);
       if (r.stop_reason === 'pause_turn') { // the server-side search loop hit its limit: resume as is
         if (++pauses > MAX_PAUSES) fail(502, 'La búsqueda web se ha alargado demasiado. Inténtalo de nuevo.');
         continue;
       }
       if (r.stop_reason === 'refusal') fail(502, 'La IA no ha podido atender esta petición.');
-      if (r.stop_reason === 'max_tokens') fail(502, 'La respuesta de la IA se ha cortado por ser demasiado larga. Inténtalo con una descripción más concreta.');
       const uses = content.filter((b) => b.type === 'tool_use');
       if (!uses.length) {
         if (nudged) fail(502, 'El agente no ha llegado a proponer una partida. Inténtalo de nuevo o reformula la petición.');
