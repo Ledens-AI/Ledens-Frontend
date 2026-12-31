@@ -31,13 +31,15 @@ function fields(doc) {
   return out;
 }
 
+// `extra` adds [object, field] pairs that the screens do not translate (the
+// titles on the English PDF).
 // Adds the translations and `translation: { lang, complete, error }` so a
 // failure can be seen on screen (the error text only for the team, `can.rename`).
 // The cache and the translator fail apart: without the table, texts are still
 // translated; without the translator, cached texts are still shown.
-export async function translateDoc(db, translator, doc, lang) {
+export async function translateDoc(db, translator, doc, lang, { extra = [] } = {}) {
   if (!LANGS.includes(lang) || !doc) return doc;
-  const list = fields(doc);
+  const list = [...fields(doc), ...extra.filter(([o, k]) => typeof o?.[k] === 'string' && o[k].trim())];
   const texts = [...new Set(list.map(([o, k]) => o[k]))];
   const known = new Map();
   const errors = [];

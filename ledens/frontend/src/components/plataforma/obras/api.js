@@ -179,8 +179,14 @@ export const api = {
   facturacion: (projectId) => request('GET', `${base}/proyectos/${projectId}/facturacion`),
   emitirFactura: (projectId, body) => request('POST', `${base}/proyectos/${projectId}/facturas`, body),
   descargarFactura: (projectId, facturaId) => download(`${base}/proyectos/${projectId}/facturas/${facturaId}/pdf`, 'factura.pdf', 'No se pudo descargar la factura.'),
-  // The presupuesto in Ledens' format (team of the presupuesto), to send to the client. A version, or the latest.
-  descargarPresupuesto: (id, versionId) => download(`${base}/${id}/pdf${versionId ? `?version=${encodeURIComponent(versionId)}` : ''}`, 'presupuesto.pdf', 'No se pudo generar el PDF del presupuesto.'),
+  // The presupuesto in Ledens' format (team of the presupuesto), to send to the client. A version, or the latest;
+  // in Spanish, or in English with idioma 'en'.
+  descargarPresupuesto: (id, versionId, idioma) => {
+    const q = new URLSearchParams();
+    if (versionId) q.set('version', versionId);
+    if (idioma === 'en') q.set('lang', 'en');
+    return download(`${base}/${id}/pdf${q.size ? `?${q}` : ''}`, 'presupuesto.pdf', 'No se pudo generar el PDF del presupuesto.');
+  },
   // Planificación (Gantt) of a project with an approved presupuesto (backend: presupuestos/gantt.js).
   gantt: (projectId) => request('GET', `${base}/proyectos/${projectId}/gantt`),
   saveGantt: (projectId, partidaId, body) => request('PUT', `${base}/proyectos/${projectId}/gantt/${partidaId}`, body),

@@ -10,6 +10,7 @@ import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import AgenteForm from './AgenteForm.jsx';
 import { CapituloInput, PartidaInput } from './Selectores.jsx';
 import { DiscountFields, TotalsRows, discountFromForm, formOf } from './Descuento.jsx';
+import BotonPdf from './BotonPdf.jsx';
 
 const blankItem = () => ({ code: '', name: '', description: '', unit: 'ud', quantity: '', unitPrice: '', kind: 'confirmada' });
 const fromVersion = (v) => (v?.chapters || []).map((c) => ({
@@ -130,8 +131,8 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
   const gross = sumLines(chapters.flatMap((c) => c.items).filter(counted).map((it) => ({ quantity: parseDecimal(it.quantity, 3), unitPrice: parseDecimal(it.unitPrice, 6) })));
   const rate = Number(parseDecimal(vatRate, 2) ?? 0);
 
-  // pdf: after saving, download the saved version as a PDF in Ledens' format (to send the client).
-  const save = async (send, { pdf = false } = {}) => {
+  // pdf ('es' | 'en'): after saving, download the saved version as a PDF in Ledens' format in that language.
+  const save = async (send, { pdf = null } = {}) => {
     setError('');
     const r = parseDecimal(vatRate, 2);
     if (r === null || Number(r) >= 100) return setError('Tipo de IVA no válido');
@@ -165,7 +166,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
     } catch (e) { setError(e.message); setSaving(false); return; }
     // The draft is saved: a failed PDF must not leave the editor open (saving again would duplicate it).
     let pdfError = null;
-    if (pdf) { try { await api.descargarPresupuesto(saved.id); } catch (e) { pdfError = e.message; } }
+    if (pdf) { try { await api.descargarPresupuesto(saved.id, undefined, pdf); } catch (e) { pdfError = e.message; } }
     onSaved(saved, { send: send === true, pdfError });
   };
 
@@ -296,7 +297,7 @@ export default function Editor({ mode, doc, parent, initial, sourceFile, project
       </div>
       <div className="obr-actions">
         <button type="button" className="fin-btn" onClick={onCancel} disabled={saving}>Cancelar</button>
-        <button type="button" className="fin-btn" onClick={() => save(false, { pdf: true })} disabled={saving} title="Guarda el borrador y descarga el presupuesto en PDF con el formato de Ledens, para enviárselo al cliente"><i className="ri-file-pdf-2-line"></i>{saving ? 'Guardando…' : 'Guardar y descargar PDF'}</button>
+        <BotonPdf label={saving ? 'Guardando…' : 'Guardar y descargar PDF'} title="Guarda el borrador y descarga el presupuesto en PDF con el formato de Ledens, para enviárselo al cliente" disabled={saving} onPick={(pdf) => save(false, { pdf })} />
         <button type="button" className={'fin-btn' + (initial ? '' : ' is-primary')} onClick={() => save(false)} disabled={saving}><i className="ri-save-line"></i>{saving ? 'Guardando…' : 'Guardar borrador'}</button>
         {initial ? <button type="button" className="fin-btn is-primary" onClick={() => save(true)} disabled={saving}><i className="ri-send-plane-line"></i>{saving ? 'Guardando…' : 'Guardar y enviar al cliente'}</button> : null}
       </div>
