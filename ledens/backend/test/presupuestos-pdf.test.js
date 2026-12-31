@@ -311,3 +311,13 @@ test('two figures in one cell are not one number; «Precio total» is the total'
   assert.deepEqual(['26,60 € 380,38 €', '1,00 1,00', '1 670,00 €'].map(parseNumber), [null, null, 1670]);
   assert.deepEqual(['Precio unitario', 'Precio total partida'].map(classifyHeader), ['unitPrice', 'total']);
 });
+
+test('VAT is only inferred from the totals when the header is silent and net and gross are both stated', () => {
+  const read = (price, content) => fromLayout({ content, tables: [{ cells: ['Partida', 'Cantidad', price, 'Importe', 'Partida de prueba', '10', '100,00 €', '1.000,00 €']
+    .map((c, i) => ({ rowIndex: Math.floor(i / 4) === 0 ? 0 : 1, columnIndex: i % 4, content: c })) }] }).pricesIncludeVat;
+  const gross = 'Presupuesto sin IVA: 826,45 €\nTotal presupuesto: 1.000,00 €';
+  assert.equal(read('Precio', gross), true);
+  assert.equal(read('Precio sin IVA', gross), false);
+  // «Total presupuesto» alone may be the net figure.
+  assert.equal(read('Precio', 'Total presupuesto: 1.000,00 €\nIVA 21 %: 210,00 €\nTotal a pagar: 1.210,00 €'), false);
+});

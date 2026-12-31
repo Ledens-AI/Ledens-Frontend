@@ -45,6 +45,7 @@ export function parseNumber(s) {
 }
 // «con IVA» / «incl. VAT» in the price headers.
 const VAT_INCLUDED = (t) => /con iva|iva incl|incl\.? ?vat|including vat|vat incl/.test(t) && !/sin iva|excl\.? ?vat|excluding vat/.test(t);
+const VAT_EXCLUDED = (t) => /sin iva|iva no inclu|excl[a-z]*\.? ?(vat|iva)|(vat|iva) excl|without vat/.test(t);
 const eur = (v) => (v == null ? '—' : `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`);
 const matches = (q, p, total) => Math.abs(q * p - total) <= Math.max(0.02, Math.abs(total) * 0.005);
 
@@ -52,7 +53,7 @@ const KIND = (chapter) => { const t = norm(chapter); return /condicionad|conditi
 const chapterName = (s) => String(s || '').replace(/^\s*\d+(\.\d+)*\.?\s+/, '').trim();
 
 // Rows of { field: text } (already grouped per line item) → chapters.
-export function buildBudget(records, { includesVat, vatRate, notes, title, address, source, statedTotals }) {
+export function buildBudget(records, { includesVat, vatRate, notes, title, address, source, statedTotals, excludesVat }) {
   const chapters = [];
   const warnings = [];
   let current = null;
@@ -74,10 +75,13 @@ export function buildBudget(records, { includesVat, vatRate, notes, title, addre
   }
   const lines = chapters.flatMap((c) => c.items);
   const sum = lines.reduce((a, i) => a + (i.total || 0), 0);
-  // A header that only says «Precio»: the document's own totals tell whether
-  // its lines carry VAT (they add up to the total with VAT, not to the net).
+  // A header that says nothing about VAT: the document's own totals tell
+  // whether its lines carry it. Only with both totals stated and consistent
+  // (net + VAT = gross) and the lines adding up to the gross one: «Total
+  // presupuesto» alone can be the net figure.
   const adds = (v) => v != null && Math.abs(sum - v) <= Math.max(0.05, lines.length * 0.005);
-  if (!includesVat && adds(statedTotals?.gross) && !adds(statedTotals.net)) includesVat = true;
+  const { net, gross } = statedTotals || {};
+  if (!includesVat && !excludesVat && net != null && gross != null && Math.abs(net * (1 + vatRate / 100) - gross) <= 0.05 && adds(gross) && !adds(net)) includesVat = true;
   return { source, title: title || null, address: address || null, vatRate, pricesIncludeVat: !!includesVat, notes: notes || null,
     chapters: chapters.filter((c) => c.items.length), warnings,
     totalDocument: Math.round(sum * 100) / 100 };
@@ -140,7 +144,7 @@ function headerOf(lines) {
     const extra = near.flatMap((l) => l.cells).map((c) => norm(c.str)).join(' ');
     const priceText = norm(near.flatMap((l) => l.cells).filter((c) => /precio|importe|total|iva|price|amount|vat/.test(norm(c.str))).map((c) => c.str).join(' '));
     cols.sort((a, b) => a.cx - b.cx);
-    return { cols, y: Math.min(...near.map((l) => l.y)), top: Math.max(...near.map((l) => l.y)), includesVat: VAT_INCLUDED(priceText), extra };
+    return { cols, y: Math.min(...near.map((l) => l.y)), top: Math.max(...near.map((l) => l.y)), includesVat: VAT_INCLUDED(priceText), excludesVat: VAT_EXCLUDED(priceText), extra };
   }
   return null;
 }
@@ -397,7 +401,7 @@ function fromText(pages, fullText, { legacy = false } = {}) {
     }
   }
   if (!header) return null;
-  const budget = buildBudget(records, { includesVat: header.includesVat, ...docFacts(fullText, notes), source: 'texto' });
+  const budget = buildBudget(records, { includesVat: header.includesVat, excludesVat: header.excludesVat, ...docFacts(fullText, notes), source: 'texto' });
   if (top) budget.topAligned = true; // repararTextos.js only re-reads these
   return budget;
 }
@@ -477,7 +481,7 @@ export function fromLayout(result) {
   }
   if (!header) return null;
   const priceText = header.text;
-  return buildBudget(records, { includesVat: VAT_INCLUDED(priceText), ...docFacts(result.content), source: 'ocr' });
+  return buildBudget(records, { includesVat: VAT_INCLUDED(priceText), excludesVat: VAT_EXCLUDED(priceText), ...docFacts(result.content), source: 'ocr' });
 }
 
 // ---- Presupuesto y mediciones (pdfMediciones.js) ---------------------------
