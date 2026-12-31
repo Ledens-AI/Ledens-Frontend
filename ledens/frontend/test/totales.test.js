@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sumLines, withDiscount, storedFigures, countedLines } from '../src/components/plataforma/obras/totales.js';
+import { sumLines, withDiscount, storedFigures, countedLines, executedFromPct, avanceEnVivo } from '../src/components/plataforma/obras/totales.js';
 
 // Totals previewed in «Presupuestos y obras» (approve dialog, discount dialog,
 // editor) must be the cent the backend will store: `npm test` in ledens/frontend.
@@ -46,4 +46,48 @@ test('what the server gave is shown as it is', () => {
   assert.deepEqual(storedFigures({ subtotal: '1000.00', discount: { amount: '100.00' }, base: '900.00', vat: '189.00', total: '1089.00' }),
     { subtotal: 1000, discount: 100, base: 900, vat: 189, total: 1089 });
   assert.equal(storedFigures({ subtotal: '10.00', discount: null, base: '10.00', vat: '2.10', total: '12.10' }).discount, 0);
+});
+
+// «Actualizar avance»: while the bar moves, each line's importe consumido, its
+// chapter and the obra follow it as the backend will compute them once saved.
+const obraAvance = () => ({
+  base: '900.00', executedAmount: '225.00', consumed: '225.00', executionPct: 25, consumedPct: 25,
+  discounts: [{ presupuesto: { id: 'P1' }, type: 'importe', value: '100', concept: null, amount: '100.00' }],
+  chapters: [{
+    id: 'C1', presupuesto: { id: 'P1' }, base: '1000.00', executedAmount: '250.00', consumed: '250.00', executionPct: 25, consumedPct: 25,
+    items: [
+      { id: 'L1', quantity: '10', unitPrice: '50', amount: '500.00', executed: '5', executedAmount: '250.00', consumed: '250.00', executionPct: 50, excess: false },
+      { id: 'L2', quantity: '5', unitPrice: '100', amount: '500.00', executed: '0', executedAmount: '0.00', consumed: '0.00', executionPct: 0, excess: false },
+    ],
+  }],
+});
+
+test('the executed quantity saved for a % is quantity × % ÷ 100 with 4 decimals', () => {
+  assert.equal(executedFromPct('10', '45'), '4.5000');
+  assert.equal(executedFromPct('3', '33.33'), '0.9999');
+  assert.equal(executedFromPct('7', '0'), '0.0000');
+});
+
+test('with nothing changed the screen keeps the server figures', () => {
+  const o = obraAvance();
+  const r = avanceEnVivo(o, {});
+  assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['225.00', '225.00', 25, 25]);
+  assert.deepEqual(r.chapters.C1, { executedAmount: '250.00', consumed: '250.00', executionPct: 25, consumedPct: 25 });
+  assert.equal(r.items.L1.consumed, '250.00');
+  assert.equal(avanceEnVivo(o, { L1: '5' }).executedAmount, '225.00', 'the same quantity is no change');
+});
+
+test('moving a line moves its importe, its chapter and the obra (after the discount)', () => {
+  const r = avanceEnVivo(obraAvance(), { L2: executedFromPct('5', '50') });
+  assert.deepEqual(r.items.L2, { executed: '2.5000', executedAmount: '250.00', consumed: '250.00', executionPct: 50, excess: false });
+  assert.deepEqual(r.chapters.C1, { executedAmount: '500.00', consumed: '500.00', executionPct: 50, consumedPct: 50 });
+  // The presupuesto has 100 € off 1000 €: each euro of a line counts 0,90 in the obra.
+  assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['450.00', '450.00', 50, 50]);
+});
+
+test('past 100 % the executed amount stops at the budget, the consumed one does not', () => {
+  const r = avanceEnVivo(obraAvance(), { L1: executedFromPct('10', '120') });
+  assert.deepEqual(r.items.L1, { executed: '12.0000', executedAmount: '500.00', consumed: '600.00', executionPct: 100, excess: true });
+  assert.deepEqual(r.chapters.C1, { executedAmount: '500.00', consumed: '600.00', executionPct: 50, consumedPct: 60 });
+  assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['450.00', '540.00', 50, 60]);
 });

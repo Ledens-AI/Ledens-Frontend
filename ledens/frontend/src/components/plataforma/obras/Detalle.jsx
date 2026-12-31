@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api, archivos, parseDecimal, withDiscount, sumLines, storedFigures, countedLines } from './api.js';
+import { api, archivos, parseDecimal, withDiscount, sumLines, storedFigures, countedLines, executedFromPct, avanceEnVivo } from './api.js';
 import { Badge, Dialog, Empty, ErrorBox, Kpi } from '../finanzas/ui.jsx';
 import Editor, { pdfNote } from './Editor.jsx';
 import PdfImport from './PdfImport.jsx';
@@ -531,18 +531,27 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
   const shown = useRef(signature);
   useEffect(() => { if (shown.current !== signature) { shown.current = signature; setEditing(false); } }, [signature]);
   const setPct = (id, v) => setValues((s) => ({ ...s, [id]: v }));
+  // The executed quantity each changed line will be saved with (lines whose % is not valid yet are left out).
+  const changes = () => {
+    const before = initial();
+    return Object.fromEntries(items.filter((i) => values[i.id] !== before[i.id]).map((i) => {
+      const p = parseDecimal(values[i.id], 2);
+      return [i.id, p === null || Number(p) > 1000 ? null : executedFromPct(i.quantity, p)];
+    }));
+  };
   const save = () => {
     const out = [];
-    const before = initial();
-    for (const i of items) {
-      if (values[i.id] === before[i.id]) continue;
-      const p = parseDecimal(values[i.id], 2);
-      if (p === null || Number(p) > 1000) return setLocalError(`Avance no válido en «${i.name}» (de 0 a 100 %)`);
-      out.push({ partidaId: i.id, executed: (Math.round(Number(i.quantity) * Number(p) / 100 * 10000) / 10000).toFixed(4) });
+    for (const [id, executed] of Object.entries(changes())) {
+      if (executed === null) return setLocalError(`Avance no válido en «${items.find((i) => i.id === id).name}» (de 0 a 100 %)`);
+      out.push({ partidaId: id, executed });
     }
     if (!out.length) { setEditing(false); return; }
     onDeclare(out);
   };
+  // While editing, every figure follows the bar as the server will compute it once saved:
+  // the importe consumido of each line, its chapter and the obra.
+  const live = editing ? avanceEnVivo(o, Object.fromEntries(Object.entries(changes()).filter(([, e]) => e !== null))) : null;
+  const figs = live || o;
   if (!o.startDate) {
     return <Empty icon="ri-calendar-line" title={t.noStart} text={t.noStartText} />;
   }
@@ -563,21 +572,21 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
           the project page, with pendiente de cobro, costes and resultado). */}
       <div className="fin-kpis">
         <Kpi label={t.current} value={eur(o.total)} icon="ri-money-euro-circle-line" hint={t.currentHint(eur(o.base), eur(o.vat), doc.ampliaciones.some((a) => a.phase === 'aprobado'), o.discount ? eur(o.discount) : null)} />
-        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-hammer-line"></i>{t.executionObra}</span><Progress value={o.executionPct} color="#5567AE" /><span className="fin-kpi-hint">{t.executed(eur(o.executedAmount))}</span></div>
-        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-pie-chart-line"></i>{t.consumed}</span><Progress value={o.consumedPct} color={o.consumedPct > 100 ? '#D14A4A' : '#55A89D'} /><span className="fin-kpi-hint">{t.ofExVat(eur(o.consumed), eur(o.base))}</span></div>
+        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-hammer-line"></i>{t.executionObra}</span><Progress value={figs.executionPct} color="#5567AE" /><span className="fin-kpi-hint">{t.executed(eur(figs.executedAmount))}</span></div>
+        <div className="fin-kpi"><span className="fin-kpi-label"><i className="ri-pie-chart-line"></i>{t.consumed}</span><Progress value={figs.consumedPct} color={figs.consumedPct > 100 ? '#D14A4A' : '#55A89D'} /><span className="fin-kpi-hint">{t.ofExVat(eur(figs.consumed), eur(o.base))}</span></div>
         {o.cobrado != null ? <Kpi label={t.paid} value={eur(o.cobrado)} icon="ri-hand-coin-line" hint={t.paidHint(Number(o.total) > 0 ? pct(Math.round(Number(o.cobrado) / Number(o.total) * 1000) / 10) : null)} /> : null}
         <Kpi label={t.dates} value={fecha(o.startDate)} icon="ri-calendar-line" hint={o.endDate ? t.plannedEnd(fecha(o.endDate)) : t.noEnd} />
       </div>
       <p className="fin-muted fin-small">{t.obraExplain}{o.discount ? ` ${t.obraDiscountNote}` : ''}</p>
       {actions}
-      {editing ? <p className="fin-warn"><i className="ri-information-line"></i>Indica el avance de cada partida de 0 a 100 %. Solo se guardan las que cambies, y el cliente lo verá al momento.</p> : null}
-      {o.chapters.map((c) => (
+      {editing ? <p className="fin-warn"><i className="ri-information-line"></i>Indica el avance de cada partida de 0 a 100 %. Los importes se recalculan mientras lo cambias, pero no se guarda nada hasta pulsar «Guardar avance»; solo se guardan las partidas que cambies, y el cliente lo verá al momento.</p> : null}
+      {o.chapters.map((c) => { const cf = live ? live.chapters[c.id] : c; return (
         <div className="fin-card is-flush" key={c.id}>
           <div className="obr-chapter-head">
             <div><h2>{tr(c, 'name')}</h2>{c.presupuesto.ampliacion ? <span className="fin-muted fin-small">{t.extension(c.presupuesto.ref)}</span> : null}</div>
             <div className="obr-chapter-figs">
-              <span>{t.execution}<Progress value={c.executionPct} color="#5567AE" compact /></span>
-              <span>{t.chConsumedOf(eur(c.consumed), eur(c.base))}<Progress value={c.consumedPct} color={c.consumedPct > 100 ? '#D14A4A' : '#55A89D'} compact /></span>
+              <span>{t.execution}<Progress value={cf.executionPct} color="#5567AE" compact /></span>
+              <span>{t.chConsumedOf(eur(cf.consumed), eur(c.base))}<Progress value={cf.consumedPct} color={cf.consumedPct > 100 ? '#D14A4A' : '#55A89D'} compact /></span>
             </div>
           </div>
           <div className="fin-table-wrap">
@@ -586,14 +595,15 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
               <tbody>
                 {c.items.map((i) => {
                   const p = parseDecimal(values[i.id], 2);
+                  const f = live ? live.items[i.id] : i;
                   return (
                     <tr key={i.id}>
                       <td className="fin-nowrap obr-c-code">{i.code || '—'}</td>
                       <td className="obr-c-full"><strong>{tr(i, 'name')}</strong>{i.lastDeclared ? <div className="fin-muted fin-small">{i.lastDeclared.by ? `${t.declaredBy(i.lastDeclared.by, fechaHora(i.lastDeclared.at))}${i.lastDeclared.note ? ` · ${tr(i.lastDeclared, 'note')}` : ''}` : (tr(i.lastDeclared, 'note') || t.imported)}</div> : null}</td>
                       <td className="fin-num fin-nowrap" data-label={t.hBudgeted}>{`${num(i.quantity)} ${i.unit}`}</td>
                       <td className="fin-num fin-nowrap" data-label={t.hExecuted}>
-                        {editing ? (p === null ? '—' : `${num(Number(i.quantity) * Number(p) / 100)} ${i.unit}`) : `${num(i.executed)} ${i.unit}`}
-                        {i.excess && !editing ? <div className="fin-danger fin-small">{t.excess}</div> : null}
+                        {editing && p === null ? '—' : `${num(f.executed)} ${i.unit}`}
+                        {f.excess && !(editing && p === null) ? <div className="fin-danger fin-small">{t.excess}</div> : null}
                       </td>
                       <td className="obr-col-avance obr-c-full" data-label={t.hProgress}>
                         {editing ? (
@@ -604,7 +614,7 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
                         ) : <Progress value={i.executionPct} color={i.executionPct >= 100 ? '#55A89D' : '#5567AE'} compact />}
                       </td>
                       <td className="fin-num fin-nowrap" data-label={t.hPrice}>{eur(i.unitPrice)}</td>
-                      <td className="fin-num fin-nowrap" data-label={t.hConsumed}>{eur(i.consumed)}</td>
+                      <td className="fin-num fin-nowrap" data-label={t.hConsumed}>{eur(f.consumed)}</td>
                     </tr>
                   );
                 })}
@@ -612,7 +622,7 @@ function ObraTab({ doc, can, busy, onDeclare, error, autoEdit }) {
             </table>
           </div>
         </div>
-      ))}
+      ); })}
       {editing ? actions : null}
     </div>
   );
