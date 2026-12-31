@@ -91,3 +91,36 @@ test('past 100 % the executed amount stops at the budget, the consumed one does 
   assert.deepEqual(r.chapters.C1, { executedAmount: '500.00', consumed: '600.00', executionPct: 50, consumedPct: 60 });
   assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['450.00', '540.00', 50, 60]);
 });
+
+test('a changed chapter and the obra are added up again from unrounded figures, never from rounded totals', () => {
+  // 0,1234 m² at 1,23 € is 0,151782 €: the server shows 0,15 €. Moving it to 2 %
+  // (0,2 m² = 0,246 €) must show 0,25 € in the line, its chapter and the obra,
+  // as the server will after saving — not 0,15 + 0,094218 = 0,24 €.
+  const obra = {
+    base: '12.30', executedAmount: '0.15', consumed: '0.15', executionPct: 1.2, consumedPct: 1.2, discounts: [],
+    chapters: [{ id: 'C', presupuesto: { id: 'P' }, base: '12.30', executedAmount: '0.15', consumed: '0.15', executionPct: 1.2, consumedPct: 1.2,
+      items: [{ id: 'L', quantity: '10', unitPrice: '1.23', amount: '12.30', executed: '0.1234', executedAmount: '0.15', consumed: '0.15', executionPct: 1.2, excess: false }] }],
+  };
+  const r = avanceEnVivo(obra, { L: executedFromPct('10', '2') });
+  assert.equal(r.items.L.consumed, '0.25');
+  assert.deepEqual(r.chapters.C, { executedAmount: '0.25', consumed: '0.25', executionPct: 2, consumedPct: 2 });
+  assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['0.25', '0.25', 2, 2]);
+});
+
+test('an obra with an ampliación: each presupuesto keeps its own discount', () => {
+  const obra = {
+    base: '110.00', executedAmount: '30.00', consumed: '30.00', executionPct: 27.3, consumedPct: 27.3,
+    discounts: [{ presupuesto: { id: 'P1' }, type: 'porcentaje', value: '10', concept: null, amount: '10.00' }],
+    chapters: [
+      { id: 'C1', presupuesto: { id: 'P1' }, base: '100.00', executedAmount: '33.33', consumed: '33.33', executionPct: 33.3, consumedPct: 33.3,
+        items: [{ id: 'A', quantity: '3', unitPrice: '33.333333', amount: '100.00', executed: '1.0000', executedAmount: '33.33', consumed: '33.33', executionPct: 33.3, excess: false }] },
+      { id: 'C2', presupuesto: { id: 'P2' }, base: '20.00', executedAmount: '0.00', consumed: '0.00', executionPct: 0, consumedPct: 0,
+        items: [{ id: 'B', quantity: '2', unitPrice: '10', amount: '20.00', executed: '0', executedAmount: '0.00', consumed: '0.00', executionPct: 0, excess: false }] },
+    ],
+  };
+  const r = avanceEnVivo(obra, { B: executedFromPct('2', '50') });
+  assert.deepEqual(r.chapters.C1, { executedAmount: '33.33', consumed: '33.33', executionPct: 33.3, consumedPct: 33.3 }, 'an untouched chapter keeps the server figures');
+  assert.deepEqual(r.chapters.C2, { executedAmount: '10.00', consumed: '10.00', executionPct: 50, consumedPct: 50 });
+  // P1 counts 33,333333 € × 0,90 (its 10 %), P2 its 10 € whole: 40,00 € of 109,999999 €.
+  assert.deepEqual([r.executedAmount, r.consumed, r.executionPct, r.consumedPct], ['40.00', '40.00', 36.4, 36.4]);
+});
