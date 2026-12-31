@@ -20,8 +20,9 @@ const COLUMNS = [
   ['chapter', /^(capitulo|chapter|section)/],
   ['code', /^(codigo|cod\b|ref\b|referencia|code)/],
   ['description', /^(descripcion|definicion|detalle|description|details)/],
-  ['unitPrice', /^(precio|p\.\s*unit|pu\b|unit price|unit cost|price|rate)/],
-  ['total', /^(importe|total|amount|subtotal)/],
+  // «Precio total (partida)» is the line's amount, not a second unit price.
+  ['unitPrice', /^(precio(?! total)|p\.\s*unit|pu\b|unit price|unit cost|price(?! total)|rate)/],
+  ['total', /^(importe|total|amount|subtotal|precio total|price total)/],
   ['quantity', /^(cantidad|cant\b|medicion|uds\b|quantity|qty|quant)/],
   ['unit', /^(unidad(es)?|unid\b|und\b|ud\b|u\b|unit|units|uom)$/],
   ['name', /^(partida|concepto|unidad de obra|item|work item|concept)/],
@@ -30,6 +31,9 @@ export const classifyHeader = (text) => { const t = norm(text).replace(/:/g, '')
 
 // «1.670,00 €», «1,670.00», «14,00», «55.00», «4,375» → number, or null.
 export function parseNumber(s) {
+  // Two figures in one cell («26,60 € 380,38 €») are not one number: glued
+  // together they read as thousands of millions.
+  if (/[.,]\d{1,2}[\s€]+\d/.test(String(s ?? ''))) return null;
   let t = String(s ?? '').replace(/[€\s ]/g, '');
   if (!/^\d[\d.,]*$/.test(t)) return null;
   const c = t.lastIndexOf(','), d = t.lastIndexOf('.');
@@ -41,6 +45,7 @@ export function parseNumber(s) {
 }
 // «con IVA» / «incl. VAT» in the price headers.
 const VAT_INCLUDED = (t) => /con iva|iva incl|incl\.? ?vat|including vat|vat incl/.test(t) && !/sin iva|excl\.? ?vat|excluding vat/.test(t);
+const VAT_EXCLUDED = (t) => /sin iva|iva no inclu|excl[a-z]*\.? ?(vat|iva)|(vat|iva) excl|without vat/.test(t);
 const eur = (v) => (v == null ? '—' : `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`);
 const matches = (q, p, total) => Math.abs(q * p - total) <= Math.max(0.02, Math.abs(total) * 0.005);
 
@@ -48,7 +53,7 @@ const KIND = (chapter) => { const t = norm(chapter); return /condicionad|conditi
 const chapterName = (s) => String(s || '').replace(/^\s*\d+(\.\d+)*\.?\s+/, '').trim();
 
 // Rows of { field: text } (already grouped per line item) → chapters.
-export function buildBudget(records, { includesVat, vatRate, notes, title, address, source }) {
+export function buildBudget(records, { includesVat, vatRate, notes, title, address, source, statedTotals, excludesVat }) {
   const chapters = [];
   const warnings = [];
   let current = null;
@@ -69,9 +74,17 @@ export function buildBudget(records, { includesVat, vatRate, notes, title, addre
     current.items.push(item);
   }
   const lines = chapters.flatMap((c) => c.items);
+  const sum = lines.reduce((a, i) => a + (i.total || 0), 0);
+  // A header that says nothing about VAT: the document's own totals tell
+  // whether its lines carry it. Only with both totals stated and consistent
+  // (net + VAT = gross) and the lines adding up to the gross one: «Total
+  // presupuesto» alone can be the net figure.
+  const adds = (v) => v != null && Math.abs(sum - v) <= Math.max(0.05, lines.length * 0.005);
+  const { net, gross } = statedTotals || {};
+  if (!includesVat && !excludesVat && net != null && gross != null && Math.abs(net * (1 + vatRate / 100) - gross) <= 0.05 && adds(gross) && !adds(net)) includesVat = true;
   return { source, title: title || null, address: address || null, vatRate, pricesIncludeVat: !!includesVat, notes: notes || null,
     chapters: chapters.filter((c) => c.items.length), warnings,
-    totalDocument: Math.round(lines.reduce((a, i) => a + (i.total || 0), 0) * 100) / 100 };
+    totalDocument: Math.round(sum * 100) / 100 };
 }
 
 // ---- 1. Text layer ---------------------------------------------------------
@@ -118,9 +131,12 @@ async function textLines(content) {
 function headerOf(lines) {
   for (let i = 0; i < lines.length; i++) {
     const keys = lines[i].cells.map((c) => classifyHeader(c.str));
-    if (keys.filter(Boolean).length < 3 || !keys.includes('quantity') || !(keys.includes('unitPrice') || keys.includes('total'))) continue;
-    const cols = [];
+    if (keys.filter(Boolean).length < 3 || !keys.includes('quantity')) continue;
     const near = lines.filter((l) => Math.abs(l.y - lines[i].y) <= 14);
+    // The price headers may sit a few points above or below («Precio» /
+    // «unitario», centred on the one-line headers beside them).
+    if (!near.some((l) => l.cells.some((c) => ['unitPrice', 'total'].includes(classifyHeader(c.str))))) continue;
+    const cols = [];
     for (const l of near) for (const c of l.cells) { const k = classifyHeader(c.str); if (k && !cols.some((x) => x.key === k)) cols.push({ key: k, cx: c.cx, text: c.str }); }
     // Other header cells («Avance», «Notas»…) keep their own column, so their
     // values are not taken for the nearest known one.
@@ -128,7 +144,7 @@ function headerOf(lines) {
     const extra = near.flatMap((l) => l.cells).map((c) => norm(c.str)).join(' ');
     const priceText = norm(near.flatMap((l) => l.cells).filter((c) => /precio|importe|total|iva|price|amount|vat/.test(norm(c.str))).map((c) => c.str).join(' '));
     cols.sort((a, b) => a.cx - b.cx);
-    return { cols, y: Math.min(...near.map((l) => l.y)), top: Math.max(...near.map((l) => l.y)), includesVat: VAT_INCLUDED(priceText), extra };
+    return { cols, y: Math.min(...near.map((l) => l.y)), top: Math.max(...near.map((l) => l.y)), includesVat: VAT_INCLUDED(priceText), excludesVat: VAT_EXCLUDED(priceText), extra };
   }
   return null;
 }
@@ -196,6 +212,45 @@ function topAligned(parsed) {
     wraps += rows.filter((r) => loose(r) && r.y > anchors[anchors.length - 1].y).length;
   }
   return openings >= 2 && wraps > 0;
+}
+
+// Cells centred on their figures, read cell by cell: the lines of a text column
+// that make one cell sit symmetrically around the baseline of their row's
+// figures, so each row takes, from the first line not yet taken, down to its
+// mirror. Proximity gave the ends of a long description to the neighbouring,
+// shorter rows. Used only when every cell of the table fits exactly (else
+// null); what is left under the last figures of a page are its notes.
+const CENTRED_COLUMNS = ['chapter', 'name', 'description'];
+function centredCells(parsed) {
+  const parts = new Map(), notes = [];
+  let wraps = false;
+  for (const { rows, anchors } of parsed) {
+    const left = new Set();
+    for (const k of CENTRED_COLUMNS) {
+      const lines = rows.filter((r) => r.f[k] && !r.chapterHeader && !FOOTER.test(r.text));
+      let next = 0, above = Infinity;
+      for (const r of rows) {
+        if (r.chapterHeader) { if (lines[next]?.y > r.y) return null; above = r.y; continue; }
+        if (!r.anchor) continue;
+        const top = lines[next];
+        if (!top || top.y < r.y - 1.5 || top.y > above) continue;
+        const mirror = 2 * r.y - top.y;
+        let end = next;
+        while (lines[end + 1] && lines[end + 1].y >= mirror - 1.5) end++;
+        if (Math.abs(lines[end].y - mirror) > 1.5) return null;
+        if (!parts.has(r)) parts.set(r, []);
+        for (const l of lines.slice(next, end + 1)) parts.get(r).push({ y: l.y, f: { [k]: l.f[k] } });
+        wraps ||= end > next;
+        next = end + 1;
+      }
+      const rest = lines.slice(next);
+      if (rest.some((l) => l.y > anchors[anchors.length - 1].y)) return null;
+      rest.forEach((l) => left.add(l));
+    }
+    if (anchors.some((a) => !parts.get(a)?.some((x) => x.f.name || x.f.description))) return null;
+    notes.push(...rows.filter((r) => left.has(r)).map((r) => r.text));
+  }
+  return wraps ? { parts, notes } : null;
 }
 
 // Left-aligned text columns (name, description): where their text starts. A
@@ -307,11 +362,13 @@ function fromText(pages, fullText, { legacy = false } = {}) {
     parsed.push({ rows, anchors, own });
   }
   const top = !legacy && topAligned(parsed);
-  // Text placed by where its column starts is for top-aligned tables only:
-  // any other table is read exactly as before (text centred across its
-  // column, for one, starts anywhere).
-  if (!legacy && !top) return fromText(pages, fullText, { legacy: true });
-  for (const { rows, anchors } of parsed) {
+  const centred = !legacy && !top ? centredCells(parsed) : null;
+  // Text placed by where its column starts is for top-aligned and exactly
+  // centred tables only: any other table is read exactly as before (text
+  // centred across its column, for one, starts anywhere).
+  if (!legacy && !top && !centred) return fromText(pages, fullText, { legacy: true });
+  if (centred) notes.push(...centred.notes);
+  for (const { rows, anchors } of centred ? [] : parsed) {
     // Text lines: a name or description belongs to the line item whose figures
     // are nearest, however long it is (cells are centred on their figures) —
     // or, with top-aligned cells, to the one above it. Below the last figures
@@ -332,17 +389,19 @@ function fromText(pages, fullText, { legacy = false } = {}) {
       if (Math.abs(a.y - r.y) > 150) continue;
       (a.anchor.extra ||= []).push(r);
     }
+  }
+  for (const { rows } of parsed) {
     for (const r of rows) {
       if (r.chapterHeader) { records.push({ y: r.y, chapterHeader: r.chapterHeader }); continue; }
       if (!r.anchor) continue;
-      const parts = [r, ...(r.anchor.extra || [])].sort((x, y) => y.y - x.y);
+      const parts = (centred ? centred.parts.get(r) : [r, ...(r.anchor.extra || [])]).sort((x, y) => y.y - x.y);
       const join = (k) => parts.map((x) => x.f[k]).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
       records.push({ y: r.y, chapter: join('chapter'), code: r.f.code, name: join('name'), description: join('description'), unit: r.f.unit,
         quantity: r.anchor.quantity, unitPrice: r.anchor.unitPrice, total: r.anchor.total });
     }
   }
   if (!header) return null;
-  const budget = buildBudget(records, { includesVat: header.includesVat, ...docFacts(fullText, notes), source: 'texto' });
+  const budget = buildBudget(records, { includesVat: header.includesVat, excludesVat: header.excludesVat, ...docFacts(fullText, notes), source: 'texto' });
   if (top) budget.topAligned = true; // repararTextos.js only re-reads these
   return budget;
 }
@@ -353,7 +412,9 @@ function docFacts(fullText, notes = []) {
   // The value is the next cell after the label (cells are joined with 3+ spaces).
   const after = (label) => { const m = text.match(new RegExp(`${label}[ \\t]*:[ \\t]*([^\\n]{3,200})`, 'i')); const v = m ? m[1].split(/\s{3,}/)[0].replace(/\s*-\s*$/, '').trim() : ''; return v && !/:$/.test(v) ? v : null; };
   const vat = text.match(/(?:IVA|VAT)\s*\(?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%/i);
+  const amount = (label) => parseNumber(text.match(new RegExp(`${label}[ \\t]*:?[ \\t]*([\\d.,]*\\d)[ \\t]*€`, 'i'))?.[1]);
   return {
+    statedTotals: { net: amount('(?:presupuesto|total|importe) sin IVA'), gross: amount('total (?:presupuesto|con IVA)') },
     title: after('Proyecto') || after('Obra') || after('Project'),
     address: after('Direcci[oó]n') || after('Address'),
     vatRate: vat ? Number(vat[1].replace(',', '.')) : 21,
@@ -420,7 +481,7 @@ export function fromLayout(result) {
   }
   if (!header) return null;
   const priceText = header.text;
-  return buildBudget(records, { includesVat: VAT_INCLUDED(priceText), ...docFacts(result.content), source: 'ocr' });
+  return buildBudget(records, { includesVat: VAT_INCLUDED(priceText), excludesVat: VAT_EXCLUDED(priceText), ...docFacts(result.content), source: 'ocr' });
 }
 
 // ---- Presupuesto y mediciones (pdfMediciones.js) ---------------------------

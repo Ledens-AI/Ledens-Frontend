@@ -271,3 +271,53 @@ test('a name wrapped beside a numbered chapter cell keeps its first line', async
   ]);
   assert.equal(b.chapters[0].items[0].description, 'Retirada de la tela que cubre el techo, con limpieza del soporte.');
 });
+
+// A spreadsheet export with a header at three heights («Precio» above,
+// «Cantidad» in the middle, «unitario» below), «Precio total partida» beside
+// «Precio unitario», cells centred on their figures and prices that carry VAT
+// without saying so: only the document's totals do.
+const cabeceraEnTresAlturas = () => pdf((t) => {
+  t('Obra:', 30, 560); t('Obra de prueba', 90, 560);
+  t('Presupuesto sin IVA:', 500, 560); t('1.000,00 €', 700, 560);
+  t('Total presupuesto:', 500, 545); t('1.210,00 €', 700, 545);
+  t('Precio', 620, 506); t('Precio total', 700, 506);
+  t('Código', 30, 500); t('Unidad', 80, 500); t('Partida', 140, 500); t('Definición', 350, 500); t('Cantidad', 540, 500);
+  t('unitario', 620, 493); t('partida', 700, 493);
+  t('1', 30, 470); t('Demoliciones', 300, 470); t('1.210,00 €', 700, 470);
+  // A long cell (7 lines of description, 3 of name) centred on y = 418…
+  const fila = (y, [code, q, price, total]) => { t(code, 30, y); t('ud', 80, y); t(q, 540, y); t(price, 620, y); t(total, 700, y); };
+  const celda = (x, y, lines) => lines.forEach((s, i) => t(s, x, y + (lines.length - 1) * 6 - i * 12));
+  fila(418, ['1.1', '1,00', '1.000,00 €', '1.000,00 €']);
+  celda(140, 418, ['Instalación completa', 'de fontanería en', 'baño y cocina']);
+  celda(250, 418, ['uno primero', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete último.']);
+  // …then a short one right below it, nearer to the long cell's last line.
+  fila(364, ['1.2', '2,00', '105,00 €', '210,00 €']);
+  celda(140, 364, ['Retirada de rodapiés']);
+  celda(250, 364, ['Solo retirada.']);
+});
+
+test('a header at three heights, centred cells and VAT known only from the totals', async () => {
+  const b = await readBudgetPdf(await cabeceraEnTresAlturas());
+  assert.equal(b.source, 'texto');
+  assert.equal(b.pricesIncludeVat, true);
+  assert.deepEqual(b.warnings, []);
+  assert.deepEqual(b.chapters[0].items.map((i) => [i.code, i.name, i.description, i.quantity, i.unitPrice, i.total]), [
+    ['1.1', 'Instalación completa de fontanería en baño y cocina', 'uno primero dos tres cuatro cinco seis siete último.', 1, 1000, 1000],
+    ['1.2', 'Retirada de rodapiés', 'Solo retirada.', 2, 105, 210],
+  ]);
+});
+
+test('two figures in one cell are not one number; «Precio total» is the total', () => {
+  assert.deepEqual(['26,60 € 380,38 €', '1,00 1,00', '1 670,00 €'].map(parseNumber), [null, null, 1670]);
+  assert.deepEqual(['Precio unitario', 'Precio total partida'].map(classifyHeader), ['unitPrice', 'total']);
+});
+
+test('VAT is only inferred from the totals when the header is silent and net and gross are both stated', () => {
+  const read = (price, content) => fromLayout({ content, tables: [{ cells: ['Partida', 'Cantidad', price, 'Importe', 'Partida de prueba', '10', '100,00 €', '1.000,00 €']
+    .map((c, i) => ({ rowIndex: Math.floor(i / 4) === 0 ? 0 : 1, columnIndex: i % 4, content: c })) }] }).pricesIncludeVat;
+  const gross = 'Presupuesto sin IVA: 826,45 €\nTotal presupuesto: 1.000,00 €';
+  assert.equal(read('Precio', gross), true);
+  assert.equal(read('Precio sin IVA', gross), false);
+  // «Total presupuesto» alone may be the net figure.
+  assert.equal(read('Precio', 'Total presupuesto: 1.000,00 €\nIVA 21 %: 210,00 €\nTotal a pagar: 1.210,00 €'), false);
+});
