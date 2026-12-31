@@ -51,3 +51,68 @@ export const storedFigures = (v) => ({
 // The lines of a version (not removed) that count now, plus the options in `selected`.
 export const countedLines = (v, selected = []) => v.chapters.flatMap((c) => c.items)
   .filter((i) => !i.removed && (i.counted || selected.includes(i.id)));
+
+// ── «Actualizar avance» ────────────────────────────────────────────────────
+// What will be saved for a line set to `pct` % (a decimal string, "45.5"):
+// its quantity × % ÷ 100 with 4 decimals, as the executed quantity is stored.
+export const executedFromPct = (quantity, pct) => (Math.round(Number(quantity) * Number(pct) / 100 * 10000) / 10000).toFixed(4);
+
+// The obra's figures while its progress is being edited, computed as the
+// backend will once it is saved (service.js: LINE, lineFigures, obra(),
+// versionFigures, discountCents), so the importe consumido of each line, its
+// chapter and the obra follow the bar. `executed`: { [lineId]: executed
+// quantity } of the lines changed on screen. Executed amount caps a line at its
+// budgeted quantity (% de ejecución); consumed does not, as on the server.
+// Lines and chapters keep their own prices; the obra's amounts are after each
+// presupuesto's discount, spread over its lines (base ÷ gross). A changed
+// chapter and the obra are added up again from every line's unrounded figures,
+// as the server does: adding the change to its rounded totals can land a cent
+// away. What did not change keeps the figures the server sent.
+const centsOf = (v) => Number(v || 0) * 100;
+const moneyOf = (c) => (Math.round(c) / 100).toFixed(2);
+const pctOf = (part, whole) => (whole > 0 ? Math.round(part / whole * 1000) / 10 : 0);
+const lineAmount = (i) => Number(i.quantity) * Number(i.unitPrice) * 100; // LINE, unrounded cents
+const lineFigures = (i, executed) => {
+  const price = Number(i.unitPrice), qty = Number(i.quantity), ex = Number(executed);
+  return { executedAmount: Math.min(ex, qty) * price * 100, consumed: ex * price * 100 };
+};
+const discountOff = (gross, d) => {
+  const v = Number(d?.value), g = Math.max(0, gross);
+  if (!d?.type || !(v > 0)) return 0;
+  return Math.min(g, d.type === 'porcentaje' ? g * v / 100 : Math.round(v * 100));
+};
+
+export function avanceEnVivo(obra, executed = {}) {
+  const items = {}, chapters = {};
+  const perBudget = new Map(); // presupuesto id → { gross, executed, consumed } in unrounded cents
+  let changed = false;
+  for (const c of obra.chapters) {
+    let edits = false, base = 0, ex = 0, cons = 0;
+    for (const i of c.items) {
+      const edited = executed[i.id] != null && executed[i.id] !== i.executed;
+      const e = edited ? executed[i.id] : i.executed;
+      const f = lineFigures(i, e);
+      base += lineAmount(i); ex += f.executedAmount; cons += f.consumed;
+      if (edited) {
+        edits = true;
+        items[i.id] = { executed: e, executedAmount: moneyOf(f.executedAmount), consumed: moneyOf(f.consumed),
+          executionPct: pctOf(Math.min(Number(e), Number(i.quantity)), Number(i.quantity)), excess: Number(e) > Number(i.quantity) };
+      } else items[i.id] = { executed: i.executed, executedAmount: i.executedAmount, consumed: i.consumed, executionPct: i.executionPct, excess: !!i.excess };
+    }
+    const b = perBudget.get(c.presupuesto.id) || { gross: 0, executed: 0, consumed: 0 };
+    b.gross += base; b.executed += ex; b.consumed += cons;
+    perBudget.set(c.presupuesto.id, b);
+    if (edits) changed = true;
+    chapters[c.id] = edits
+      ? { executedAmount: moneyOf(ex), consumed: moneyOf(cons), executionPct: pctOf(ex, base), consumedPct: pctOf(cons, base) }
+      : { executedAmount: c.executedAmount, consumed: c.consumed, executionPct: c.executionPct, consumedPct: c.consumedPct };
+  }
+  if (!changed) return { items, chapters, executedAmount: obra.executedAmount, consumed: obra.consumed, executionPct: obra.executionPct, consumedPct: obra.consumedPct };
+  const discounts = new Map((obra.discounts || []).map((d) => [d.presupuesto?.id, d]));
+  let base = 0, ex = 0, cons = 0;
+  for (const [id, b] of perBudget) {
+    const net = b.gross - discountOff(b.gross, discounts.get(id)), k = b.gross > 0 ? net / b.gross : 1;
+    base += net; ex += b.executed * k; cons += b.consumed * k;
+  }
+  return { items, chapters, executedAmount: moneyOf(ex), consumed: moneyOf(cons), executionPct: pctOf(ex, base), consumedPct: pctOf(cons, base) };
+}
