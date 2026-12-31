@@ -7,6 +7,7 @@ import BaseMatch from './BaseMatch.jsx';
 import Archivos from './Archivos.jsx';
 import Clientes from './Clientes.jsx';
 import Necesidades from './Necesidades.jsx';
+import BotonPdf from './BotonPdf.jsx';
 import { DiscountDialog, TotalsRows } from './Descuento.jsx';
 import ProjectPicker from '../finanzas/ProjectPicker.jsx';
 import { useObrasI18n } from './i18n.js';
@@ -73,9 +74,9 @@ export default function Detalle({ id, initialTab, initialEdit, readOnly, toast, 
   const v = doc.version;
   const can = readOnly ? {} : doc.can;
   // The presupuesto (the version on screen) as a PDF in Ledens' format, to send the client.
-  const downloadPdf = async () => {
+  const downloadPdf = async (idioma) => {
     setBusy(true);
-    try { await api.descargarPresupuesto(doc.id, doc.version.id); toast?.('PDF del presupuesto generado'); } catch (e) { toast?.(e.message); }
+    try { await api.descargarPresupuesto(doc.id, doc.version.id, idioma); toast?.('PDF del presupuesto generado'); } catch (e) { toast?.(e.message); }
     setBusy(false);
   };
   // The editor always starts from the latest version, even when an older one is on screen.
@@ -356,7 +357,7 @@ function TeamActions({ doc, can, busy, onEdit, onSend, onAmpliar, onApproveOnBeh
         {can.ampliar ? <button type="button" className="fin-btn" onClick={onAmpliar} disabled={busy}><i className="ri-add-line"></i>Nueva ampliación</button> : null}
         {can.edit ? <button type="button" className="fin-btn" onClick={onEdit} disabled={busy}><i className="ri-edit-2-line"></i>{last.status === 'draft' ? 'Editar borrador' : 'Preparar nueva versión'}</button> : null}
         {can.discount ? <button type="button" className="fin-btn" onClick={onDiscount} disabled={busy}><i className="ri-discount-percent-line"></i>{last.discount ? 'Cambiar descuento' : 'Aplicar descuento'}</button> : null}
-        {can.pdf ? <button type="button" className="fin-btn" onClick={onPdf} disabled={busy} title="Descarga este presupuesto en PDF con el formato de Ledens, para enviárselo al cliente"><i className="ri-file-pdf-2-line"></i>Descargar PDF</button> : null}
+        {can.pdf ? <BotonPdf label="Descargar PDF" title="Descarga este presupuesto en PDF con el formato de Ledens, para enviárselo al cliente" disabled={busy} onPick={onPdf} /> : null}
         {can.send ? <button type="button" className="fin-btn is-primary" onClick={onSend} disabled={busy}><i className="ri-send-plane-line"></i>Enviar al cliente</button> : null}
         {can.approveOnBehalf ? <button type="button" className="fin-btn" onClick={onApproveOnBehalf} disabled={busy}><i className="ri-user-received-2-line"></i>Aprobar en nombre del cliente</button> : null}
       </div>

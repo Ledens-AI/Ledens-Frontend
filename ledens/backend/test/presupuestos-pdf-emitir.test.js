@@ -109,3 +109,40 @@ test('GET /api/presupuestos/:id/pdf downloads the PDF of a version for the team,
     assert.equal((await get(jefe, 'no-es-un-id')).status, 404);
   } finally { srv.close(); }
 });
+
+// A stand-in translator: «EN: …» of every text, so what was translated shows.
+const fakeTranslator = { translate: async (texts) => texts.map((t) => ({ text: `EN: ${t}`, from: 'es' })) };
+
+test('?lang=en prints it in English: texts, labels, dates and figures; without a full translation there is no PDF', async () => {
+  await db.exec(await fs.readFile(new URL('../src/db/migrations/032_traducciones_presupuesto.sql', import.meta.url), 'utf8'));
+  await db.exec(await fs.readFile(new URL('../src/db/migrations/045_traducciones_presupuesto_es.sql', import.meta.url), 'utf8'));
+  const serve = async (translator) => {
+    const app = express();
+    app.use('/api/presupuestos', createPresupuestosRouter({ pool, ocr: null, translator, origin: 'https://ledens.test',
+      authenticate: (req, _res, next) => { req.user = { ...jefe }; next(); }, findUser: async () => null }));
+    const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+    return { srv, url: `http://127.0.0.1:${srv.address().port}/api/presupuestos` };
+  };
+  const d = await as(jefe).create({ title: 'Baño principal', clientId: cliente.id, jefeId: jefe.id, vatRate: '10', notes: 'No incluye tasas.',
+    discount: { type: 'porcentaje', value: '10', concept: 'Pronto pago' },
+    chapters: [{ name: 'Fontanería', items: [line('Plato de ducha', '2', '1234.5', { description: 'De resina.' })] }] });
+  const ok = await serve(fakeTranslator), none = await serve(null);
+  try {
+    const failed = await fetch(`${none.url}/${d.id}/pdf?lang=en`);
+    assert.equal(failed.status, 503);
+    assert.match((await failed.json()).error, /traducir/);
+
+    const r = await fetch(`${ok.url}/${d.id}/pdf?lang=en`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-disposition'), /filename="Quote_[^"]+_v1_EN_Bano_principal\.pdf"/);
+    const [t] = await textOf(Buffer.from(await r.arrayBuffer()));
+    for (const s of ['QUOTE', 'Item and description', 'EN: Baño principal', 'EN: Fontanería', 'EN: Plato de ducha', 'EN: De resina.', 'unit', '1,234.50', '€2,469.00',
+      'Items subtotal', 'Discount (EN: Pronto pago) 10%', 'Taxable base', 'VAT (10%)', 'Total incl. VAT', 'Terms and exclusions', 'EN: No incluye tasas.', 'Page 1 of 1']) {
+      assert.ok(t.includes(s), `missing «${s}» in ${t}`);
+    }
+    for (const s of ['PRESUPUESTO', 'Base imponible', 'Condiciones y exclusiones']) assert.ok(!t.includes(s), `still in Spanish: ${s}`);
+
+    const [es] = await textOf(Buffer.from(await (await fetch(`${ok.url}/${d.id}/pdf`)).arrayBuffer()));
+    assert.ok(es.includes('PRESUPUESTO') && es.includes('Plato de ducha') && !es.includes('EN: '));
+  } finally { ok.srv.close(); none.srv.close(); }
+});

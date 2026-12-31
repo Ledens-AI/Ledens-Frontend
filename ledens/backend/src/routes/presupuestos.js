@@ -23,7 +23,7 @@ import { startAgenteTrabajo, getAgenteTrabajo } from '../presupuestos/agenteTrab
 import { agenteChat } from '../presupuestos/agenteChat.js';
 import { getStorage } from '../obras/storage.js';
 import { FacturasService, attachment } from '../facturas/service.js';
-import { presupuestoPdf, plain } from '../presupuestos/presupuestoPdf.js';
+import { presupuestoPdf, pdfName } from '../presupuestos/presupuestoPdf.js';
 
 // Presupuestos para clientes y obras en curso (/api/presupuestos). Every role
 // reaches it; what each one sees and may do is decided per row in
@@ -189,13 +189,19 @@ export function createPresupuestosRouter({ authenticate, findUser, pool, ocr, tr
     handle((req) => ganttAgenteDraft(req.user, req.params.projectId, { db: pool || getPool(), anthropic: agent })));
   // Materials and tools its lines need (version on screen, or the whole obra). Team only.
   // The presupuesto as a PDF in Ledens' format, to download and send to the client (the team of the presupuesto).
+  // ?lang=en prints it in English: never half translated, since it goes to the client.
   router.get('/:id/pdf', async (req, res, next) => {
     try {
       const doc = await svc(req).forPdf(req.params.id, { versionId: req.query.version || undefined });
-      const bytes = await presupuestoPdf(doc);
+      const lang = req.query.lang === 'en' ? 'en' : 'es';
+      if (lang === 'en') {
+        await translateDoc(pool || getPool(), translate, doc, 'en', { extra: [[doc, 'title'], [doc.parent, 'title']] });
+        if (!doc.translation.complete) return res.status(503).json({ error: 'No se pudo traducir el presupuesto al inglés. Inténtalo de nuevo o descárgalo en español.' });
+      }
+      const bytes = await presupuestoPdf(doc, { lang });
       res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': attachment(`Presupuesto_${plain(doc.ref)}_v${doc.version.number}_${plain(doc.title)}.pdf`),
+        'Content-Disposition': attachment(pdfName(doc, lang)),
         'Cache-Control': 'private, no-store',
       });
       res.send(Buffer.from(bytes));
