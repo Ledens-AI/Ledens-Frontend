@@ -280,5 +280,5 @@ export function parseDecimal(s, decimals) {
 export const pctS = (n) => `${String(n).replace('.', ',')} %`;
 
 // Totals previewed exactly as the backend computes them: see totales.js.
-export { withDiscount, sumLines, storedFigures, countedLines } from './totales.js';
+export { withDiscount, sumLines, storedFigures, countedLines, executedFromPct, avanceEnVivo } from './totales.js';
 
